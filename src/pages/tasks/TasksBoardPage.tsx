@@ -1,7 +1,8 @@
 import { useEffect, useState, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Plus, Calendar, User as UserIcon, Flag,
-  MoreHorizontal, Filter, FolderKanban, LayoutGrid, List, Trash2, Edit2,
+  MoreHorizontal, Filter, FolderKanban, LayoutGrid, List, Trash2, Edit2, KanbanSquare,
 } from 'lucide-react';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -95,7 +96,8 @@ export default function TasksBoardPage() {
       supabase.from('projects').select('id, project_name').neq('status', 'cancelled'),
       supabase.from('task_statuses').select('*').eq('is_active', true).order('sort_order'),
     ]);
-    setTasks((tasksRes.data || []) as Task[]);
+    // karty nástěnek: archivované a šablony do přehledu nepatří (sloupce z S32, před migrací undefined)
+    setTasks(((tasksRes.data || []) as (Task & { is_archived?: boolean; is_template?: boolean })[]).filter(t => !t.is_archived && !t.is_template));
     setProfiles((profilesRes.data || []) as Profile[]);
     setProjects((projectsRes.data || []) as ProjectRef[]);
 
@@ -238,6 +240,9 @@ export default function TasksBoardPage() {
   return (
     <div className="space-y-4">
       <div data-tour="tasks-filters" className="flex items-center gap-3 flex-wrap">
+        <Link to="/nastenky" className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition" title="Nástěnky ve stylu Trella — samostatná aplikace">
+          <KanbanSquare className="w-3.5 h-3.5" /> Nástěnky
+        </Link>
         <div className="flex items-center gap-2">
           <Filter className="w-4 h-4 text-slate-400" />
           <select value={filterProject} onChange={e => setFilterProject(e.target.value)} className="text-sm border border-white/10 rounded-lg px-3 py-1.5 bg-white/[0.06] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50">

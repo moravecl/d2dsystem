@@ -219,13 +219,16 @@ export default function MyTasksWidget({ editMode }: Props) {
   const [selectedTask, setSelectedTask] = useState<MyTask | null>(null);
 
   const loadTasks = async (uid: string) => {
+    const baseQuery = () => supabase
+      .from('tasks')
+      .select('id, title, description, status, priority, due_date, project_id, projects(project_name)')
+      .eq('assigned_to', uid)
+      .not('status', 'in', `(${STATUS_DONE.join(',')})`)
+      .order('due_date', { ascending: true, nullsFirst: false });
+    // archivované karty nástěnek a šablony sem nepatří; sloupce přidává S32 — bez ní dotaz zopakuj bez filtru
+    const filtered = await baseQuery().eq('is_archived', false).eq('is_template', false);
     const [tasksRes, statusesRes] = await Promise.all([
-      supabase
-        .from('tasks')
-        .select('id, title, description, status, priority, due_date, project_id, projects(project_name)')
-        .eq('assigned_to', uid)
-        .not('status', 'in', `(${STATUS_DONE.join(',')})`)
-        .order('due_date', { ascending: true, nullsFirst: false }),
+      filtered.error ? baseQuery() : Promise.resolve(filtered),
       supabase
         .from('task_statuses')
         .select('key, label')

@@ -12,6 +12,8 @@ export interface NotificationEventDef {
   description: string;
   /** událost s termínem — uživatel si volí počet dní předem */
   hasDaysBefore?: boolean;
+  /** výchozí počet dní předem, liší-li se od DEFAULT_DAYS_BEFORE */
+  defaultDaysBefore?: number;
 }
 
 export interface NotificationEventGroup {
@@ -33,7 +35,9 @@ export const NOTIFICATION_EVENT_GROUPS: NotificationEventGroup[] = [
   {
     group: 'Úkoly a tým',
     events: [
-      { key: 'task_assigned', label: 'Přiřazen úkol', description: 'Někdo vám přiřadil úkol' },
+      { key: 'task_assigned', label: 'Přiřazen úkol', description: 'Někdo vám přiřadil úkol nebo vás přidal na kartu nástěnky' },
+      { key: 'task_comment', label: 'Komentář u úkolu', description: 'Kolega napsal komentář ke kartě, na které jste členem' },
+      { key: 'task_due', label: 'Termín úkolu', description: 'Blíží se termín vašeho úkolu; připomenutí přijde i v den termínu a den po něm', hasDaysBefore: true, defaultDaysBefore: 1 },
     ],
   },
   {

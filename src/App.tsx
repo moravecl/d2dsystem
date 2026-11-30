@@ -101,6 +101,9 @@ const AssetDetailPage = lazyPage(() => import('./pages/assets/AssetDetailPage'))
 const DueItemsPage = lazyPage(() => import('./pages/assets/DueItemsPage'));
 const ServiceHistoryPage = lazyPage(() => import('./pages/assets/ServiceHistoryPage'));
 const TasksBoardPage = lazyPage(() => import('./pages/tasks/TasksBoardPage'));
+const BoardsShell = lazyPage(() => import('./components/boards/BoardsShell'));
+const BoardsHomePage = lazyPage(() => import('./pages/boards/BoardsHomePage'));
+const BoardPage = lazyPage(() => import('./pages/boards/BoardPage'));
 const TimeTrackingPage = lazyPage(() => import('./pages/timetracking/TimeTrackingPage'));
 const WarehousePage = lazyPage(() => import('./pages/warehouse/WarehousePage'));
 const QrPrintPage = lazyPage(() => import('./pages/warehouse/QrPrintPage'));
@@ -210,6 +213,13 @@ export default function App() {
             >
               <Route index element={<PortalProjectsPage />} />
               <Route path="projekt/:id" element={<PortalProjectDetailPage />} />
+            </Route>
+
+            {/* samostatná aplikace Úkoly (vlastní PWA) — přihlášení řeší BoardsShell */}
+            <Route path="/nastenky" element={<BoardsShell />}>
+              <Route index element={<BoardsHomePage />} />
+              <Route path="b/:boardId" element={<BoardPage />} />
+              <Route path="b/:boardId/c/:cardId" element={<BoardPage />} />
             </Route>
 
             <Route

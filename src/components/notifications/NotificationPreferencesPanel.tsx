@@ -98,7 +98,7 @@ export default function NotificationPreferencesPanel() {
               const pref = prefs.get(event.key);
               const enabled = pref ? pref.enabled : true;
               const emailEnabled = pref ? pref.email_enabled : false;
-              const days = pref?.days_before ?? DEFAULT_DAYS_BEFORE;
+              const days = pref?.days_before ?? event.defaultDaysBefore ?? DEFAULT_DAYS_BEFORE;
               const saving = savingKey === event.key;
               return (
                 <div key={event.key} className="flex items-center gap-3 px-3.5 py-2.5 bg-white/[0.02]">
