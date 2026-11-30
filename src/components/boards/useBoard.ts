@@ -222,17 +222,14 @@ export function useBoard(boardId: string | undefined, userId: string, onError: (
     const card = ref.current.cards.find(c => c.id === id);
     if (!card || (card.status === 'done') === done) return;
     let patch: Partial<Card> = { status: done ? 'done' : 'todo' };
-    let plan: ReturnType<typeof planAutomation> | null = null;
-    if (done) {
-      const res = automate({ ...card, ...patch }, { type: 'card_completed' });
-      patch = { ...patch, ...res.patch };
-      plan = res.plan;
-    }
+    // pravidla nástěnky při dokončení; na hlavní nástěnce navíc přesun do sloupce stavu (oběma směry)
+    const res = automate({ ...card, ...patch }, { type: done ? 'card_completed' : 'card_reopened' });
+    patch = { ...patch, ...res.patch };
     // čas dokončení nastavuje databáze; lokálně jen pro okamžité zobrazení
-    setCardLocal(id, { ...patch, completed_at: done ? new Date().toISOString() : null });
+    setCardLocal(id, { ...patch, completed_at: patch.status === 'done' ? new Date().toISOString() : null });
     await write(() => api.updateCard(id, patch));
     api.logActivity(card.board_id, id, done ? 'done' : 'reopened');
-    if (plan) afterAutomation(card, plan);
+    afterAutomation(card, res.plan);
   }, [automate, afterAutomation, setCardLocal, write]);
 
   const toggleLabel = useCallback(async (id: string, labelId: string) => {

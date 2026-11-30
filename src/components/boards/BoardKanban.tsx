@@ -22,6 +22,8 @@ interface Props {
   labels: Label[];
   members: Member[];
   recurringIds: Set<string>;
+  /** Názvy projektů podle id — zobrazí se na kartách úkolů z projektů. */
+  projectNames?: Map<string, string>;
   onOpenCard: (id: string) => void;
   onToggleDone: (card: Card) => void;
   onMoveCard: (cardId: string, listId: string, afterId: string | null) => void;
@@ -181,7 +183,7 @@ export default function BoardKanban(p: Props) {
         <AddList onAdd={p.onAddList} />
       </div>
       <DragOverlay dropAnimation={null}>
-        {activeCard && <div className="w-[17rem]"><CardTile card={activeCard} labels={p.labels} members={p.members} dragging /></div>}
+        {activeCard && <div className="w-[17rem]"><CardTile card={activeCard} labels={p.labels} members={p.members} projectName={activeCard.project_id ? p.projectNames?.get(activeCard.project_id) : undefined} dragging /></div>}
         {activeList && (
           <div className="w-72 rotate-1 rounded-xl border border-blue-400/50 bg-navy-900/95 p-3 shadow-2xl">
             <span className="text-sm font-bold text-white">{activeList.name}</span>
@@ -233,11 +235,17 @@ function ListColumn({ list, cardIds, cardById, p }: { list: BoardList; cardIds: 
             <div className="space-y-1">
               <MenuItem onClick={() => { setMenu(false); setAdding('top'); }}><Plus className="h-4 w-4" /> Přidat kartu nahoru</MenuItem>
               {p.hasTemplates && <MenuItem onClick={() => { setMenu(false); p.onAddFromTemplate(list.id); }}><Copy className="h-4 w-4" /> Přidat kartu ze šablony</MenuItem>}
-              <MenuItem onClick={() => { setMenu(false); p.onToggleDoneList(list); }}>
-                <CheckCircle2 className={`h-4 w-4 ${list.is_done_list ? 'text-emerald-400' : ''}`} />
-                {list.is_done_list ? 'Zrušit „sloupec dokončených"' : 'Nastavit jako sloupec dokončených'}
-              </MenuItem>
-              <p className="px-2 pb-1 text-[11px] leading-snug text-slate-500">Karta přesunutá do sloupce dokončených se sama označí jako hotová.</p>
+              {list.status_key ? (
+                <p className="px-2 py-1 text-[11px] leading-snug text-slate-500">Sloupec odpovídá stavu úkolu — karta přesunutá sem ten stav dostane v celém systému.</p>
+              ) : (
+                <>
+                  <MenuItem onClick={() => { setMenu(false); p.onToggleDoneList(list); }}>
+                    <CheckCircle2 className={`h-4 w-4 ${list.is_done_list ? 'text-emerald-400' : ''}`} />
+                    {list.is_done_list ? 'Zrušit „sloupec dokončených"' : 'Nastavit jako sloupec dokončených'}
+                  </MenuItem>
+                  <p className="px-2 pb-1 text-[11px] leading-snug text-slate-500">Karta přesunutá do sloupce dokončených se sama označí jako hotová.</p>
+                </>
+              )}
               <MenuItem onClick={() => { setMenu(false); p.onArchiveList(list); }}><Archive className="h-4 w-4" /> Archivovat sloupec</MenuItem>
             </div>
           </Pop>
@@ -282,6 +290,7 @@ function SortableCard({ card, p }: { card: Card; p: Props }) {
     >
       <CardTile
         card={card} labels={p.labels} members={p.members} recurring={p.recurringIds.has(card.id)}
+        projectName={card.project_id ? p.projectNames?.get(card.project_id) : undefined}
         onOpen={() => p.onOpenCard(card.id)} onToggleDone={() => p.onToggleDone(card)}
       />
     </div>

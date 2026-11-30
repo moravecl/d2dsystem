@@ -90,7 +90,6 @@ export default function BoardsShell() {
               <div className="space-y-1">
                 <button onClick={() => { setMenu(false); setPushOpen(true); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-slate-200 hover:bg-white/[0.08]"><BellRing className="h-4 w-4" /> Oznámení do telefonu</button>
                 <a href="/dashboard" className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm text-slate-200 hover:bg-white/[0.08]"><ExternalLink className="h-4 w-4" /> Otevřít hlavní systém</a>
-                <a href="/ukoly" className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm text-slate-200 hover:bg-white/[0.08]"><ExternalLink className="h-4 w-4" /> Úkoly projektů (přehled)</a>
                 <button onClick={logout} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-red-300 hover:bg-red-400/10"><LogOut className="h-4 w-4" /> Odhlásit se</button>
               </div>
             </Pop>

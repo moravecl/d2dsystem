@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Bell, Check, CheckCheck, Trash2, Ticket, Settings, Mail } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
+import { toMainAppLink } from '../../lib/boards/paths';
 import Modal from '../ui/Modal';
 import NotificationPreferencesPanel from './NotificationPreferencesPanel';
 
@@ -105,7 +106,8 @@ export default function NotificationCenter() {
   };
 
   const getLink = (n: Notification): string | null => {
-    if (n.link) return n.link;
+    // odkazy na karty se ukládají s adresou samostatné aplikace; tady zůstat v hlavním systému
+    if (n.link) return toMainAppLink(n.link);
     if (!n.entity_type || !n.entity_id) return null;
     switch (n.entity_type) {
       case 'project': return `/projekty/${n.entity_id}`;

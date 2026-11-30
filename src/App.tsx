@@ -100,7 +100,6 @@ const AssetListPage = lazyPage(() => import('./pages/assets/AssetListPage'));
 const AssetDetailPage = lazyPage(() => import('./pages/assets/AssetDetailPage'));
 const DueItemsPage = lazyPage(() => import('./pages/assets/DueItemsPage'));
 const ServiceHistoryPage = lazyPage(() => import('./pages/assets/ServiceHistoryPage'));
-const TasksBoardPage = lazyPage(() => import('./pages/tasks/TasksBoardPage'));
 const BoardsShell = lazyPage(() => import('./components/boards/BoardsShell'));
 const BoardsHomePage = lazyPage(() => import('./pages/boards/BoardsHomePage'));
 const BoardPage = lazyPage(() => import('./pages/boards/BoardPage'));
@@ -248,7 +247,10 @@ export default function App() {
               <Route path="/realizace" element={<ExecutionPage />} />
               <Route path="/subdodavatele" element={<SubcontractorsPage />} />
               <Route path="/dochazka" element={<AttendancePage />} />
-              <Route path="/ukoly" element={<TasksBoardPage />} />
+              {/* Úkoly = nástěnky (stejné stránky jako samostatná aplikace /nastenky) */}
+              <Route path="/ukoly" element={<BoardsHomePage />} />
+              <Route path="/ukoly/b/:boardId" element={<BoardPage />} />
+              <Route path="/ukoly/b/:boardId/c/:cardId" element={<BoardPage />} />
               <Route path="/cas" element={<TimeTrackingPage />} />
               <Route path="/sklad" element={<WarehousePage />} />
               <Route path="/warehouse" element={<Navigate to="/sklad" replace />} />

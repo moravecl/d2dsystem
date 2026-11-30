@@ -34,7 +34,21 @@ export async function loadOrgMembers(orgId: string): Promise<Member[]> {
 export async function listBoards(): Promise<Board[]> {
   const { data, error } = await supabase.from('task_boards').select('*').order('position').order('created_at');
   check(error, 'Načtení nástěnek');
-  return (data || []) as Board[];
+  // hlavní nástěnka vždy první
+  return ((data || []) as Board[]).sort((a, b) => Number(!!b.is_default) - Number(!!a.is_default));
+}
+
+/**
+ * Hlavní nástěnka organizace (úkoly ze zbytku systému). Databáze ji založí, pokud ještě není.
+ * Vrací její id; `'missing'`, když databáze sloučení úkolů s nástěnkami ještě neumí (migrace S34).
+ */
+export async function ensureDefaultBoard(): Promise<string | 'missing' | null> {
+  const { data, error } = await supabase.rpc('ensure_default_task_board');
+  if (error) {
+    if (/PGRST202|42883|ensure_default_task_board|schema cache/i.test(`${error.code || ''} ${error.message}`)) return 'missing';
+    throw new Error(`Hlavní nástěnka: ${error.message}`);
+  }
+  return (data as string | null) || null;
 }
 
 export async function createBoard(
@@ -84,12 +98,34 @@ export async function setBoardMembers(boardId: string, memberIds: string[]): Pro
   }
 }
 
-/** Trvale smaže nástěnku i s kartami (karta bez nástěnky by jinak zůstala mezi úkoly). */
+/** Všechny řádky dotazu po stránkách (server vrací nejvýš 1000 řádků na dotaz). */
+async function fetchAll<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>, what: string): Promise<T[]> {
+  const SIZE = 1000;
+  const out: T[] = [];
+  for (let from = 0; from < 20000; from += SIZE) {
+    const { data, error } = await page(from, from + SIZE - 1);
+    check(error, what);
+    const rows = (data || []) as T[];
+    out.push(...rows);
+    if (rows.length < SIZE) break;
+  }
+  return out;
+}
+
+/**
+ * Trvale smaže nástěnku i s kartami. Nejdřív nástěnku (smí jen autor nebo správce) —
+ * kdyby ji databáze smazat nedovolila, karty musí zůstat.
+ */
 export async function deleteBoard(boardId: string): Promise<void> {
-  const { error: cErr } = await supabase.from('tasks').delete().eq('board_id', boardId);
-  check(cErr, 'Smazání karet nástěnky');
-  const { error } = await supabase.from('task_boards').delete().eq('id', boardId);
+  const cards = await fetchAll<{ id: string }>(
+    (from, to) => supabase.from('tasks').select('id').eq('board_id', boardId).order('id').range(from, to), 'Načtení karet nástěnky');
+  const { data, error } = await supabase.from('task_boards').delete().eq('id', boardId).select('id');
   check(error, 'Smazání nástěnky');
+  if (!data || data.length === 0) throw new Error('Nástěnku může smazat jen ten, kdo ji založil, nebo správce.');
+  for (let i = 0; i < cards.length; i += 200) {
+    const { error: cErr } = await supabase.from('tasks').delete().in('id', cards.slice(i, i + 200).map(c => c.id));
+    check(cErr, 'Smazání karet nástěnky');
+  }
 }
 
 export interface BoardData {
@@ -102,10 +138,11 @@ export interface BoardData {
 }
 
 export async function loadBoardData(boardId: string): Promise<BoardData | null> {
-  const [bRes, lRes, cRes, lbRes, aRes, mRes] = await Promise.all([
+  const [bRes, lRes, cards, lbRes, aRes, mRes] = await Promise.all([
     supabase.from('task_boards').select('*').eq('id', boardId).maybeSingle(),
     supabase.from('task_lists').select('*').eq('board_id', boardId).eq('is_archived', false).order('position'),
-    supabase.from('tasks').select(CARD_COLUMNS).eq('board_id', boardId).eq('is_archived', false).eq('is_template', false).order('position').limit(5000),
+    fetchAll<Card>((from, to) => supabase.from('tasks').select(CARD_COLUMNS).eq('board_id', boardId).eq('is_archived', false).eq('is_template', false)
+      .order('position').order('id').range(from, to), 'Načtení karet'),
     supabase.from('task_labels').select('*').eq('board_id', boardId).order('created_at'),
     supabase.from('task_automations').select('*').eq('board_id', boardId).order('position'),
     supabase.from('task_board_members').select('user_id').eq('board_id', boardId),
@@ -113,13 +150,12 @@ export async function loadBoardData(boardId: string): Promise<BoardData | null> 
   check(bRes.error, 'Načtení nástěnky');
   if (!bRes.data) return null;
   check(lRes.error, 'Načtení sloupců');
-  check(cRes.error, 'Načtení karet');
   check(lbRes.error, 'Načtení štítků');
   check(aRes.error, 'Načtení automatizací');
   return {
     board: bRes.data as Board,
     lists: (lRes.data || []) as BoardList[],
-    cards: (cRes.data || []) as unknown as Card[],
+    cards,
     labels: (lbRes.data || []) as Label[],
     automations: (aRes.data || []) as Automation[],
     boardMemberIds: (mRes.data || []).map(r => r.user_id as string),

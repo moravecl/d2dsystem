@@ -93,7 +93,13 @@ function SettingsTab({ b, members, onBoardGone, onError }: { b: BoardApi; member
           ))}
         </div>
       </div>
-      <div>
+      {board.is_default && (
+        <p className="rounded-xl border border-blue-400/25 bg-blue-400/10 p-3 text-xs leading-relaxed text-blue-100">
+          Toto je hlavní nástěnka firmy. Sbíhají se na ní úkoly z projektů, porad a dalších částí systému a její sloupce odpovídají stavům úkolu.
+          Vidí ji celá firma a nejde archivovat ani smazat.
+        </p>
+      )}
+      {!board.is_default && <div>
         <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">Viditelnost</div>
         <div className="grid grid-cols-2 gap-2">
           <button onClick={() => b.patchBoard({ visibility: 'org' })} className={`rounded-xl border p-3 text-left ${board.visibility === 'org' ? 'border-blue-400/50 bg-blue-600/15' : 'border-white/10 hover:border-white/20'}`}>
@@ -125,8 +131,8 @@ function SettingsTab({ b, members, onBoardGone, onError }: { b: BoardApi; member
             })}
           </div>
         )}
-      </div>
-      <div className="space-y-2 border-t border-white/10 pt-4">
+      </div>}
+      {!board.is_default && <div className="space-y-2 border-t border-white/10 pt-4">
         <button onClick={async () => { await b.patchBoard({ is_archived: true }); onBoardGone(); }} className={`${btnGhost} w-full justify-start bg-white/[0.06]`}>
           <Archive className="h-4 w-4" /> Archivovat nástěnku
         </button>
@@ -143,7 +149,7 @@ function SettingsTab({ b, members, onBoardGone, onError }: { b: BoardApi; member
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Smazat nástěnku natrvalo
           </button>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -448,7 +454,7 @@ function ArchiveTab({ b, onOpenCard, onError, onInfo }: { b: BoardApi; onOpenCar
           <div key={l.id} className="mb-1.5 flex items-center gap-2 rounded-xl border border-white/10 p-2.5">
             <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-100">{l.name}</span>
             <button onClick={async () => { try { await api.updateList(l.id, { is_archived: false }); await load(); b.reload(); } catch (e) { onError((e as Error).message); } }} className="inline-flex items-center gap-1 rounded-lg bg-white/[0.08] px-2.5 py-1 text-xs font-semibold text-slate-200 hover:bg-white/[0.15]"><RotateCcw className="h-3 w-3" /> Obnovit</button>
-            <button onClick={async () => { if (!confirm(`Trvale smazat sloupec „${l.name}" i s jeho kartami?`)) return; try { await api.deleteList(l.id); load(); } catch (e) { onError((e as Error).message); } }} className="rounded p-1.5 text-slate-400 hover:bg-white/10 hover:text-red-400"><Trash2 className="h-3.5 w-3.5" /></button>
+            {!l.status_key && <button onClick={async () => { if (!confirm(`Trvale smazat sloupec „${l.name}" i s jeho kartami?`)) return; try { await api.deleteList(l.id); load(); } catch (e) { onError((e as Error).message); } }} className="rounded p-1.5 text-slate-400 hover:bg-white/10 hover:text-red-400"><Trash2 className="h-3.5 w-3.5" /></button>}
           </div>
         ))}
       </div>

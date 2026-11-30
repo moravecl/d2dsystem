@@ -36,10 +36,6 @@ const financeSubItems = [
 // Kolik radku kostry ukazat, nez dorazi opravneni - odpovida bezne delce menu.
 const SIDEBAR_SKELETON_ROWS = Array.from({ length: 9 });
 
-// Položky bez vlastního oprávnění se řídí oprávněním příbuzného modulu:
-// kdo smí do Úkolů, vidí i Nástěnky (jinak by je viděli jen správci).
-const MODULE_ALIAS: Record<string, ModuleKey> = { nastenky: 'ukoly' };
-
 export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: SidebarProps) {
   const { profile, isAdmin, signOut } = useAuth();
   const navigate = useNavigate();
@@ -183,7 +179,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
         )}
 
         {!permissionsLoading && groupedItems.map((group, gIdx) => {
-          const visibleInGroup = group.items.filter((i) => i.visible && hasModule((MODULE_ALIAS[i.key] ?? i.key) as ModuleKey));
+          const visibleInGroup = group.items.filter((i) => i.visible && hasModule(i.key as ModuleKey));
           if (visibleInGroup.length === 0) return null;
 
           const showLabel = group.name && !collapsed;

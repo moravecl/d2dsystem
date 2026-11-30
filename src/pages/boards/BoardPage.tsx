@@ -8,12 +8,14 @@ import Modal from '../../components/ui/Modal';
 import * as api from '../../lib/boards/api';
 import { EMPTY_FILTER, isFilterActive, localDate, matchesFilter, type CardFilter, type DueFilter } from '../../lib/boards/filters';
 import { positionAtEnd } from '../../lib/boards/position';
-import { BOARD_COLORS, LABEL_COLORS, type Card, type Member } from '../../lib/boards/types';
+import { BOARD_COLORS, LABEL_COLORS, type Board, type BoardList, type Card, type Member } from '../../lib/boards/types';
 import BoardCalendar from '../../components/boards/BoardCalendar';
 import BoardKanban from '../../components/boards/BoardKanban';
 import BoardMenu from '../../components/boards/BoardMenu';
 import CardModal, { type CardOps } from '../../components/boards/CardModal';
+import QuickTaskModal from '../../components/boards/QuickTaskModal';
 import { useBoard } from '../../components/boards/useBoard';
+import { useTasksBase, useTasksHeader } from '../../components/boards/useTasksPlace';
 import { Avatar, Pop, btnPrimary, inputCls } from '../../components/boards/ui';
 
 const byPos = (a: { position: number }, b: { position: number }) => a.position - b.position;
@@ -31,6 +33,7 @@ const DUE_OPTIONS: { key: DueFilter; label: string }[] = [
 export default function BoardPage() {
   const { boardId, cardId } = useParams<{ boardId: string; cardId?: string }>();
   const navigate = useNavigate();
+  const base = useTasksBase();
   const { user, profile } = useAuth();
   const { organization } = useOrganization();
   const { toast } = useToast();
@@ -47,10 +50,21 @@ export default function BoardPage() {
   const [extraCard, setExtraCard] = useState<Card | null>(null);
   const [templateUse, setTemplateUse] = useState<{ listId: string; template: Card | null } | null>(null);
   const [templates, setTemplates] = useState<Card[]>([]);
+  const [projects, setProjects] = useState<{ id: string; project_name: string }[]>([]);
+  const [quick, setQuick] = useState(false);
+  const [allBoards, setAllBoards] = useState<Board[]>([]);
 
   useEffect(() => {
     if (organization) api.loadOrgMembers(organization.id).then(setMembers).catch(() => undefined);
   }, [organization]);
+  useEffect(() => { api.listProjectsLite().then(setProjects).catch(() => undefined); }, []);
+
+  // „Nový úkol" v záhlaví hlavního systému: předvyplní otevřenou nástěnku
+  const newTask = useCallback(() => {
+    api.listBoards().then(bs => setAllBoards(bs.filter(x => !x.is_archived))).catch(() => undefined);
+    setQuick(true);
+  }, []);
+  useTasksHeader(b.board?.name || null, b.board ? newTask : null);
 
   const reloadSide = useCallback(() => {
     if (!boardId) return;
@@ -78,9 +92,15 @@ export default function BoardPage() {
     [b.cards, filter, today],
   );
   const filterOn = isFilterActive(filter);
+  const projectNames = useMemo(() => new Map(projects.map(p => [p.id, p.project_name])), [projects]);
+  // projekty, které mají na nástěnce aspoň jednu kartu
+  const boardProjects = useMemo(() => {
+    const used = new Set(b.cards.map(c => c.project_id).filter(Boolean) as string[]);
+    return projects.filter(p => used.has(p.id)).sort((x, y) => x.project_name.localeCompare(y.project_name, 'cs'));
+  }, [projects, b.cards]);
 
-  const openCard = (id: string) => navigate(`/nastenky/b/${boardId}/c/${id}`);
-  const closeCard = useCallback(() => { setExtraCard(null); navigate(`/nastenky/b/${boardId}`); }, [navigate, boardId]);
+  const openCard = (id: string) => navigate(`${base}/b/${boardId}/c/${id}`);
+  const closeCard = useCallback(() => { setExtraCard(null); navigate(`${base}/b/${boardId}`); }, [navigate, base, boardId]);
 
   if (b.loading) {
     return <div className="flex h-full items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-blue-400" /></div>;
@@ -89,7 +109,7 @@ export default function BoardPage() {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="text-sm text-slate-300">{b.fatal || 'Nástěnka neexistuje nebo k ní nemáš přístup.'}</p>
-        <Link to="/nastenky" className={btnPrimary}>Zpět na nástěnky</Link>
+        <Link to={base} className={btnPrimary}>Zpět na nástěnky</Link>
       </div>
     );
   }
@@ -157,6 +177,14 @@ export default function BoardPage() {
     }
   };
 
+  // Sloupec hlavní nástěnky je stav úkolu: základní stavy zůstávají a ostatní jdou schovat jen prázdné,
+  // jinak by úkoly z projektů zmizely z nástěnky.
+  const archiveList = (l: BoardList) => {
+    if (l.status_key === 'todo' || l.status_key === 'done') { onInfo(`Sloupec „${l.name}" je základní stav úkolů a archivovat nejde.`); return; }
+    if (l.status_key && b.cards.some(c => c.list_id === l.id)) { onInfo('Nejdřív přesuň karty do jiného sloupce — sloupec se stavem úkolu jde archivovat jen prázdný.'); return; }
+    if (confirm(`Archivovat sloupec „${l.name}"? Najdeš ho v Menu → Archiv.`)) b.patchList(l.id, { is_archived: true });
+  };
+
   const toggleIn = (key: 'labelIds' | 'memberIds', id: string) =>
     setFilter(f => ({ ...f, [key]: f[key].includes(id) ? f[key].filter(x => x !== id) : [...f[key], id] }));
   const boardPeople = members.filter(m => b.cards.some(c => c.member_ids.includes(m.id)));
@@ -165,7 +193,7 @@ export default function BoardPage() {
     <div className={`flex h-full flex-col bg-gradient-to-br ${BOARD_COLORS[board.color]?.bg || BOARD_COLORS.blue.bg}`}>
       {/* záhlaví nástěnky */}
       <div className="flex items-center gap-1.5 bg-black/25 px-2 py-2 backdrop-blur md:px-3">
-        <Link to="/nastenky" className="rounded-lg p-2 text-white/80 hover:bg-white/15 hover:text-white" title="Všechny nástěnky"><ArrowLeft className="h-5 w-5" /></Link>
+        <Link to={base} className="rounded-lg p-2 text-white/80 hover:bg-white/15 hover:text-white" title="Všechny nástěnky"><ArrowLeft className="h-5 w-5" /></Link>
         <h1 className="min-w-0 flex-1 truncate text-base font-extrabold text-white md:flex-none md:text-lg">{board.name}</h1>
         {board.visibility === 'private' && <span title="Soukromá nástěnka"><Lock className="h-4 w-4 shrink-0 text-amber-300" /></span>}
 
@@ -226,6 +254,15 @@ export default function BoardPage() {
                     ))}
                   </div>
                 </div>
+                {boardProjects.length > 0 && (
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">Projekt
+                    <select value={filter.projectId} onChange={e => setFilter(f => ({ ...f, projectId: e.target.value }))} className={`${inputCls} mt-1 normal-case`}>
+                      <option value="" className="bg-navy-800">Všechny projekty</option>
+                      <option value="__none__" className="bg-navy-800">Bez projektu</option>
+                      {boardProjects.map(p => <option key={p.id} value={p.id} className="bg-navy-800">{p.project_name}</option>)}
+                    </select>
+                  </label>
+                )}
                 {filterOn && <button onClick={() => setFilter(EMPTY_FILTER)} className="w-full rounded-lg bg-white/[0.08] px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/[0.15]">Zrušit filtr</button>}
               </div>
             </Pop>
@@ -239,6 +276,7 @@ export default function BoardPage() {
         {view === 'board' ? (
           <BoardKanban
             lists={b.lists} cards={visible} labels={b.labels} members={members} recurringIds={recurringIds}
+            projectNames={projectNames}
             onOpenCard={openCard}
             onToggleDone={c => b.setCardDone(c.id, c.status !== 'done')}
             onMoveCard={b.moveCard} onMoveList={b.moveList}
@@ -246,7 +284,7 @@ export default function BoardPage() {
             onAddList={b.addList}
             onRenameList={(id, name) => b.patchList(id, { name })}
             onToggleDoneList={l => b.patchList(l.id, { is_done_list: !l.is_done_list })}
-            onArchiveList={l => { if (confirm(`Archivovat sloupec „${l.name}"? Najdeš ho v Menu → Archiv.`)) b.patchList(l.id, { is_archived: true }); }}
+            onArchiveList={archiveList}
             onAddFromTemplate={listId => setTemplateUse({ listId, template: null })}
             hasTemplates={templates.length > 0}
           />
@@ -263,8 +301,14 @@ export default function BoardPage() {
           b={b} members={members} onClose={() => { setMenuOpen(false); reloadSide(); }}
           onOpenCard={c => { setMenuOpen(false); setExtraCard(c); openCard(c.id); }}
           onUseTemplate={t => { setMenuOpen(false); setTemplateUse({ listId: b.lists[0]?.id || '', template: t }); }}
-          onBoardGone={() => navigate('/nastenky')} onError={onError} onInfo={onInfo}
+          onBoardGone={() => navigate(base)} onError={onError} onInfo={onInfo}
         />
+      )}
+
+      {user && (
+        <QuickTaskModal open={quick} boards={allBoards.length > 0 ? allBoards : [board]} boardId={board.id} members={members} userId={user.id}
+          onClose={() => setQuick(false)} onError={onError}
+          onCreated={(c, target) => { setQuick(false); if (target.id === board.id) { b.reload(); openCard(c.id); } else onInfo(`Úkol přidán na nástěnku ${target.name}`); }} />
       )}
 
       {card && ops && user && (

@@ -1,4 +1,4 @@
-import { AlignLeft, CheckSquare, Clock, MessageSquare, Paperclip, Repeat, CheckCircle2, Circle } from 'lucide-react';
+import { AlignLeft, CheckSquare, Clock, FolderKanban, MessageSquare, Paperclip, Repeat, CheckCircle2, Circle } from 'lucide-react';
 import { dueState, formatDue, localDate } from '../../lib/boards/filters';
 import { BOARD_COLORS, LABEL_COLORS, type Card, type Label, type Member } from '../../lib/boards/types';
 import { Avatar, LabelChip } from './ui';
@@ -19,10 +19,12 @@ interface Props {
   onToggleDone?: () => void;
   dragging?: boolean;
   recurring?: boolean;
+  /** Název projektu, ke kterému úkol patří. */
+  projectName?: string;
 }
 
 /** Náhled karty ve sloupci: obal, štítky, název, odznaky a členové. */
-export default function CardTile({ card, labels, members, onOpen, onToggleDone, dragging, recurring }: Props) {
+export default function CardTile({ card, labels, members, onOpen, onToggleDone, dragging, recurring, projectName }: Props) {
   const cardLabels = card.label_ids.map(id => labels.find(l => l.id === id)).filter((l): l is Label => !!l);
   const cardMembers = card.member_ids.map(id => members.find(m => m.id === id)).filter((m): m is Member => !!m);
   const due = dueState(card, localDate());
@@ -59,6 +61,11 @@ export default function CardTile({ card, labels, members, onOpen, onToggleDone, 
             {card.title}
           </span>
         </div>
+        {projectName && (
+          <div className="mt-1.5 flex items-center gap-1 text-[11px] text-slate-400">
+            <FolderKanban className="h-3 w-3 shrink-0" /> <span className="truncate">{projectName}</span>
+          </div>
+        )}
         {hasBadges && (
           <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-400">
             {card.due_date && (

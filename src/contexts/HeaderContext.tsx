@@ -42,6 +42,11 @@ export function HeaderProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Pro stránky, které běží i mimo hlavní rozložení (samostatná aplikace Úkoly) — tam záhlaví není. */
+export function useOptionalHeader() {
+  return useContext(HeaderContext);
+}
+
 export function useHeader() {
   const ctx = useContext(HeaderContext);
   if (!ctx) throw new Error('useHeader must be used within HeaderProvider');

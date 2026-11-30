@@ -7,12 +7,14 @@ export interface CardFilter {
   labelIds: string[];
   memberIds: string[];
   due: DueFilter;
+  /** Id projektu, `'__none__'` = karty bez projektu, prázdné = nefiltrovat. */
+  projectId: string;
 }
 
-export const EMPTY_FILTER: CardFilter = { text: '', labelIds: [], memberIds: [], due: 'any' };
+export const EMPTY_FILTER: CardFilter = { text: '', labelIds: [], memberIds: [], due: 'any', projectId: '' };
 
 export function isFilterActive(f: CardFilter): boolean {
-  return f.text.trim() !== '' || f.labelIds.length > 0 || f.memberIds.length > 0 || f.due !== 'any';
+  return f.text.trim() !== '' || f.labelIds.length > 0 || f.memberIds.length > 0 || f.due !== 'any' || f.projectId !== '';
 }
 
 export type DueState = 'none' | 'done' | 'overdue' | 'today' | 'soon' | 'later';
@@ -48,6 +50,7 @@ export function matchesFilter(card: Card, f: CardFilter, today: string): boolean
     const none = f.memberIds.includes('__none__') && card.member_ids.length === 0;
     if (!none && !f.memberIds.some(id => card.member_ids.includes(id))) return false;
   }
+  if (f.projectId === '__none__' ? !!card.project_id : f.projectId !== '' && card.project_id !== f.projectId) return false;
   switch (f.due) {
     case 'none': return !card.due_date;
     case 'done': return card.status === 'done';

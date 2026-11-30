@@ -4,6 +4,7 @@ import { matchesFilter, dueState, addDays, EMPTY_FILTER, isFilterActive } from '
 import { planAutomation } from '../automation';
 import { describeRecurrence, nextRun, previewRuns } from '../recurrence';
 import { parseTrelloExport } from '../trelloParse';
+import { tasksBaseOf, toMainAppLink } from '../paths';
 import { ACTOR, type Automation, type BoardList, type Card } from '../types';
 
 const card = (over: Partial<Card> = {}): Card => ({
@@ -76,6 +77,20 @@ describe('filters', () => {
   });
 });
 
+describe('filtr podle projektu', () => {
+  it('konkrétní projekt, bez projektu, vše', () => {
+    const a = card({ project_id: 'p1' });
+    const none = card({ project_id: null });
+    expect(matchesFilter(a, { ...EMPTY_FILTER, projectId: 'p1' }, '2026-11-30')).toBe(true);
+    expect(matchesFilter(a, { ...EMPTY_FILTER, projectId: 'p2' }, '2026-11-30')).toBe(false);
+    expect(matchesFilter(none, { ...EMPTY_FILTER, projectId: 'p1' }, '2026-11-30')).toBe(false);
+    expect(matchesFilter(none, { ...EMPTY_FILTER, projectId: '__none__' }, '2026-11-30')).toBe(true);
+    expect(matchesFilter(a, { ...EMPTY_FILTER, projectId: '__none__' }, '2026-11-30')).toBe(false);
+    expect(matchesFilter(a, EMPTY_FILTER, '2026-11-30')).toBe(true);
+    expect(isFilterActive({ ...EMPTY_FILTER, projectId: 'p1' })).toBe(true);
+  });
+});
+
 describe('automation', () => {
   it('sloupec dokončených označí kartu hotovou a po vrácení ji znovu otevře', () => {
     const p = planAutomation(card({ list_id: 'done' }), { type: 'card_moved', fromListId: 'todo', toListId: 'done' }, ctx());
@@ -119,6 +134,54 @@ describe('automation', () => {
     expect(p.moveTo).toBeNull();
     expect(p.newChecklists).toEqual([{ name: 'Postup', items: ['A', 'B'] }]);
     expect(p.patch).toEqual({ is_archived: true });
+  });
+});
+
+describe('hlavní nástěnka: sloupec = stav úkolu', () => {
+  const main: BoardList[] = [
+    { id: 'L-todo', board_id: 'm', name: 'K vyřízení', position: 1, is_done_list: false, is_archived: false, status_key: 'todo' },
+    { id: 'L-prog', board_id: 'm', name: 'Rozpracováno', position: 2, is_done_list: false, is_archived: false, status_key: 'in_progress' },
+    { id: 'L-done', board_id: 'm', name: 'Hotovo', position: 3, is_done_list: true, is_archived: false, status_key: 'done' },
+    { id: 'L-wait', board_id: 'm', name: 'Čekáme na podklady', position: 4, is_done_list: false, is_archived: false, status_key: 'cekame_na_podklady' },
+    { id: 'L-old', board_id: 'm', name: 'Blokováno', position: 5, is_done_list: false, is_archived: true, status_key: 'blocked' },
+  ];
+  const mctx = (automations: Automation[] = []) => ({ lists: main, automations, actorId: 'me', today: '2026-11-30' });
+  const mcard = (over: Partial<Card> = {}) => card({ board_id: 'm', list_id: 'L-todo', ...over });
+
+  it('přesun do sloupce nastaví jeho stav (i z Hotovo zpět)', () => {
+    expect(planAutomation(mcard({ list_id: 'L-prog' }), { type: 'card_moved', fromListId: 'L-todo', toListId: 'L-prog' }, mctx()).patch).toEqual({ status: 'in_progress' });
+    expect(planAutomation(mcard({ list_id: 'L-wait' }), { type: 'card_moved', fromListId: 'L-prog', toListId: 'L-wait' }, mctx()).patch).toEqual({ status: 'cekame_na_podklady' });
+    const done = planAutomation(mcard({ list_id: 'L-done', status: 'in_progress' }), { type: 'card_moved', fromListId: 'L-prog', toListId: 'L-done' }, mctx());
+    expect(done.patch).toEqual({ status: 'done' });
+    expect(done.moveTo).toBeNull();
+    const back = planAutomation(mcard({ list_id: 'L-prog', status: 'done' }), { type: 'card_moved', fromListId: 'L-done', toListId: 'L-prog' }, mctx());
+    expect(back.patch).toEqual({ status: 'in_progress' });
+  });
+  it('karta založená ve sloupci dostane jeho stav', () => {
+    expect(planAutomation(mcard({ list_id: 'L-wait' }), { type: 'card_created', listId: 'L-wait' }, mctx()).patch).toEqual({ status: 'cekame_na_podklady' });
+    expect(planAutomation(mcard(), { type: 'card_created', listId: 'L-todo' }, mctx()).patch).toEqual({});
+  });
+  it('odškrtnutí přesune kartu nahoru do Hotovo, zrušení ji vrátí do K vyřízení', () => {
+    const done = planAutomation(mcard({ list_id: 'L-prog', status: 'done' }), { type: 'card_completed' }, mctx());
+    expect(done.moveTo).toEqual({ listId: 'L-done', at: 'top' });
+    expect(done.patch).toEqual({ list_id: 'L-done' });
+    const reopened = planAutomation(mcard({ list_id: 'L-done', status: 'todo' }), { type: 'card_reopened' }, mctx());
+    expect(reopened.moveTo).toEqual({ listId: 'L-todo', at: 'top' });
+    expect(reopened.patch).toEqual({ list_id: 'L-todo' });
+    // karta už ve správném sloupci se nehýbe
+    expect(planAutomation(mcard({ list_id: 'L-done', status: 'done' }), { type: 'card_completed' }, mctx()).moveTo).toBeNull();
+  });
+  it('pravidlo „označit hotové" při přesunu kartu dovede do Hotovo; archivovaný sloupec se přeskočí', () => {
+    const r = rule({ name: 'Hotovo po podkladech', trigger: { type: 'moved_to_list', list_id: 'L-wait' }, actions: [{ type: 'mark_done' }] });
+    const p = planAutomation(mcard({ list_id: 'L-wait' }), { type: 'card_moved', fromListId: 'L-todo', toListId: 'L-wait' }, mctx([r]));
+    expect(p.patch).toEqual({ status: 'done', list_id: 'L-done' });
+    expect(p.moveTo).toEqual({ listId: 'L-done', at: 'top' });
+    // stav „blocked" má jen archivovaný sloupec → karta zůstane, kde je
+    expect(planAutomation(mcard({ status: 'blocked' }), { type: 'card_reopened' }, mctx()).patch).toEqual({});
+  });
+  it('běžná nástěnka (sloupce bez stavu) se odškrtnutím nepřesouvá', () => {
+    expect(planAutomation(card({ status: 'done' }), { type: 'card_completed' }, ctx()).moveTo).toBeNull();
+    expect(planAutomation(card({ list_id: 'done', status: 'todo' }), { type: 'card_reopened' }, ctx()).patch).toEqual({});
   });
 });
 
@@ -187,5 +250,21 @@ describe('trello import', () => {
   it('odmítne soubor, který není export nástěnky Trella', () => {
     expect(() => parseTrelloExport({ foo: 1 })).toThrow();
     expect(() => parseTrelloExport(null)).toThrow();
+  });
+});
+
+describe('adresy Úkolů', () => {
+  it('odkazy zůstávají v hlavním systému nebo v samostatné aplikaci', () => {
+    expect(tasksBaseOf('/ukoly')).toBe('/ukoly');
+    expect(tasksBaseOf('/ukoly/b/1/c/2')).toBe('/ukoly');
+    expect(tasksBaseOf('/nastenky')).toBe('/nastenky');
+    expect(tasksBaseOf('/nastenky/b/1')).toBe('/nastenky');
+    expect(tasksBaseOf('/nastenka')).toBe('/ukoly'); // firemní nástěnka novinek je jiný modul
+  });
+  it('odkaz z notifikace se v hlavním systému otevře v modulu Úkoly', () => {
+    expect(toMainAppLink('/nastenky/b/1/c/2')).toBe('/ukoly/b/1/c/2');
+    expect(toMainAppLink('/nastenky')).toBe('/ukoly');
+    expect(toMainAppLink('/projekty/5')).toBe('/projekty/5');
+    expect(toMainAppLink('/nastenka')).toBe('/nastenka');
   });
 });

@@ -11,6 +11,8 @@ export interface Board {
   position: number;
   created_by: string | null;
   created_at: string;
+  /** Hlavní nástěnka organizace: leží na ní úkoly ze zbytku systému, sloupce = stavy úkolu (S34). */
+  is_default?: boolean;
 }
 
 export interface BoardList {
@@ -20,6 +22,8 @@ export interface BoardList {
   position: number;
   is_done_list: boolean;
   is_archived: boolean;
+  /** Stav úkolu, kterému sloupec odpovídá (jen na hlavní nástěnce): karta ve sloupci má vždy tento stav. */
+  status_key?: string | null;
 }
 
 export interface Label {

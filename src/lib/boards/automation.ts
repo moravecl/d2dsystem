@@ -7,6 +7,8 @@ export type BoardEvent =
   | { type: 'card_moved'; fromListId: string | null; toListId: string }
   | { type: 'card_created'; listId: string }
   | { type: 'card_completed' }
+  /** Karta vrácená mezi nedokončené (odškrtnutí zrušeno). */
+  | { type: 'card_reopened' }
   | { type: 'checklists_completed' }
   | { type: 'label_added'; labelId: string };
 
@@ -61,7 +63,7 @@ export function planAutomation(card: Card, event: BoardEvent, ctx: AutomationCon
         if (state.status !== 'done') { state.status = 'done'; queue.push({ type: 'card_completed' }); }
         break;
       case 'mark_open':
-        if (state.status === 'done') state.status = 'todo';
+        if (state.status === 'done') { state.status = 'todo'; queue.push({ type: 'card_reopened' }); }
         break;
       case 'add_label':
         if (action.label_id && !state.label_ids.includes(action.label_id)) {
@@ -109,19 +111,33 @@ export function planAutomation(card: Card, event: BoardEvent, ctx: AutomationCon
     }
   };
 
+  // Hlavní nástěnka: sloupec = stav úkolu. Stav změněný jinak než přesunem
+  // (odškrtnutí, pravidlo) proto kartu přesune do sloupce toho stavu — stejně to dělá databáze.
+  const followStatus = () => {
+    const target = ctx.lists.find(l => l.status_key && l.status_key === state.status && !l.is_archived);
+    if (target && state.list_id !== target.id) apply({ type: 'move_to_list', list_id: target.id, at: 'top' });
+  };
+  const enterList = (list: BoardList | undefined, from: BoardList | undefined) => {
+    if (!list) return;
+    if (list.status_key) {
+      if (list.status_key === 'done') apply({ type: 'mark_done' });
+      else state.status = list.status_key;
+    } else if (list.is_done_list) apply({ type: 'mark_done' });
+    else if (from?.is_done_list) apply({ type: 'mark_open' });
+  };
+
   let steps = 0;
   while (queue.length > 0 && steps < MAX_STEPS) {
     steps++;
     const ev = queue.shift()!;
 
-    // vestavěné: sloupec dokončených
+    // vestavěné: sloupec dokončených a sloupce se stavem
     if (ev.type === 'card_moved') {
-      const to = listById.get(ev.toListId);
-      const from = ev.fromListId ? listById.get(ev.fromListId) : undefined;
-      if (to?.is_done_list) apply({ type: 'mark_done' });
-      else if (from?.is_done_list && to) apply({ type: 'mark_open' });
+      enterList(listById.get(ev.toListId), ev.fromListId ? listById.get(ev.fromListId) : undefined);
     } else if (ev.type === 'card_created') {
-      if (listById.get(ev.listId)?.is_done_list) apply({ type: 'mark_done' });
+      enterList(listById.get(ev.listId), undefined);
+    } else if (ev.type === 'card_completed' || ev.type === 'card_reopened') {
+      followStatus();
     }
 
     for (const rule of rules) {

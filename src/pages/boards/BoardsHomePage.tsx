@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Archive, CheckCircle2, Circle, Clock, DatabaseZap, Download, FolderKanban, Globe2, LayoutDashboard, Loader2, Lock, Plus, RotateCcw } from 'lucide-react';
+import { Archive, CheckCircle2, Circle, Clock, DatabaseZap, Download, FolderKanban, Globe2, Home, LayoutDashboard, Loader2, Lock, Plus, RotateCcw } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import { useToast } from '../../components/ui/Toast';
@@ -11,7 +11,9 @@ import { completeCard } from '../../lib/boards/completeCard';
 import { addDays, dueState, formatDue, localDate } from '../../lib/boards/filters';
 import { BOARD_COLORS, type Board, type Card, type Member } from '../../lib/boards/types';
 import CardModal, { type CardOps } from '../../components/boards/CardModal';
+import QuickTaskModal from '../../components/boards/QuickTaskModal';
 import TrelloImportModal from '../../components/boards/TrelloImportModal';
+import { useTasksBase, useTasksHeader } from '../../components/boards/useTasksPlace';
 import { Avatar, btnGhost, btnPrimary, inputCls } from '../../components/boards/ui';
 
 const GROUPS: { key: string; label: string; cls: string }[] = [
@@ -27,12 +29,15 @@ export default function BoardsHomePage() {
   const { organization } = useOrganization();
   const { toast } = useToast();
   const navigate = useNavigate();
+  const base = useTasksBase();
   const onError = useCallback((m: string) => toast(m, 'error'), [toast]);
 
   const [boards, setBoards] = useState<Board[] | null>(null);
   const [myCards, setMyCards] = useState<MyCard[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [schemaMissing, setSchemaMissing] = useState(false);
+  const [mergeMissing, setMergeMissing] = useState(false);
+  const [showQuick, setShowQuick] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
@@ -41,8 +46,11 @@ export default function BoardsHomePage() {
   const load = useCallback(async () => {
     if (!user) return;
     try {
+      // hlavní nástěnku (úkoly ze zbytku systému) si databáze založí sama, pokud ještě není
+      const main = await api.ensureDefaultBoard().catch(() => null);
       setBoards(await api.listBoards());
       setSchemaMissing(false);
+      setMergeMissing(main === 'missing');
     } catch (e) {
       if (api.isMissingSchema(e)) setSchemaMissing(true); else onError((e as Error).message);
       setBoards([]);
@@ -74,7 +82,7 @@ export default function BoardsHomePage() {
   }, [myCards, today]);
 
   const openMine = (c: MyCard) => {
-    if (c.board_id) navigate(`/nastenky/b/${c.board_id}/c/${c.id}`);
+    if (c.board_id) navigate(`${base}/b/${c.board_id}/c/${c.id}`);
     else setOpenTask(c);
   };
 
@@ -86,6 +94,9 @@ export default function BoardsHomePage() {
 
   const active = (boards || []).filter(b => !b.is_archived);
   const archived = (boards || []).filter(b => b.is_archived);
+  const canAddTask = active.length > 0;
+  const newTask = useCallback(() => setShowQuick(true), []);
+  const inMainApp = useTasksHeader(null, canAddTask ? newTask : null);
 
   // úkol bez nástěnky (např. z projektu) otevřený přímo tady
   let taskOps: CardOps | null = null;
@@ -120,18 +131,30 @@ export default function BoardsHomePage() {
           <div className="flex items-start gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">
             <DatabaseZap className="mt-0.5 h-5 w-5 shrink-0" />
             <div>
-              <div className="font-bold">Nástěnky ještě nejsou připravené v databázi</div>
-              <div className="text-amber-200/80">Správce musí v Supabase spustit migraci S32 (nástěnky úkolů). Potom tuto stránku obnov.</div>
+              <div className="font-bold">Úkoly ještě nejsou připravené v databázi</div>
+              <div className="text-amber-200/80">Správce musí v Supabase spustit migrace S32–S34 (nástěnky úkolů). Potom tuto stránku obnov.</div>
+            </div>
+          </div>
+        )}
+        {!schemaMissing && mergeMissing && (
+          <div className="flex items-start gap-3 rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">
+            <DatabaseZap className="mt-0.5 h-5 w-5 shrink-0" />
+            <div>
+              <div className="font-bold">Dosavadní úkoly tu zatím nejsou vidět</div>
+              <div className="text-amber-200/80">Úkoly z projektů a dalších částí systému se na nástěnky převedou migrací S34. Správce ji musí spustit v Supabase, potom tuto stránku obnov.</div>
             </div>
           </div>
         )}
 
         {/* ------------------------------------------------ moje úkoly */}
-        <section>
-          <h2 className="mb-3 flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-slate-300">
-            <CheckCircle2 className="h-4 w-4 text-emerald-400" /> Moje úkoly
-            <span className="rounded-full bg-white/10 px-2 text-xs font-bold text-slate-300">{myCards.length}</span>
-          </h2>
+        <section data-tour="tasks-mine">
+          <div className="mb-3 flex items-center gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-slate-300">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" /> Moje úkoly
+              <span className="rounded-full bg-white/10 px-2 text-xs font-bold text-slate-300">{myCards.length}</span>
+            </h2>
+            {canAddTask && !inMainApp && <button onClick={newTask} className={`${btnPrimary} ml-auto text-xs`}><Plus className="h-3.5 w-3.5" /> Nový úkol</button>}
+          </div>
           {myCards.length === 0 ? (
             <p className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-4 py-6 text-center text-sm text-slate-500">Nemáš žádné otevřené úkoly. 🎉</p>
           ) : (
@@ -166,7 +189,7 @@ export default function BoardsHomePage() {
         </section>
 
         {/* ------------------------------------------------ nástěnky */}
-        <section>
+        <section data-tour="tasks-boards">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <h2 className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider text-slate-300"><LayoutDashboard className="h-4 w-4 text-blue-400" /> Nástěnky</h2>
             <div className="ml-auto flex items-center gap-1.5">
@@ -176,11 +199,12 @@ export default function BoardsHomePage() {
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {active.map(b => (
-              <button key={b.id} onClick={() => navigate(`/nastenky/b/${b.id}`)}
+              <button key={b.id} onClick={() => navigate(`${base}/b/${b.id}`)}
                 className={`relative h-24 overflow-hidden rounded-2xl bg-gradient-to-br ${BOARD_COLORS[b.color]?.bg || BOARD_COLORS.blue.bg} p-3 text-left shadow-lg ring-1 ring-white/10 transition hover:scale-[1.02] hover:ring-white/30`}>
                 <div className="line-clamp-2 text-sm font-extrabold leading-snug text-white">{b.name}</div>
                 <div className="absolute bottom-2.5 left-3 flex items-center gap-1 text-[11px] font-semibold text-white/70">
-                  {b.visibility === 'private' ? <><Lock className="h-3 w-3" /> Soukromá</> : <><Globe2 className="h-3 w-3" /> Firma</>}
+                  {b.is_default ? <><Home className="h-3 w-3" /> Úkoly z celého systému</>
+                    : b.visibility === 'private' ? <><Lock className="h-3 w-3" /> Soukromá</> : <><Globe2 className="h-3 w-3" /> Firma</>}
                 </div>
               </button>
             ))}
@@ -210,12 +234,17 @@ export default function BoardsHomePage() {
 
       {showCreate && user && (
         <CreateBoardModal members={members} userId={user.id} onClose={() => setShowCreate(false)} onError={onError}
-          onCreated={b => { setShowCreate(false); navigate(`/nastenky/b/${b.id}`); }} />
+          onCreated={b => { setShowCreate(false); navigate(`${base}/b/${b.id}`); }} />
       )}
       {organization && user && (
         <TrelloImportModal open={showImport} orgId={organization.id} userId={user.id} members={members}
           onClose={() => { setShowImport(false); load(); }}
-          onImported={id => { setShowImport(false); navigate(`/nastenky/b/${id}`); }} />
+          onImported={id => { setShowImport(false); navigate(`${base}/b/${id}`); }} />
+      )}
+      {user && (
+        <QuickTaskModal open={showQuick} boards={active} boardId={null} members={members} userId={user.id}
+          onClose={() => setShowQuick(false)} onError={onError}
+          onCreated={(_card, b) => { setShowQuick(false); toast(`Úkol přidán na nástěnku ${b.name}`); load(); }} />
       )}
       {openTask && taskOps && user && (
         <CardModal
