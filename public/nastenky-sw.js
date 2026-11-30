@@ -1,6 +1,6 @@
 // Service worker aplikace Úkoly (scope /nastenky): síť má přednost, mezipaměť
 // slouží jen jako záloha pro start bez připojení. Data se nikdy neukládají.
-const CACHE_NAME = 'housesmart-nastenky-v1';
+const CACHE_NAME = 'housesmart-nastenky-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -71,10 +71,13 @@ self.addEventListener('notificationclick', (event) => {
   const link = (event.notification.data && event.notification.data.link) || '/nastenky';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-      for (const client of clients) {
-        if (new URL(client.url).pathname.startsWith('/nastenky') && 'focus' in client) {
-          client.navigate(link);
-          return client.focus();
+      // odkaz do aplikace Úkoly: přepnout na běžící okno; jiný odkaz otevřít zvlášť
+      if (link.startsWith('/nastenky')) {
+        for (const client of clients) {
+          if (new URL(client.url).pathname.startsWith('/nastenky') && 'focus' in client) {
+            if ('navigate' in client) client.navigate(link).catch(() => {});
+            return client.focus();
+          }
         }
       }
       return self.clients.openWindow(link);
