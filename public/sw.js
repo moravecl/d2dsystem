@@ -1,7 +1,7 @@
-const CACHE_NAME = 'housesmart-v1';
+const CACHE_NAME = 'housesmart-v2';
 const PRECACHE_URLS = [
   '/',
-  '/images.png',
+  '/housesmart-icon-192.png',
   '/housesmartlogo.png',
 ];
 

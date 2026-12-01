@@ -2,13 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/images.png" />
+    <link rel="icon" type="image/png" href="/housesmart-icon-192.png" />
     <meta name="theme-color" content="#0f172a" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <script>
       // Manifest a ikona na plochu podle adresy. Úkoly (/nastenky, /ukoly) a klientský portál (/portal)
-      // se na plochu přidávají jako samostatné aplikace s vlastním manifestem.
+      // se na plochu přidávají jako samostatné aplikace s vlastním manifestem a vlastní ikonou.
       // Odkazy vytváří tento skript a ne HTML: Safari v iOS načte manifest ve chvíli, kdy na odkaz
       // v hlavičce narazí, a pozdější změnu adresy ignoruje — ikona na ploše by pak otevírala dashboard.
       // Přechody bez nového načtení stránky dorovnává src/lib/boards/pwaHead.ts.
@@ -22,7 +22,7 @@
         var tasks = /^\/(nastenky|ukoly)(\/|$)/.test(path);
         var portal = /^\/portal(\/|$)/.test(path);
         add('link', { rel: 'manifest', href: tasks ? '/nastenky-manifest.json' : portal ? '/portal-manifest.json' : '/manifest.json', 'data-main': '/manifest.json' });
-        add('link', { rel: 'apple-touch-icon', href: tasks ? '/nastenky-icon-180.png' : '/images.png', 'data-main': '/images.png' });
+        add('link', { rel: 'apple-touch-icon', href: tasks ? '/nastenky-icon-180.png' : portal ? '/portal-icon-180.png' : '/housesmart-icon-180.png', 'data-main': '/housesmart-icon-180.png' });
         if (tasks) add('meta', { name: 'apple-mobile-web-app-title', content: 'Úkoly' });
       })();
     </script>

@@ -1,9 +1,9 @@
-const CACHE_NAME = 'housesmart-portal-v1';
+const CACHE_NAME = 'housesmart-portal-v2';
 const PRECACHE_URLS = [
   '/portal',
   '/portal/login',
   '/housesmartlogo.png',
-  '/images.png',
+  '/portal-icon-192.png',
 ];
 
 self.addEventListener('install', (event) => {

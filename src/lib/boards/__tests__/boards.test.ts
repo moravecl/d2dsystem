@@ -287,7 +287,7 @@ describe('aplikace Úkoly na ploše', () => {
     const re = new RegExp(rule![1]);
     for (const p of PATHS) expect([p, re.test(p)]).toEqual([p, isTasksPath(p)]);
     expect(indexHtml).toContain("href: tasks ? '/nastenky-manifest.json' : portal ? '/portal-manifest.json' : '/manifest.json'");
-    expect(indexHtml).toContain("href: tasks ? '/nastenky-icon-180.png' : '/images.png'");
+    expect(indexHtml).toContain("href: tasks ? '/nastenky-icon-180.png' : portal ? '/portal-icon-180.png' : '/housesmart-icon-180.png'");
     // skript běží hned v hlavičce, před načtením aplikace
     expect(indexHtml.indexOf('<script>')).toBeGreaterThan(-1);
     expect(indexHtml.indexOf('<script>')).toBeLessThan(indexHtml.indexOf('type="module"'));
