@@ -1,7 +1,7 @@
 {
   "name": "HouseSmart",
   "short_name": "HouseSmart",
-  "description": "HouseSmart - Katalog standardu",
+  "description": "HouseSmart – firemní systém",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f172a",
