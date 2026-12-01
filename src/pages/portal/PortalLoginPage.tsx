@@ -94,9 +94,7 @@ export default function PortalLoginPage() {
 
       <div className="w-full max-w-[380px] relative z-10 animate-scale-in">
         <div className="text-center mb-8">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-slate-700 to-slate-800 flex items-center justify-center mx-auto mb-5 shadow-xl shadow-black/20 border border-white/10">
-            <img src="/housesmartlogo.png" alt="" className="w-9 h-9 rounded-lg" />
-          </div>
+          <img src="/housesmart-icon-192.png" alt="" className="block w-16 h-16 rounded-2xl mx-auto mb-5 shadow-xl shadow-black/20 ring-1 ring-white/10" />
           <h1 className="text-2xl font-extrabold text-white tracking-tight">
             Klientský portál
           </h1>

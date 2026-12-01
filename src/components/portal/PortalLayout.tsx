@@ -63,9 +63,7 @@ export default function PortalLayout() {
                 onClick={() => navigate('/portal')}
                 className="flex items-center gap-3 group"
               >
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-blue-700 flex items-center justify-center shadow-lg shadow-blue-500/20 group-hover:shadow-blue-500/30 transition-shadow">
-                  <img src="/housesmartlogo.png" alt="" className="w-5 h-5 rounded" />
-                </div>
+                <img src="/housesmart-icon-192.png" alt="" className="w-9 h-9 rounded-xl ring-1 ring-white/10 shadow-lg shadow-blue-500/20 group-hover:shadow-blue-500/30 transition-shadow" />
                 <div className="hidden sm:block">
                   <div className="text-sm font-bold text-white leading-tight group-hover:text-blue-400 transition-colors">
                     HouseSmart

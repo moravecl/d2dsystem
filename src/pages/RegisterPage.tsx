@@ -35,7 +35,7 @@ export default function RegisterPage() {
         </div>
         <div className="relative z-10 flex flex-col justify-between p-12 w-full">
           <div className="flex items-center gap-3">
-            <img src="/housesmartlogo.png" alt="" className="w-10 h-10 rounded-xl" />
+            <img src="/housesmart-icon-192.png" alt="" className="w-10 h-10 rounded-xl ring-1 ring-white/10" />
             <span className="text-white font-bold text-xl">HouseSmart</span>
           </div>
           <div>
