@@ -4,7 +4,8 @@ import { matchesFilter, dueState, addDays, EMPTY_FILTER, isFilterActive } from '
 import { planAutomation } from '../automation';
 import { describeRecurrence, nextRun, previewRuns } from '../recurrence';
 import { parseTrelloExport } from '../trelloParse';
-import { tasksBaseOf, toMainAppLink } from '../paths';
+import { isTasksPath, tasksBaseOf, toMainAppLink } from '../paths';
+import indexHtml from '../../../../index.html?raw';
 import { ACTOR, type Automation, type BoardList, type Card } from '../types';
 
 const card = (over: Partial<Card> = {}): Card => ({
@@ -266,5 +267,29 @@ describe('adresy Úkolů', () => {
     expect(toMainAppLink('/nastenky')).toBe('/ukoly');
     expect(toMainAppLink('/projekty/5')).toBe('/projekty/5');
     expect(toMainAppLink('/nastenka')).toBe('/nastenka');
+  });
+});
+
+describe('aplikace Úkoly na ploše', () => {
+  const PATHS = ['/nastenky', '/nastenky/', '/nastenky/b/1/c/2', '/ukoly', '/ukoly/b/1', '/', '/dashboard', '/nastenka', '/ukolyx', '/projekty/ukoly', '/login'];
+
+  it('Úkoly jsou /ukoly i /nastenky, nic dalšího', () => {
+    expect(PATHS.filter(isTasksPath)).toEqual(['/nastenky', '/nastenky/', '/nastenky/b/1/c/2', '/ukoly', '/ukoly/b/1']);
+  });
+
+  // Safari v iOS načte manifest ve chvíli, kdy na odkaz v hlavičce narazí, a pozdější změnu ignoruje.
+  // Odkaz proto nesmí být v HTML napevno: vytváří ho skript rovnou se správnou adresou,
+  // a to pro stejné adresy, jaké za Úkoly považuje aplikace.
+  it('index.html vytváří odkaz na manifest skriptem a pro stejné adresy jako aplikace', () => {
+    expect(indexHtml).not.toMatch(/<link[^>]+rel="manifest"/);
+    const rule = indexHtml.match(/var tasks = \/(.+)\/\.test\(path\);/);
+    expect(rule).not.toBeNull();
+    const re = new RegExp(rule![1]);
+    for (const p of PATHS) expect([p, re.test(p)]).toEqual([p, isTasksPath(p)]);
+    expect(indexHtml).toContain("href: tasks ? '/nastenky-manifest.json' : portal ? '/portal-manifest.json' : '/manifest.json'");
+    expect(indexHtml).toContain("href: tasks ? '/nastenky-icon-180.png' : '/images.png'");
+    // skript běží hned v hlavičce, před načtením aplikace
+    expect(indexHtml.indexOf('<script>')).toBeGreaterThan(-1);
+    expect(indexHtml.indexOf('<script>')).toBeLessThan(indexHtml.indexOf('type="module"'));
   });
 });

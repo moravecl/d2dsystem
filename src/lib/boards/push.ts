@@ -2,6 +2,7 @@
 // prohlížeče (Google, Apple, Mozilla), odběr se uloží k uživateli a edge funkce push-send na něj
 // posílá zašifrované zprávy. Obsluhu příchozích oznámení má service worker aplikace Úkoly.
 import { supabase } from '../supabase';
+import { isIos, isStandalone } from './install';
 
 const b64u = (bytes: ArrayBuffer | Uint8Array) =>
   btoa(String.fromCharCode(...new Uint8Array(bytes as ArrayBuffer))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -12,9 +13,6 @@ export type PushState = 'unsupported' | 'ios-install' | 'denied' | 'off' | 'on';
 
 const SW_SCOPE = '/nastenky';
 
-const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const standalone = () =>
-  window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
 async function registration(): Promise<ServiceWorkerRegistration | null> {
@@ -52,7 +50,7 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
 
 export async function pushState(): Promise<PushState> {
   // iPhone a iPad dovolí oznámení jen aplikaci přidané na plochu
-  if (isIos() && !standalone()) return 'ios-install';
+  if (isIos() && !isStandalone()) return 'ios-install';
   if (!supported()) return 'unsupported';
   if (Notification.permission === 'denied') return 'denied';
   const reg = await registration();

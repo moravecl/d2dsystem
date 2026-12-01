@@ -1,43 +1,22 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Outlet } from 'react-router-dom';
-import { BellRing, ExternalLink, KanbanSquare, Loader2, LogOut } from 'lucide-react';
+import { BellRing, ExternalLink, KanbanSquare, Loader2, LogOut, Smartphone } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import { useToast } from '../ui/Toast';
+import { isStandalone } from '../../lib/boards/install';
 import { disablePush } from '../../lib/boards/push';
 import NotificationsBell from './NotificationsBell';
+import InstallAppModal from './InstallAppModal';
 import PushSettings from './PushSettings';
 import { Avatar, Pop, btnPrimary, inputCls } from './ui';
 
-/** Samostatná instalovatelná aplikace: vlastní manifest, ikona a service worker pro /nastenky. */
-function useBoardsPwa() {
+/** Service worker samostatné aplikace (mezipaměť a oznámení). Manifest a ikonu řeší TasksAppHead a index.html. */
+function useBoardsServiceWorker() {
   useEffect(() => {
-    const manifest = document.querySelector('link[rel="manifest"]');
-    const origManifest = manifest?.getAttribute('href') || '/manifest.json';
-    manifest?.setAttribute('href', '/nastenky-manifest.json');
-
-    const apple = document.querySelector('link[rel="apple-touch-icon"]');
-    const origApple = apple?.getAttribute('href') || '';
-    apple?.setAttribute('href', '/nastenky-icon-180.png');
-
-    let title = document.querySelector('meta[name="apple-mobile-web-app-title"]');
-    const createdTitle = !title;
-    if (!title) {
-      title = document.createElement('meta');
-      title.setAttribute('name', 'apple-mobile-web-app-title');
-      document.head.appendChild(title);
-    }
-    const origTitle = title.getAttribute('content');
-    title.setAttribute('content', 'Úkoly');
-
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/nastenky-sw.js', { scope: '/nastenky' }).catch(() => undefined);
     }
-    return () => {
-      manifest?.setAttribute('href', origManifest);
-      if (origApple) apple?.setAttribute('href', origApple);
-      if (createdTitle) title?.remove(); else if (origTitle) title?.setAttribute('content', origTitle);
-    };
   }, []);
 }
 
@@ -47,13 +26,14 @@ export default function BoardsShell() {
   const { toast } = useToast();
   const [menu, setMenu] = useState(false);
   const [pushOpen, setPushOpen] = useState(false);
+  const [installOpen, setInstallOpen] = useState(false);
 
   // při odhlášení zrušit odběr oznámení v tomto zařízení, ať je nedostává další uživatel
   const logout = async () => {
     await disablePush().catch(() => undefined);
     await signOut();
   };
-  useBoardsPwa();
+  useBoardsServiceWorker();
 
   if (loading) {
     return <div className="flex h-[100dvh] items-center justify-center bg-navy-950"><Loader2 className="h-8 w-8 animate-spin text-blue-400" /></div>;
@@ -89,6 +69,9 @@ export default function BoardsShell() {
             <Pop open={menu} onClose={() => setMenu(false)} title={me.name} align="right">
               <div className="space-y-1">
                 <button onClick={() => { setMenu(false); setPushOpen(true); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-slate-200 hover:bg-white/[0.08]"><BellRing className="h-4 w-4" /> Oznámení do telefonu</button>
+                {!isStandalone() && (
+                  <button onClick={() => { setMenu(false); setInstallOpen(true); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-slate-200 hover:bg-white/[0.08]"><Smartphone className="h-4 w-4" /> Přidat na plochu</button>
+                )}
                 <a href="/dashboard" className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm text-slate-200 hover:bg-white/[0.08]"><ExternalLink className="h-4 w-4" /> Otevřít hlavní systém</a>
                 <button onClick={logout} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-red-300 hover:bg-red-400/10"><LogOut className="h-4 w-4" /> Odhlásit se</button>
               </div>
@@ -100,6 +83,7 @@ export default function BoardsShell() {
         <Outlet />
       </main>
       <PushSettings open={pushOpen} onClose={() => setPushOpen(false)} isAdmin={isAdmin} contactEmail={me.email} onInfo={m => toast(m)} />
+      <InstallAppModal open={installOpen} onClose={() => setInstallOpen(false)} inMainApp={false} />
     </div>
   );
 }

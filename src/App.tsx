@@ -11,6 +11,7 @@ import { ActiveMeetingProvider } from './contexts/ActiveMeetingContext';
 import { TourProvider } from './contexts/TourContext';
 import { PageErrorBoundary } from './components/ui/ErrorBoundary';
 import ProtectedRoute from './components/ProtectedRoute';
+import TasksAppHead from './components/boards/TasksAppHead';
 import SuperAdminRoute from './components/superadmin/SuperAdminRoute';
 
 import AppLayout from './components/layout/AppLayout';
@@ -168,6 +169,7 @@ export default function App() {
   return (
     <PageErrorBoundary>
     <BrowserRouter>
+      <TasksAppHead />
       <AuthProvider>
         <SuperAdminProvider>
         <OrganizationProvider>

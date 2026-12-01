@@ -16,3 +16,8 @@ export function tasksBaseOf(pathname: string): string {
 export function toMainAppLink(link: string): string {
   return under(link, APP_BASE) ? TASKS_BASE + link.slice(APP_BASE.length) : link;
 }
+
+/** Je adresa součástí Úkolů (v systému i v samostatné aplikaci)? Stejné pravidlo má skript v index.html. */
+export function isTasksPath(pathname: string): boolean {
+  return under(pathname, APP_BASE) || under(pathname, TASKS_BASE);
+}

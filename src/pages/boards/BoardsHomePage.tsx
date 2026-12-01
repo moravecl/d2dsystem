@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Archive, CheckCircle2, Circle, Clock, DatabaseZap, Download, FolderKanban, Globe2, Home, LayoutDashboard, Loader2, Lock, Plus, RotateCcw } from 'lucide-react';
+import { Archive, CheckCircle2, Circle, Clock, DatabaseZap, Download, FolderKanban, Globe2, Home, LayoutDashboard, Loader2, Lock, Plus, RotateCcw, Smartphone } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import { useToast } from '../../components/ui/Toast';
@@ -11,6 +11,7 @@ import { completeCard } from '../../lib/boards/completeCard';
 import { addDays, dueState, formatDue, localDate } from '../../lib/boards/filters';
 import { BOARD_COLORS, type Board, type Card, type Member } from '../../lib/boards/types';
 import CardModal, { type CardOps } from '../../components/boards/CardModal';
+import InstallAppModal from '../../components/boards/InstallAppModal';
 import QuickTaskModal from '../../components/boards/QuickTaskModal';
 import TrelloImportModal from '../../components/boards/TrelloImportModal';
 import { useTasksBase, useTasksHeader } from '../../components/boards/useTasksPlace';
@@ -38,6 +39,7 @@ export default function BoardsHomePage() {
   const [schemaMissing, setSchemaMissing] = useState(false);
   const [mergeMissing, setMergeMissing] = useState(false);
   const [showQuick, setShowQuick] = useState(false);
+  const [showInstall, setShowInstall] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
@@ -154,6 +156,11 @@ export default function BoardsHomePage() {
               <span className="rounded-full bg-white/10 px-2 text-xs font-bold text-slate-300">{myCards.length}</span>
             </h2>
             {canAddTask && !inMainApp && <button onClick={newTask} className={`${btnPrimary} ml-auto text-xs`}><Plus className="h-3.5 w-3.5" /> Nový úkol</button>}
+            {inMainApp && (
+              <button onClick={() => setShowInstall(true)} title="Přidat Úkoly na plochu telefonu nebo počítače" className="ml-auto inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-400 transition hover:bg-white/[0.08] hover:text-slate-200">
+                <Smartphone className="h-3.5 w-3.5" /> Úkoly na plochu
+              </button>
+            )}
           </div>
           {myCards.length === 0 ? (
             <p className="rounded-2xl border border-white/[0.06] bg-white/[0.03] px-4 py-6 text-center text-sm text-slate-500">Nemáš žádné otevřené úkoly. 🎉</p>
@@ -246,6 +253,7 @@ export default function BoardsHomePage() {
           onClose={() => setShowQuick(false)} onError={onError}
           onCreated={(_card, b) => { setShowQuick(false); toast(`Úkol přidán na nástěnku ${b.name}`); load(); }} />
       )}
+      <InstallAppModal open={showInstall} onClose={() => setShowInstall(false)} inMainApp />
       {openTask && taskOps && user && (
         <CardModal
           key={openTask.id} card={openTask} board={null} lists={[]} labels={[]} members={members}
