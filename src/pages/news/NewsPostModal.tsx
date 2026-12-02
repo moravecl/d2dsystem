@@ -291,7 +291,7 @@ export default function NewsPostModal({ open, onClose, onSaved, editData }: Prop
                   </div>
                   <button
                     onClick={() => removeAttachment(idx)}
-                    className="p-1 rounded hover:bg-red-500/100/10 text-slate-300 hover:text-red-500 transition opacity-0 group-hover:opacity-100"
+                    className="p-1 rounded hover:bg-red-500/10 text-slate-300 hover:text-red-500 transition opacity-0 group-hover:opacity-100"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>

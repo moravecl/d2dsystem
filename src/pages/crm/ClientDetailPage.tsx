@@ -168,15 +168,29 @@ export default function ClientDetailPage() {
             }
           },
         },
-        {
-          label: 'Deaktivovat',
-          onClick: async () => {
-            if (!id) return;
-            await supabase.from('clients').update({ is_active: false }).eq('id', id);
-            toast('Klient deaktivován');
-            navigate('/crm');
-          },
-        },
+        client && client.is_active === false
+          ? {
+              label: 'Znovu aktivovat',
+              onClick: async () => {
+                if (!id) return;
+                const { error } = await supabase.from('clients').update({ is_active: true }).eq('id', id);
+                if (error) { toast('Klienta se nepodařilo aktivovat', 'error'); return; }
+                toast('Klient je znovu aktivní');
+                navigate('/crm');
+              },
+            }
+          : {
+              label: 'Deaktivovat',
+              variant: 'danger' as const,
+              onClick: async () => {
+                if (!id) return;
+                if (!confirm(`Deaktivovat klienta „${client?.name || ''}"?\n\nZmizí ze seznamu klientů a z výběrů. Jeho projekty a doklady zůstanou. Vrátit ho lze v CRM přes filtr „Neaktivní".`)) return;
+                const { error } = await supabase.from('clients').update({ is_active: false }).eq('id', id);
+                if (error) { toast('Klienta se nepodařilo deaktivovat', 'error'); return; }
+                toast('Klient deaktivován');
+                navigate('/crm');
+              },
+            },
       ],
     });
   }, [setConfig, client, id, navigate, toast]);
@@ -325,7 +339,7 @@ export default function ClientDetailPage() {
   };
 
   const handleCopyCredentials = () => {
-    const text = `Portal: ${window.location.origin}/portal/login\nEmail: ${portalEmail}\nHeslo: ${portalPassword}`;
+    const text = `Portál: ${window.location.origin}/portal/login\nEmail: ${portalEmail}\nHeslo: ${portalPassword}`;
     navigator.clipboard.writeText(text);
     setPortalCopied(true);
     setTimeout(() => setPortalCopied(false), 2000);
@@ -482,7 +496,7 @@ export default function ClientDetailPage() {
                           <div className="flex gap-2 mt-2">
                             <button
                               onClick={() => {
-                                const text = `Portal: ${window.location.origin}/portal/login\nEmail: ${portalUserEmail}`;
+                                const text = `Portál: ${window.location.origin}/portal/login\nEmail: ${portalUserEmail}`;
                                 navigator.clipboard.writeText(text);
                                 toast('Údaje zkopírovány');
                               }}
@@ -549,7 +563,7 @@ export default function ClientDetailPage() {
               <div className="flex justify-end">
                 <button
                   onClick={() => setShowContactModal(true)}
-                  className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-blue-400 hover:bg-blue-500/100/10 rounded-lg transition-colors"
+                  className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors"
                 >
                   <Plus className="w-4 h-4" /> Přidat kontakt
                 </button>
@@ -583,7 +597,7 @@ export default function ClientDetailPage() {
               <div className="flex justify-end">
                 <button
                   onClick={() => setShowAddressModal(true)}
-                  className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-blue-400 hover:bg-blue-500/100/10 rounded-lg transition-colors"
+                  className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors"
                 >
                   <Plus className="w-4 h-4" /> Přidat adresu
                 </button>
@@ -614,7 +628,7 @@ export default function ClientDetailPage() {
               <div className="flex justify-end">
                 <button
                   onClick={() => setShowProjectModal(true)}
-                  className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-blue-400 hover:bg-blue-500/100/10 rounded-lg transition-colors"
+                  className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors"
                 >
                   <Plus className="w-4 h-4" /> Nový projekt
                 </button>
@@ -722,7 +736,7 @@ export default function ClientDetailPage() {
               value={projectForm.project_name}
               onChange={(e) => setProjectForm({ ...projectForm, project_name: e.target.value })}
               className="w-full px-3 py-2.5 text-sm border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder="Novak RD"
+              placeholder="Novák RD"
             />
           </div>
           <div>
@@ -902,7 +916,7 @@ export default function ClientDetailPage() {
           <>
             <button
               onClick={handleCopyCredentials}
-              className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-blue-400 hover:bg-blue-500/100/10 rounded-lg transition-colors"
+              className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors"
             >
               {portalCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
               {portalCopied ? 'Zkopírováno' : 'Kopírovat údaje'}

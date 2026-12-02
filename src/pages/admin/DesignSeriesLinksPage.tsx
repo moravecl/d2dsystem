@@ -27,7 +27,7 @@ const COMMON_MODULE_ROLES = [
   { key: 'socket_data', label: 'Datová zásuvka' },
   { key: 'socket_tv', label: 'TV zásuvka' },
   { key: 'thermostat', label: 'Termostat' },
-  { key: 'blind_control', label: 'Ovládání žaluzii' },
+  { key: 'blind_control', label: 'Ovládání žaluzií' },
 ];
 
 export default function DesignSeriesLinksPage() {
@@ -199,7 +199,7 @@ export default function DesignSeriesLinksPage() {
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-white">Mapování designových rad</h1>
+        <h1 className="text-2xl font-bold text-white">Mapování designových řad</h1>
         <p className="text-sm text-slate-400 mt-1">
           Přiřazujte produkty k rolím (rámečky, moduly) v jednotlivých designových řadách
         </p>
@@ -377,7 +377,7 @@ export default function DesignSeriesLinksPage() {
                                 isFrame ? 'bg-blue-500/20 text-blue-400' : 'bg-slate-500/20 text-slate-400'
                               }`}
                             >
-                              {isFrame ? 'Ramecek' : 'Modul'}
+                              {isFrame ? 'Rámeček' : 'Modul'}
                             </span>
                             <span className="text-sm font-bold text-white">{roleLabel}</span>
                             <code className="text-[10px] text-slate-500 bg-white/[0.04] px-1.5 py-0.5 rounded">
@@ -413,7 +413,7 @@ export default function DesignSeriesLinksPage() {
                                     }`}
                                   >
                                     <Star className="w-3 h-3" />
-                                    {link.is_default ? 'Vychozi' : 'Alternativa'}
+                                    {link.is_default ? 'Výchozí' : 'Alternativa'}
                                   </button>
                                   <button
                                     onClick={() => handleRemoveLink(link.id)}
@@ -469,7 +469,7 @@ export default function DesignSeriesLinksPage() {
                       <option key={r.key} value={r.key}>{r.label}</option>
                     ))}
                   </optgroup>
-                  <optgroup label="Bezne moduly">
+                  <optgroup label="Běžné moduly">
                     {COMMON_MODULE_ROLES.map((r) => (
                       <option key={r.key} value={r.key}>{r.label}</option>
                     ))}
@@ -574,7 +574,7 @@ export default function DesignSeriesLinksPage() {
                 disabled={!addForm.roleKey || !addForm.productId || saving}
                 className="px-4 py-2 rounded-xl bg-teal-600 text-white text-sm font-bold hover:bg-teal-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {saving ? 'Ukladam...' : 'Pridat'}
+                {saving ? 'Ukládám...' : 'Přidat'}
               </button>
             </div>
           </div>

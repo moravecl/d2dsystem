@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { CreditCard as EditIcon, Calendar, Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -170,6 +170,7 @@ const allStatuses = [
 export default function ProjectDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { user, isAdmin } = useAuth();
+  const dangerActionsRef = useRef<{ cancel: () => void; remove: () => void }>({ cancel: () => {}, remove: () => {} });
   const { setConfig } = useHeader();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -537,7 +538,7 @@ export default function ProjectDetailPage() {
       const kwp = (pc * wp) / 1000;
       totalKwp += kwp;
       panelCount += pc;
-      roofSummaries.push({ name: r.name ?? 'Strecha', panelCount: pc, kwp, azimuth: r.azimuthDeg ?? 0, tilt: r.tiltDeg ?? 0 });
+      roofSummaries.push({ name: r.name ?? 'Střecha', panelCount: pc, kwp, azimuth: r.azimuthDeg ?? 0, tilt: r.tiltDeg ?? 0 });
     }
 
     let inverterName = '';
@@ -834,8 +835,19 @@ export default function ProjectDetailPage() {
           }
         },
       },
+      // Nevratné akce jsou v nabídce „Další akce", ne v okně Upravit vedle tlačítka pro zavření.
+      menuActions: project
+        ? [
+            ...(project.status !== 'cancelled'
+              ? [{ label: 'Zrušit projekt', variant: 'danger' as const, onClick: () => dangerActionsRef.current.cancel() }]
+              : []),
+            ...(isAdmin
+              ? [{ label: 'Trvale smazat projekt', variant: 'danger' as const, onClick: () => dangerActionsRef.current.remove() }]
+              : []),
+          ]
+        : undefined,
     });
-  }, [setConfig, project]);
+  }, [setConfig, project, isAdmin]);
 
   const getProfileName = (userId: string | null) => {
     if (!userId) return '';
@@ -953,7 +965,7 @@ export default function ProjectDetailPage() {
   };
 
   const handleDelete = async () => {
-    if (!id || !confirm('Opravdu chcete projekt smazat? Tato akce jej označí jako zrušený.')) return;
+    if (!id || !confirm(`Zrušit projekt „${project?.project_name || ''}"?\n\nProjekt se přesune do Archivu jako zrušený. Jeho data zůstanou zachována.`)) return;
     setSaving(true);
     const { error } = await supabase
       .from('projects')
@@ -962,7 +974,7 @@ export default function ProjectDetailPage() {
     setSaving(false);
 
     if (error) {
-      toast('Chyba při mazání', 'error');
+      toast('Projekt se nepodařilo zrušit', 'error');
       return;
     }
 
@@ -1014,6 +1026,9 @@ export default function ProjectDetailPage() {
     toast('Projekt byl trvale smazán');
     navigate('/projekty');
   };
+
+  // Záhlaví se nastavuje dřív, než jsou tyto funkce definované – volá je přes odkaz.
+  dangerActionsRef.current = { cancel: handleDelete, remove: handlePermanentDelete };
 
   if (loading) {
     return (
@@ -1282,29 +1297,11 @@ export default function ProjectDetailPage() {
         size="lg"
         footer={
           <>
-            <div className="mr-auto flex items-center gap-2">
-              <button
-                onClick={handleDelete}
-                disabled={saving}
-                className="px-4 py-2 text-sm font-medium text-red-400 hover:bg-red-500/10 rounded-lg transition"
-              >
-                Zrušit projekt
-              </button>
-              {isAdmin && (
-                <button
-                  onClick={handlePermanentDelete}
-                  disabled={saving}
-                  className="px-4 py-2 text-sm font-medium text-red-400 bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 rounded-lg transition"
-                >
-                  Trvale smazat
-                </button>
-              )}
-            </div>
             <button
               onClick={() => setShowEditModal(false)}
               className="px-4 py-2 text-sm font-medium text-slate-300 hover:bg-white/[0.06] rounded-lg transition"
             >
-              Zrušit
+              Zavřít bez uložení
             </button>
             <button
               onClick={handleSaveEdit}

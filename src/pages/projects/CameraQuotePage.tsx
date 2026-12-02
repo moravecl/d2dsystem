@@ -14,6 +14,7 @@ import { exportCameraQuotePdf } from '../../components/camera/cameraQuotePdfExpo
 import { useToast } from '../../components/ui/Toast';
 import SaveQuoteModal from '../../components/catalog/SaveQuoteModal';
 import { loadQuoteClientInfo, loadQuoteCompanyInfo, type QuoteClientInfo, type QuoteCompanyInfo } from '../../lib/quoteHeaderHtml';
+import { plural } from '../../lib/money';
 
 interface QuoteLineItem {
   key: string;
@@ -708,7 +709,7 @@ function ProfitCard({ totalProfit, profitMarginPct, totalCost }: {
         </div>
         <div className="h-2 bg-white/[0.06] rounded-full overflow-hidden">
           <div
-            className={`h-full rounded-full transition-all ${profitMarginPct >= 0 ? 'bg-emerald-500/100' : 'bg-red-500/100'}`}
+            className={`h-full rounded-full transition-all ${profitMarginPct >= 0 ? 'bg-emerald-500' : 'bg-red-500'}`}
             style={{ width: `${Math.max(0, Math.min(100, profitMarginPct))}%` }}
           />
         </div>
@@ -819,7 +820,7 @@ function LaborSection({ effectiveLabor, editingLabor, setEditingLabor, quoteConf
         </div>
         <button
           onClick={() => setEditingLabor(!editingLabor)}
-          className="p-1.5 rounded-lg text-slate-400 hover:text-blue-500 hover:bg-blue-500/100/10 transition"
+          className="p-1.5 rounded-lg text-slate-400 hover:text-blue-500 hover:bg-blue-500/10 transition"
         >
           <Edit2 className="w-3.5 h-3.5" />
         </button>
@@ -919,7 +920,7 @@ function CustomItemsSection({ customItems, addCustomItem, updateCustomItem, remo
               </div>
               <button
                 onClick={() => removeCustomItem(ci.id)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/100/10 transition"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/10 transition"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -1014,7 +1015,7 @@ function ItemizedView({
                             onClick={() => setEditingDiscount(item.key)}
                             className={`text-[10px] font-extrabold rounded px-1.5 py-0.5 transition ${
                               disc > 0
-                                ? 'text-blue-400 bg-blue-500/100/10'
+                                ? 'text-blue-400 bg-blue-500/10'
                                 : 'text-slate-400 opacity-0 group-hover:opacity-100 hover:text-blue-400'
                             }`}
                           >
@@ -1152,7 +1153,7 @@ function LayerPreviewSection({ designData, catalog }: {
         <div className="absolute bottom-3 left-3 flex items-center gap-2">
           {layerCameras.length > 0 && (
             <div className="bg-black/60 backdrop-blur-sm text-white text-[10px] font-extrabold px-2.5 py-1 rounded-lg">
-              <Camera className="w-3 h-3 inline mr-1" />{layerCameras.length} kamer
+              <Camera className="w-3 h-3 inline mr-1" />{plural(layerCameras.length, 'kamera', 'kamery', 'kamer')}
             </div>
           )}
           {layerRoutes.length > 0 && (

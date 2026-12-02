@@ -120,7 +120,7 @@ export default function CalendarWeekView({ currentDate, events, onDayClick, onDr
             return (
               <div
                 key={i}
-                className={`border-r border-white/[0.06] last:border-r-0 p-1.5 min-h-[60px] group/cell relative ${wd.isToday ? 'bg-blue-500/10/30' : ''}`}
+                className={`border-r border-white/[0.06] last:border-r-0 p-1.5 min-h-[60px] group/cell relative ${wd.isToday ? 'bg-blue-500/10' : ''}`}
               >
                 <button
                   onClick={() => onDayClick(wd.dateStr)}
@@ -192,14 +192,14 @@ export default function CalendarWeekView({ currentDate, events, onDayClick, onDr
                     onMouseEnter={() => handleMouseMove(hour)}
                     className={`border-r border-slate-50 last:border-r-0 cursor-pointer transition relative ${
                       inDrag
-                        ? 'bg-blue-500/20/60'
+                        ? 'bg-blue-500/20'
                         : isNow
-                          ? 'bg-blue-500/10/20'
-                          : 'hover:bg-blue-500/100/10/40'
+                          ? 'bg-blue-500/10'
+                          : 'hover:bg-blue-500/10'
                     }`}
                   >
                     {isNow && (
-                      <div className="absolute top-0 left-0 right-0 h-0.5 bg-blue-500/100 z-10" />
+                      <div className="absolute top-0 left-0 right-0 h-0.5 bg-blue-500 z-10" />
                     )}
                     {timedHere.map(evt => {
                       const Icon = TYPE_ICONS[evt.type] || CalendarIcon;
@@ -216,7 +216,7 @@ export default function CalendarWeekView({ currentDate, events, onDayClick, onDr
                         >
                           <div className="flex items-center gap-0.5">
                             <Icon className="w-2.5 h-2.5 shrink-0" />
-                            <span className="truncate">{evt.meta?.Cas}</span>
+                            <span className="truncate">{evt.meta?.Čas}</span>
                           </div>
                           <div className="truncate font-bold">{evt.title}</div>
                           {hasExtra && spans >= 2 && (
@@ -244,7 +244,7 @@ export default function CalendarWeekView({ currentDate, events, onDayClick, onDr
                       );
                     })}
                     {inDrag && hour === drag!.startHour && (
-                      <div className="absolute inset-x-1 top-0.5 bottom-0 rounded-t bg-blue-500/100/20 border-l-2 border-blue-500 pointer-events-none z-30">
+                      <div className="absolute inset-x-1 top-0.5 bottom-0 rounded-t bg-blue-500/20 border-l-2 border-blue-500 pointer-events-none z-30">
                         <span className="text-[9px] font-bold text-blue-400 px-1">{String(drag!.startHour).padStart(2, '0')}:00 - {String(drag!.endHour).padStart(2, '0')}:00</span>
                       </div>
                     )}

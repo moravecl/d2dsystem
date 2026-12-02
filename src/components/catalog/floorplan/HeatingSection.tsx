@@ -150,14 +150,14 @@ export default function HeatingSection({
 
           {selectedSystem && hasPipeSpacing && (
             <div>
-              <label className="text-[10px] font-extrabold text-slate-400 mb-0.5 block">Vzor pokladky trubek</label>
+              <label className="text-[10px] font-extrabold text-slate-400 mb-0.5 block">Vzor pokládky trubek</label>
               <select
                 value={config['pipe_pattern'] ?? 'meandr'}
                 onChange={(e) => onUpdateRoomHeatingConfig(room.id, 'pipe_pattern', e.target.value)}
                 className="w-full px-2 py-1.5 rounded-lg border border-red-200 bg-white/[0.06] text-xs font-extrabold focus:outline-none focus:ring-2 focus:ring-red-500/20"
               >
-                <option value="meandr">Meandr (hadovite)</option>
-                <option value="spiral">Smycka (spirála)</option>
+                <option value="meandr">Meandr (hadovitě)</option>
+                <option value="spiral">Smyčka (spirála)</option>
               </select>
             </div>
           )}

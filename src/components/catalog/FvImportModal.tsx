@@ -67,7 +67,7 @@ const EMPTY_CATALOG: CatalogState = {
   roofTiles: [], hooks: [], railProfiles: [], clamps: [],
 };
 
-const TECH_MAP: Record<string, string> = { mono: 'Mono', poly: 'Poly', topcon: 'TOPCon', hjt: 'HJT', other: 'Jina' };
+const TECH_MAP: Record<string, string> = { mono: 'Mono', poly: 'Poly', topcon: 'TOPCon', hjt: 'HJT', other: 'Jiná' };
 
 function buildFveSection(
   roofs: Record<string, unknown>[],
@@ -81,7 +81,7 @@ function buildFveSection(
     if (panelCount === 0) continue;
     const panelId = (roof as any).panelId;
     const panel = cat.panels.find(p => p.id === panelId);
-    const roofName = (roof as any).name || 'Strecha';
+    const roofName = (roof as any).name || 'Střecha';
     const panelPowerWp = (roof as any).panelPowerWp ?? 0;
 
     if (panel) {
@@ -113,7 +113,7 @@ function buildFveSection(
     items.push({
       id: crypto.randomUUID(),
       code: '',
-      name: `Stridac ${inverter.name} (${inverter.power_kw} kW)`,
+      name: `Střídač ${inverter.name} (${inverter.power_kw} kW)`,
       unit: 'ks',
       quantity: 1,
       sellingPrice: inverter.price,
@@ -191,8 +191,8 @@ function buildFveSection(
     items.push({
       id: crypto.randomUUID(),
       code: '',
-      name: 'Montaz FV systemu',
-      unit: 'pausal',
+      name: 'Montáž FV systému',
+      unit: 'paušál',
       quantity: 1,
       sellingPrice: laborCost,
       costPrice: laborCost * 0.6,
@@ -204,8 +204,8 @@ function buildFveSection(
     items.push({
       id: crypto.randomUUID(),
       code: '',
-      name: 'Dotace NZU (odpocet)',
-      unit: 'pausal',
+      name: 'Dotace NZÚ (odpočet)',
+      unit: 'paušál',
       quantity: 1,
       sellingPrice: -subsidyCzk,
       costPrice: 0,
@@ -407,7 +407,7 @@ export default function FvImportModal({ open, onClose, projectId, onImport }: Pr
               </div>
               <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-3 flex-wrap">
                 <span className="flex items-center gap-1">
-                  <Layers className="w-3 h-3" /> {currentPanelCount} panelu
+                  <Layers className="w-3 h-3" /> {currentPanelCount} panelů
                 </span>
                 <span className="flex items-center gap-1">
                   <Zap className="w-3 h-3" /> {currentKwp.toFixed(1)} kWp
@@ -438,7 +438,7 @@ export default function FvImportModal({ open, onClose, projectId, onImport }: Pr
                       </div>
                       <div className="text-[10px] text-slate-400 mt-0.5 flex items-center gap-3 flex-wrap">
                         <span className="flex items-center gap-1">
-                          <Layers className="w-2.5 h-2.5" /> {v.summary_panel_count} panelu / {v.summary_panel_kwp} kWp
+                          <Layers className="w-2.5 h-2.5" /> {v.summary_panel_count} panelů / {v.summary_panel_kwp} kWp
                         </span>
                         {v.summary_inverter_kw > 0 && (
                           <span className="flex items-center gap-1">

@@ -31,7 +31,7 @@ export default function RegisterPage() {
       <div className="hidden lg:flex lg:w-1/2 deep-bg relative overflow-hidden">
         <div className="absolute inset-0">
           <div className="absolute top-40 -right-20 w-96 h-96 bg-emerald-600/10 rounded-full blur-3xl" />
-          <div className="absolute bottom-10 left-20 w-80 h-80 bg-blue-500/100/10 rounded-full blur-3xl" />
+          <div className="absolute bottom-10 left-20 w-80 h-80 bg-blue-500/10 rounded-full blur-3xl" />
         </div>
         <div className="relative z-10 flex flex-col justify-between p-12 w-full">
           <div className="flex items-center gap-3">

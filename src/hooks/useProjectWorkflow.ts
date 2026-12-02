@@ -29,6 +29,8 @@ export interface ProjectWorkflowStepState {
   helperText: string;
   /** počet pro badge (např. počet zápisů) */
   count?: number;
+  /** upřesnění počtu, pokud se liší od počtu na záložce (např. „schválené") */
+  countNote?: string;
 }
 
 export interface ProjectWorkflowState {
@@ -172,6 +174,8 @@ export function useProjectWorkflow(projectId: string | undefined): ProjectWorkfl
           ? `Schválené nabídky: ${counts.approvedQuotes}`
           : 'Zatím žádná schválená nabídka',
         count: counts.approvedQuotes,
+        // Lišta počítá jen schválené nabídky, záložka Nabídky všechny – bez upřesnění to vypadalo jako chyba.
+        countNote: counts.approvedQuotes === 1 ? 'schválená' : counts.approvedQuotes < 5 ? 'schválené' : 'schválených',
       },
       contract: {
         isComplete: counts.contractDocs > 0,

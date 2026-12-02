@@ -24,7 +24,7 @@ const DETECTOR_TYPE_COLORS: Record<string, string> = {
 };
 const MOTION_TYPE_LABELS: Record<string, string> = {
   pir: 'PIR', pir_camera: 'PIR+kamera', dual_tech: 'Dual (PIR+MW)',
-  curtain: 'Z\u00e1vora', outdoor: 'Venkovn\u00ed', pet_immune: 'Pet imunni',
+  curtain: 'Z\u00e1vora', outdoor: 'Venkovn\u00ed', pet_immune: 'Pet imunní',
 };
 const KEYPAD_TYPE_LABELS: Record<string, string> = {
   lcd: 'LCD', segment: 'Segmentov\u00e1', rfid: 'RFID p\u0159\u00edstup', touch: 'Dotykov\u00e1', combined: 'Kombinovan\u00e1',
@@ -83,7 +83,7 @@ const CATALOG_TABS: { id: CatalogSection; label: string; icon: typeof ShieldAler
   { id: 'sirens', label: 'Sir', icon: Volume2 },
   { id: 'cables', label: 'Kab', icon: Cable },
   { id: 'control', label: 'Ovl', icon: Radio },
-  { id: 'accessories', label: 'Pris', icon: Package },
+  { id: 'accessories', label: 'Přís', icon: Package },
 ];
 
 export default function EpsSidebar({
@@ -297,7 +297,7 @@ export default function EpsSidebar({
                 <input
                   value={search}
                   onChange={e => setSearch(e.target.value)}
-                  placeholder={catalogSection === 'detectors' ? 'Hledat detektor...' : 'Hledat cidlo...'}
+                  placeholder={catalogSection === 'detectors' ? 'Hledat detektor...' : 'Hledat čidlo...'}
                   className="w-full pl-9 pr-3 py-2 text-xs font-medium bg-white/[0.06] border border-white/[0.08] rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-red-500/50"
                 />
               </div>
@@ -323,7 +323,7 @@ export default function EpsSidebar({
                         <div className="text-[11px] font-bold text-white truncate">{d.model_number}</div>
                         <div className="text-[9px] text-slate-500 truncate">{DETECTOR_TYPE_LABELS[d.detector_type]} · {d.connection_type === 'wireless' ? 'Bezdr.' : 'Bus'} · {d.detection_range_m}m</div>
                       </div>
-                      <span className="text-[10px] font-bold text-slate-400">{d.price.toLocaleString('cs-CZ')} Kc</span>
+                      <span className="text-[10px] font-bold text-slate-400">{d.price.toLocaleString('cs-CZ')} Kč</span>
                     </button>
                   );
                 })}
@@ -345,7 +345,7 @@ export default function EpsSidebar({
                       <div className="text-[11px] font-bold text-white truncate">{ms.model_number}</div>
                       <div className="text-[9px] text-slate-500 truncate">{MOTION_TYPE_LABELS[ms.sensor_type]} · {ms.connection_type === 'wireless' ? 'Bezdr.' : 'Bus'} · {ms.detection_range_m}m</div>
                     </div>
-                    <span className="text-[10px] font-bold text-slate-400">{ms.price.toLocaleString('cs-CZ')} Kc</span>
+                    <span className="text-[10px] font-bold text-slate-400">{ms.price.toLocaleString('cs-CZ')} Kč</span>
                   </button>
                 ))}
               </div>
@@ -366,7 +366,7 @@ export default function EpsSidebar({
                       <div className="text-[11px] font-bold text-white truncate">{p.model_number}</div>
                       <div className="text-[9px] text-slate-500">{p.max_zones} zón · {p.communicator_type}</div>
                     </div>
-                    <span className="text-[10px] font-bold text-slate-400">{p.price.toLocaleString('cs-CZ')} Kc</span>
+                    <span className="text-[10px] font-bold text-slate-400">{p.price.toLocaleString('cs-CZ')} Kč</span>
                   </button>
                 ))}
               </div>
@@ -385,9 +385,9 @@ export default function EpsSidebar({
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-[11px] font-bold text-white truncate">{kp.model_number}</div>
-                      <div className="text-[9px] text-slate-500">{KEYPAD_TYPE_LABELS[kp.keypad_type]} · {kp.has_rfid ? 'RFID' : ''} · {kp.sections_control} sekci</div>
+                      <div className="text-[9px] text-slate-500">{KEYPAD_TYPE_LABELS[kp.keypad_type]} · {kp.has_rfid ? 'RFID' : ''} · {kp.sections_control} sekcí</div>
                     </div>
-                    <span className="text-[10px] font-bold text-slate-400">{kp.price.toLocaleString('cs-CZ')} Kc</span>
+                    <span className="text-[10px] font-bold text-slate-400">{kp.price.toLocaleString('cs-CZ')} Kč</span>
                   </button>
                 ))}
               </div>
@@ -406,9 +406,9 @@ export default function EpsSidebar({
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-[11px] font-bold text-white truncate">{s.model_number}</div>
-                      <div className="text-[9px] text-slate-500">{s.siren_type === 'indoor' ? 'Vnitrni' : s.siren_type === 'outdoor' ? 'Venkovni' : 'Kombinovana'} · {s.sound_level_db} dB</div>
+                      <div className="text-[9px] text-slate-500">{s.siren_type === 'indoor' ? 'Vnitřní' : s.siren_type === 'outdoor' ? 'Venkovní' : 'Kombinovaná'} · {s.sound_level_db} dB</div>
                     </div>
-                    <span className="text-[10px] font-bold text-slate-400">{s.price.toLocaleString('cs-CZ')} Kc</span>
+                    <span className="text-[10px] font-bold text-slate-400">{s.price.toLocaleString('cs-CZ')} Kč</span>
                   </button>
                 ))}
               </div>
@@ -424,7 +424,7 @@ export default function EpsSidebar({
                     <div className="flex-1 min-w-0">
                       <div className="text-[11px] font-bold text-white truncate">{c.name}</div>
                       <div className="text-[9px] text-slate-500">
-                        {c.fire_resistance_minutes > 0 ? `${c.fire_resistance_minutes} min` : 'Standard'} · {c.price_per_m} Kc/m
+                        {c.fire_resistance_minutes > 0 ? `${c.fire_resistance_minutes} min` : 'Standard'} · {c.price_per_m} Kč/m
                       </div>
                     </div>
                   </div>
@@ -447,7 +447,7 @@ export default function EpsSidebar({
                       <div className="text-[11px] font-bold text-white truncate">{cd.model_number}</div>
                       <div className="text-[9px] text-slate-500">{DEVICE_TYPE_LABELS[cd.device_type]} · {cd.connection_type === 'wireless' ? 'Bezdr.' : cd.connection_type === 'bus' ? 'Bus' : 'Sam.'}</div>
                     </div>
-                    <span className="text-[10px] font-bold text-slate-400">{cd.price.toLocaleString('cs-CZ')} Kc</span>
+                    <span className="text-[10px] font-bold text-slate-400">{cd.price.toLocaleString('cs-CZ')} Kč</span>
                   </button>
                 ))}
               </div>
@@ -464,7 +464,7 @@ export default function EpsSidebar({
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="text-[11px] font-bold text-white truncate">{a.name}</div>
-                        <div className="text-[9px] text-slate-500">{a.price.toLocaleString('cs-CZ')} Kc</div>
+                        <div className="text-[9px] text-slate-500">{a.price.toLocaleString('cs-CZ')} Kč</div>
                       </div>
                       <div className="flex items-center gap-1">
                         <button
@@ -508,10 +508,10 @@ export default function EpsSidebar({
                     idx++;
                     const n = idx;
                     const model = catalog.motionSensors.find(m => m.id === ms.sensorId);
-                    const typeLabel = MOTION_TYPE_LABELS[model?.sensor_type ?? ''] ?? 'PIR cidlo';
+                    const typeLabel = MOTION_TYPE_LABELS[model?.sensor_type ?? ''] ?? 'PIR čidlo';
                     rows.push(
                       <PlacedRow key={ms.id} num={n} icon={<Move className="w-3 h-3" />} iconColor="text-green-400"
-                        title={model?.model_number ?? 'PIR cidlo'} subtitle={typeLabel} onDelete={() => onDeleteMotionSensor(ms.id)} />
+                        title={model?.model_number ?? 'PIR čidlo'} subtitle={typeLabel} onDelete={() => onDeleteMotionSensor(ms.id)} />
                     );
                   });
 
@@ -521,7 +521,7 @@ export default function EpsSidebar({
                     const model = catalog.panels.find(m => m.id === p.panelId);
                     rows.push(
                       <PlacedRow key={p.id} num={n} icon={<Cpu className="w-3 h-3" />} iconColor="text-sky-400"
-                        title={model?.model_number ?? 'Ustredna'} subtitle={`Ústředna · ${model?.max_zones ?? '?'} zón`} onDelete={() => onDeletePanel(p.id)} />
+                        title={model?.model_number ?? 'Ústředna'} subtitle={`Ústředna · ${model?.max_zones ?? '?'} zón`} onDelete={() => onDeletePanel(p.id)} />
                     );
                   });
 
@@ -529,10 +529,10 @@ export default function EpsSidebar({
                     idx++;
                     const n = idx;
                     const model = catalog.keypads.find(m => m.id === kp.keypadId);
-                    const typeLabel = KEYPAD_TYPE_LABELS[model?.keypad_type ?? ''] ?? 'Klavesnice';
+                    const typeLabel = KEYPAD_TYPE_LABELS[model?.keypad_type ?? ''] ?? 'Klávesnice';
                     rows.push(
                       <PlacedRow key={kp.id} num={n} icon={<Keyboard className="w-3 h-3" />} iconColor="text-teal-400"
-                        title={model?.model_number ?? 'Klavesnice'} subtitle={typeLabel} onDelete={() => onDeleteKeypad(kp.id)} />
+                        title={model?.model_number ?? 'Klávesnice'} subtitle={typeLabel} onDelete={() => onDeleteKeypad(kp.id)} />
                     );
                   });
 
@@ -540,10 +540,10 @@ export default function EpsSidebar({
                     idx++;
                     const n = idx;
                     const model = catalog.sirens.find(m => m.id === s.sirenId);
-                    const typeLabel = model?.siren_type === 'indoor' ? 'Vnitrni sirena' : model?.siren_type === 'outdoor' ? 'Venkovni sirena' : 'Kombinovana sirena';
+                    const typeLabel = model?.siren_type === 'indoor' ? 'Vnitřní siréna' : model?.siren_type === 'outdoor' ? 'Venkovní siréna' : 'Kombinovaná siréna';
                     rows.push(
                       <PlacedRow key={s.id} num={n} icon={<Volume2 className="w-3 h-3" />} iconColor="text-orange-400"
-                        title={model?.model_number ?? 'Sirena'} subtitle={`${typeLabel} · ${model?.sound_level_db ?? '?'} dB`} onDelete={() => onDeleteSiren(s.id)} />
+                        title={model?.model_number ?? 'Siréna'} subtitle={`${typeLabel} · ${model?.sound_level_db ?? '?'} dB`} onDelete={() => onDeleteSiren(s.id)} />
                     );
                   });
 
@@ -551,10 +551,10 @@ export default function EpsSidebar({
                     idx++;
                     const n = idx;
                     const model = catalog.controlDevices.find(m => m.id === cd.deviceId);
-                    const typeLabel = DEVICE_TYPE_LABELS[model?.device_type ?? ''] ?? 'Ovladac';
+                    const typeLabel = DEVICE_TYPE_LABELS[model?.device_type ?? ''] ?? 'Ovladač';
                     rows.push(
                       <PlacedRow key={cd.id} num={n} icon={<Radio className="w-3 h-3" />} iconColor="text-rose-400"
-                        title={model?.model_number ?? 'Ovladac'} subtitle={typeLabel} onDelete={() => onDeleteControlDevice(cd.id)} />
+                        title={model?.model_number ?? 'Ovladač'} subtitle={typeLabel} onDelete={() => onDeleteControlDevice(cd.id)} />
                     );
                   });
 
@@ -564,7 +564,7 @@ export default function EpsSidebar({
                     const cable = catalog.cables.find(c => c.id === r.cableTypeId);
                     rows.push(
                       <PlacedRow key={r.id} num={n} icon={<Cable className="w-3 h-3" />} iconColor="text-amber-400"
-                        title={cable?.name ?? 'Kabel'} subtitle={`Trasa ${r.label || ''} · ${r.points.length} bodu`} onDelete={() => onDeleteRoute(r.id)} />
+                        title={cable?.name ?? 'Kabel'} subtitle={`Trasa ${r.label || ''} · ${r.points.length} bodů`} onDelete={() => onDeleteRoute(r.id)} />
                     );
                   });
 
@@ -617,7 +617,7 @@ export default function EpsSidebar({
               <div className="border-t border-white/[0.08] pt-1.5 mt-1.5">
                 <div className="flex justify-between">
                   <span className="text-xs font-extrabold text-white">Celkem</span>
-                  <span className="text-xs font-extrabold text-red-400">{prices.totalCost.toLocaleString('cs-CZ')} Kc</span>
+                  <span className="text-xs font-extrabold text-red-400">{prices.totalCost.toLocaleString('cs-CZ')} Kč</span>
                 </div>
               </div>
             </div>
@@ -660,7 +660,7 @@ function PriceLine({ label, value }: { label: string; value: number }) {
   return (
     <div className="flex justify-between text-[11px]">
       <span className="text-slate-400 font-medium">{label}</span>
-      <span className="text-white font-bold">{value.toLocaleString('cs-CZ')} Kc</span>
+      <span className="text-white font-bold">{value.toLocaleString('cs-CZ')} Kč</span>
     </div>
   );
 }

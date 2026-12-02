@@ -38,10 +38,10 @@ const STEP_ICONS: Record<WorkflowStep, typeof Layers> = {
 };
 
 const STEP_LABELS: Record<WorkflowStep, string> = {
-  design: 'Navrh',
-  assign: 'Prirazeni',
+  design: 'Návrh',
+  assign: 'Přiřazení',
   summary: 'Souhrn',
-  quote: 'Nabidka',
+  quote: 'Nabídka',
 };
 
 function ContextStatBadge({ icon: Icon, value, label, color }: { icon: typeof Layers; value: number; label: string; color: 'blue' | 'amber' | 'emerald' | 'slate' | 'teal' }) {
@@ -66,7 +66,7 @@ function DesignStepContext({ stats }: { stats: WorkflowContextStats }) {
   return (
     <div className="flex flex-wrap items-center gap-2 mt-2">
       {stats.totalElements !== undefined && stats.totalElements > 0 && (
-        <ContextStatBadge icon={Layers} value={stats.totalElements} label="prvku" color="blue" />
+        <ContextStatBadge icon={Layers} value={stats.totalElements} label="prvků" color="blue" />
       )}
       {stats.elementsWithoutRoom !== undefined && stats.elementsWithoutRoom > 0 && (
         <ContextStatBadge icon={MapPin} value={stats.elementsWithoutRoom} label="bez místnosti" color="amber" />
@@ -110,7 +110,7 @@ function SummaryStepContext({ stats }: { stats: WorkflowContextStats }) {
         <ContextStatBadge icon={Info} value={stats.fallbackCount} label="fallback" color="slate" />
       )}
       {stats.mountingGroupWarnings !== undefined && stats.mountingGroupWarnings > 0 && (
-        <ContextStatBadge icon={Layers} value={stats.mountingGroupWarnings} label="viceram. varování" color="amber" />
+        <ContextStatBadge icon={Layers} value={stats.mountingGroupWarnings} label="víceram. varování" color="amber" />
       )}
     </div>
   );
@@ -120,7 +120,7 @@ function QuoteStepContext({ stats }: { stats: WorkflowContextStats }) {
   return (
     <div className="flex flex-wrap items-center gap-2 mt-2">
       {stats.quotesCount !== undefined && stats.quotesCount > 0 && (
-        <ContextStatBadge icon={FileText} value={stats.quotesCount} label={stats.quotesCount === 1 ? 'nabidka' : stats.quotesCount < 5 ? 'nabidky' : 'nabidek'} color="emerald" />
+        <ContextStatBadge icon={FileText} value={stats.quotesCount} label={stats.quotesCount === 1 ? 'nabídka' : stats.quotesCount < 5 ? 'nabídky' : 'nabídek'} color="emerald" />
       )}
       {stats.warningCount !== undefined && stats.warningCount > 0 && (
         <ContextStatBadge icon={AlertTriangle} value={stats.warningCount} label="neřešeno" color="amber" />

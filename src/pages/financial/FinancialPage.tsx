@@ -6,6 +6,7 @@ import { useHeader } from '../../contexts/HeaderContext';
 import { supabase } from '../../lib/supabase';
 import { downloadCsv } from '../../lib/csvExport';
 import { formatCZK, formatDate } from '../../lib/invoiceUtils';
+import { isInvoiceOverdue, countsInTotals } from '../../lib/invoiceStatus';
 import Tabs from '../../components/ui/Tabs';
 import { useToast } from '../../components/ui/Toast';
 import ManualEntryModal, { type FinancialEntry } from '../../components/financial/ManualEntryModal';
@@ -31,6 +32,7 @@ interface Invoice {
   client_id: string | null;
   project_id: string | null;
   paid_at: string | null;
+  paid_amount?: number | null;
   invoice_type: string;
 }
 
@@ -64,18 +66,18 @@ interface BillingServiceSchedule {
 }
 
 const STATUS_MAP: Record<string, { label: string; color: string; bg: string }> = {
-  draft: { label: 'Koncept', color: 'text-slate-400', bg: 'bg-white/[0.06]/[0.08]' },
-  sent: { label: 'Odesláná', color: 'text-blue-300', bg: 'bg-blue-500/100/15' },
-  partial: { label: 'Částečně uhrazena', color: 'text-amber-300', bg: 'bg-amber-500/100/15' },
-  paid: { label: 'Zaplacená', color: 'text-emerald-300', bg: 'bg-emerald-500/100/15' },
-  overdue: { label: 'Po splatnosti', color: 'text-red-300', bg: 'bg-red-500/100/15' },
-  cancelled: { label: 'Stornovaná', color: 'text-slate-500', bg: 'bg-white/[0.06]/[0.06]' },
+  draft: { label: 'Koncept', color: 'text-slate-400', bg: 'bg-white/[0.08]' },
+  sent: { label: 'Odeslaná', color: 'text-blue-300', bg: 'bg-blue-500/15' },
+  partial: { label: 'Částečně uhrazena', color: 'text-amber-300', bg: 'bg-amber-500/15' },
+  paid: { label: 'Zaplacená', color: 'text-emerald-300', bg: 'bg-emerald-500/15' },
+  overdue: { label: 'Po splatnosti', color: 'text-red-300', bg: 'bg-red-500/15' },
+  cancelled: { label: 'Stornovaná', color: 'text-slate-500', bg: 'bg-white/[0.06]' },
 };
 
 const filterTabs = [
   { key: 'all', label: 'Všechny' },
   { key: 'draft', label: 'Koncepty' },
-  { key: 'sent', label: 'Odesláné' },
+  { key: 'sent', label: 'Odeslané' },
   { key: 'partial', label: 'Částečně uhrazené' },
   { key: 'paid', label: 'Zaplacené' },
   { key: 'overdue', label: 'Po splatnosti' },
@@ -124,7 +126,7 @@ export default function FinancialPage() {
   const loadData = useCallback(async () => {
     const [invRes, projRes, entriesRes, billingRes, servicesRes] = await Promise.all([
       supabase.from('invoices')
-        .select('id, invoice_number, invoice_date, due_date, status, total, subtotal, tax_amount, client_name, client_id, project_id, paid_at, invoice_type')
+        .select('id, invoice_number, invoice_date, due_date, status, total, subtotal, tax_amount, client_name, client_id, project_id, paid_at, paid_amount, invoice_type')
         .order('created_at', { ascending: false }),
       supabase.from('projects').select('id, project_name'),
       supabase.from('financial_entries').select('*').order('entry_date', { ascending: false }),
@@ -207,7 +209,9 @@ export default function FinancialPage() {
 
   const filtered = sortItems(
     invoices.filter(inv => {
-      if (activeFilter !== 'all' && inv.status !== activeFilter) return false;
+      if (activeFilter === 'overdue') {
+        if (!isInvoiceOverdue(inv)) return false;
+      } else if (activeFilter !== 'all' && inv.status !== activeFilter) return false;
       if (typeFilter !== 'all' && (inv.invoice_type || 'standard') !== typeFilter) return false;
       if (search) {
         const s = search.toLowerCase();
@@ -232,13 +236,13 @@ export default function FinancialPage() {
     return true;
   });
 
-  const totalInvoiced = invoices.filter(i => i.status !== 'cancelled').reduce((s, i) => s + i.total, 0);
+  const totalInvoiced = invoices.filter(countsInTotals).reduce((s, i) => s + i.total, 0);
   const totalPaid = invoices.filter(i => i.status === 'paid').reduce((s, i) => s + i.total, 0);
   const totalPending = invoices.filter(i => i.status === 'sent').reduce((s, i) => s + i.total, 0);
-  const totalOverdue = invoices.filter(i => {
-    if (i.status === 'sent' && new Date(i.due_date) < new Date()) return true;
-    return i.status === 'overdue';
-  }).reduce((s, i) => s + i.total, 0);
+  // U castecne uhrazenych faktur je po splatnosti jen neuhrazeny zbytek.
+  const totalOverdue = invoices
+    .filter(i => isInvoiceOverdue(i))
+    .reduce((s, i) => s + Math.max(0, i.total - (i.paid_amount || 0)), 0);
 
   const manualIncomeTotal = manualEntries.filter(e => e.entry_type === 'income').reduce((s, e) => s + Number(e.amount), 0);
   const manualExpenseTotal = manualEntries.filter(e => e.entry_type === 'expense').reduce((s, e) => s + Number(e.amount), 0);
@@ -361,8 +365,8 @@ export default function FinancialPage() {
 
       {(manualIncomeTotal > 0 || manualExpenseTotal > 0) && (
         <div className="grid grid-cols-2 gap-4">
-          <div className="bg-emerald-500/100/10 rounded-xl border border-emerald-500/25 p-4 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/100/15 flex items-center justify-center">
+          <div className="bg-emerald-500/10 rounded-xl border border-emerald-500/25 p-4 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 flex items-center justify-center">
               <TrendingUp className="w-5 h-5 text-emerald-400" />
             </div>
             <div>
@@ -370,8 +374,8 @@ export default function FinancialPage() {
               <div className="text-lg font-extrabold text-emerald-400">{formatCZK(manualIncomeTotal)} Kč</div>
             </div>
           </div>
-          <div className="bg-red-500/100/10 rounded-xl border border-red-500/25 p-4 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-red-500/100/15 flex items-center justify-center">
+          <div className="bg-red-500/10 rounded-xl border border-red-500/25 p-4 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-red-500/15 flex items-center justify-center">
               <TrendingDown className="w-5 h-5 text-red-400" />
             </div>
             <div>
@@ -423,13 +427,13 @@ export default function FinancialPage() {
               <>
                 <button
                   onClick={() => { setEditingEntry(null); setDefaultEntryType('income'); setShowEntryModal(true); }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-400 bg-emerald-500/100/15 hover:bg-emerald-500/100/20 rounded-lg transition"
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-400 bg-emerald-500/15 hover:bg-emerald-500/20 rounded-lg transition"
                 >
                   <Plus className="w-3 h-3" /> Výnos
                 </button>
                 <button
                   onClick={() => { setEditingEntry(null); setDefaultEntryType('expense'); setShowEntryModal(true); }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-400 bg-red-500/100/15 hover:bg-red-500/100/100/20 rounded-lg transition"
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-400 bg-red-500/15 hover:bg-red-500/20 rounded-lg transition"
                 >
                   <Plus className="w-3 h-3" /> Náklad
                 </button>
@@ -441,7 +445,7 @@ export default function FinancialPage() {
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 placeholder="Hledat..."
-                className="pl-9 pr-3 py-1.5 text-xs rounded-lg bg-white/[0.06]/[0.06] border border-white/10 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 w-48"
+                className="pl-9 pr-3 py-1.5 text-xs rounded-lg bg-white/[0.06] border border-white/10 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 w-48"
               />
             </div>
             {mainTab === 'invoices' && (
@@ -452,7 +456,7 @@ export default function FinancialPage() {
                 onChange={(k, d) => { setSortKey(k); setSortDir(d); }}
               />
             )}
-            <button onClick={handleExport} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-300 bg-white/[0.06]/[0.07] hover:bg-white/[0.06]/[0.12] rounded-lg transition">
+            <button onClick={handleExport} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-300 bg-white/[0.07] hover:bg-white/[0.12] rounded-lg transition">
               <Download className="w-3.5 h-3.5" /> CSV
             </button>
           </div>
@@ -464,7 +468,11 @@ export default function FinancialPage() {
               <Tabs
                 tabs={filterTabs.map(t => ({
                   ...t,
-                  count: t.key === 'all' ? invoices.length : invoices.filter(i => i.status === t.key).length,
+                  count: t.key === 'all'
+                    ? invoices.length
+                    : t.key === 'overdue'
+                    ? invoices.filter(i => isInvoiceOverdue(i)).length
+                    : invoices.filter(i => i.status === t.key).length,
                 }))}
                 active={activeFilter}
                 onChange={setActiveFilter}
@@ -516,7 +524,7 @@ export default function FinancialPage() {
                   <tbody className="divide-y divide-white/[0.05]">
                     {filtered.map(inv => {
                       const st = STATUS_MAP[inv.status] || STATUS_MAP.draft;
-                      const isOverdue = inv.status === 'sent' && new Date(inv.due_date) < new Date();
+                      const isOverdue = isInvoiceOverdue(inv);
                       const followup = FOLLOWUP_DOC[inv.invoice_type];
                       return (
                         <tr
@@ -542,7 +550,7 @@ export default function FinancialPage() {
                           <td className="py-3 pr-4 text-slate-400">{getProjectName(inv.project_id) || '-'}</td>
                           <td className="py-3 pr-4">
                             <span className={`text-xs font-bold px-2 py-0.5 rounded ${isOverdue ? 'bg-red-500/15 text-red-300' : `${st.bg} ${st.color}`}`}>
-                              {isOverdue ? 'Po splatnosti' : st.label}
+                              {isOverdue ? (inv.status === 'partial' ? 'Částečně uhrazena · po splatnosti' : 'Po splatnosti') : st.label}
                             </span>
                           </td>
                           <td className="py-3 pr-4 text-right font-bold text-white tabular-nums">{formatCZK(inv.total)} Kč</td>
@@ -604,7 +612,7 @@ export default function FinancialPage() {
                   className={`px-3 py-1 text-xs font-bold rounded-lg transition ${
                     entryFilter === t.key
                       ? 'bg-blue-600 text-white'
-                      : 'bg-white/[0.06]/[0.07] text-slate-400 hover:bg-white/[0.06]/[0.12]'
+                      : 'bg-white/[0.07] text-slate-400 hover:bg-white/[0.12]'
                   }`}
                 >
                   {t.label}
@@ -638,8 +646,8 @@ export default function FinancialPage() {
                   {filteredEntries.map(entry => {
                     const isIncome = entry.entry_type === 'income';
                     return (
-                      <div key={entry.id} className="flex items-center gap-3 p-3 rounded-xl hover:bg-white/[0.06]/[0.04] transition group">
-                        <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${isIncome ? 'bg-emerald-500/100/10' : 'bg-red-500/100/10'}`}>
+                      <div key={entry.id} className="flex items-center gap-3 p-3 rounded-xl hover:bg-white/[0.04] transition group">
+                        <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${isIncome ? 'bg-emerald-500/10' : 'bg-red-500/10'}`}>
                           {isIncome
                             ? <TrendingUp className="w-4 h-4 text-emerald-400" />
                             : <TrendingDown className="w-4 h-4 text-red-400" />
@@ -662,13 +670,13 @@ export default function FinancialPage() {
                         <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition">
                           <button
                             onClick={() => { setEditingEntry(entry); setShowEntryModal(true); }}
-                            className="p-1.5 rounded-lg hover:bg-white/[0.06]/[0.07] text-slate-400"
+                            className="p-1.5 rounded-lg hover:bg-white/[0.07] text-slate-400"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => deleteEntry(entry.id)}
-                            className="p-1.5 rounded-lg hover:bg-red-500/100/100/15 text-slate-400 hover:text-red-400"
+                            className="p-1.5 rounded-lg hover:bg-red-500/15 text-slate-400 hover:text-red-400"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -704,7 +712,7 @@ export default function FinancialPage() {
             onCreateInvoice={(jobId: string) => navigate(`/finance/faktura/nova?qj=${jobId}`)}
             onMarkServiceInvoiced={async (serviceId: string) => {
               await supabase.from('service_schedules').update({ billing_status: 'invoiced', updated_at: new Date().toISOString() }).eq('id', serviceId);
-              toast('Servis označen jako vyfakturovany');
+              toast('Servis označen jako vyfakturovaný');
               loadData();
             }}
             onCreateServiceInvoice={(serviceId: string) => navigate(`/finance/faktura/nova?ss=${serviceId}`)}

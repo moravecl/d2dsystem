@@ -35,10 +35,10 @@ function formatHours(minutes: number): string {
 }
 
 function formatCurrency(amount: number): string {
-  if (amount === 0) return '0 Kc';
-  if (amount >= 1000000) return `${(amount / 1000000).toFixed(1)}M Kc`;
-  if (amount >= 1000) return `${Math.round(amount / 1000)}k Kc`;
-  return `${Math.round(amount)} Kc`;
+  if (amount === 0) return '0 Kč';
+  if (amount >= 1000000) return `${(amount / 1000000).toFixed(1)}M Kč`;
+  if (amount >= 1000) return `${Math.round(amount / 1000)}k Kč`;
+  return `${Math.round(amount)} Kč`;
 }
 
 function getDeadlineStatus(deadline: string | null): 'ok' | 'warning' | 'overdue' | null {
@@ -129,7 +129,7 @@ export default function ExecutionProjectCard({ project, index, onClick }: Props)
         {taskProgress !== null && (
           <div className="mb-3">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-[11px] font-medium text-slate-500">Postup ukolu</span>
+              <span className="text-[11px] font-medium text-slate-500">Postup úkolů</span>
               <span className="text-[11px] font-bold text-slate-300">{taskProgress}%</span>
             </div>
             <div className="h-1.5 bg-white/[0.06] rounded-full overflow-hidden">

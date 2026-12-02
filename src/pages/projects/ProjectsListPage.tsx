@@ -3,9 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import {
   Plus, Search, MapPin, FolderKanban, Calendar,
   ChevronDown, MoreHorizontal, ExternalLink, CheckSquare,
-  FileText, Receipt, Wrench, X, Columns3,
+  FileText, Receipt, Wrench, X,
 } from 'lucide-react';
 import SortControl, { sortItems, type SortDir } from '../../components/ui/SortControl';
+import LoadError from '../../components/ui/LoadError';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useToast } from '../../components/ui/Toast';
 import { useAuth } from '../../contexts/AuthContext';
@@ -132,6 +133,7 @@ export default function ProjectsListPage() {
   const [projectTypes, setProjectTypes] = useState<ProjectType[]>([]);
   const [templates, setTemplates] = useState<ProjectTemplate[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   const [search, setSearch] = useState('');
   const [statusFilters, setStatusFilters] = useState<string[]>([]);
@@ -175,6 +177,8 @@ export default function ProjectsListPage() {
       if (!assignmentMap[a.project_id]) assignmentMap[a.project_id] = [];
       assignmentMap[a.project_id].push(a.project_type_id);
     }
+    // Chyba načtení není prázdný seznam – uživatel dostane možnost zkusit to znovu.
+    setLoadError(!!projectsRes.error);
     const rows = (projectsRes.data || []).map((p: ProjectRow) => ({ ...p, type_ids: assignmentMap[p.id] || [] }));
     setProjects(rows as ProjectRow[]);
     setProfiles((profilesRes.data || []) as Profile[]);
@@ -486,7 +490,7 @@ export default function ProjectsListPage() {
         <StatCard label="Po termínu" value={overdueCount} accent={overdueCount > 0 ? 'red' : undefined} />
       </div>
 
-      <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-4 space-y-3">
+      <div data-tour="projects-filter" className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-4 space-y-3">
         <div className="flex gap-2">
           <div className="relative flex-1">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
@@ -504,12 +508,6 @@ export default function ProjectsListPage() {
             sortDir={sortDir}
             onChange={(k, d) => { setSortKey(k); setSortDir(d); }}
           />
-          <button
-            title="Kanban pohled"
-            className="p-2.5 border border-white/10 rounded-xl bg-white/[0.04] text-slate-400 hover:text-white hover:bg-white/[0.08] transition"
-          >
-            <Columns3 className="w-4 h-4" />
-          </button>
         </div>
 
         <div className="flex flex-wrap gap-1.5 items-center">
@@ -635,9 +633,14 @@ export default function ProjectsListPage() {
             <div key={i} className="h-16 bg-navy-800/50 rounded-xl border border-white/[0.06] animate-skeleton" />
           ))}
         </div>
+      ) : loadError ? (
+        <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08]">
+          <LoadError what="projekty" onRetry={() => { setLoading(true); loadData(); }} />
+        </div>
       ) : (
         <TableView
           projects={filtered}
+          filtersActive={hasActiveFilters}
           profiles={profiles}
           projectTypes={projectTypes}
           expandedRowId={expandedRowId}
@@ -676,7 +679,7 @@ export default function ProjectsListPage() {
             </FormField>
           )}
           <FormField label="Název projektu *">
-            <input type="text" value={form.project_name} onChange={(e) => setForm({ ...form, project_name: e.target.value })} className={inputClasses} placeholder="Novak RD" />
+            <input type="text" value={form.project_name} onChange={(e) => setForm({ ...form, project_name: e.target.value })} className={inputClasses} placeholder="Novák RD" />
           </FormField>
           <FormField label="Klient">
             <select value={form.client_id} onChange={(e) => setForm({ ...form, client_id: e.target.value })} className={inputClasses}>
@@ -758,6 +761,7 @@ function StatCard({ label, value, accent }: { label: string; value: number; acce
 
 function TableView({
   projects,
+  filtersActive,
   profiles: _profiles,
   projectTypes,
   expandedRowId,
@@ -767,6 +771,7 @@ function TableView({
   navigate,
 }: {
   projects: ProjectRow[];
+  filtersActive: boolean;
   profiles: Profile[];
   projectTypes: ProjectType[];
   expandedRowId: string | null;
@@ -783,8 +788,12 @@ function TableView({
         <div className="w-14 h-14 rounded-2xl bg-white/[0.04] flex items-center justify-center mx-auto mb-4">
           <FolderKanban className="w-7 h-7 text-slate-500" />
         </div>
-        <p className="text-sm font-medium text-slate-400">Žádné projekty</p>
-        <p className="text-xs text-slate-500 mt-1">Vytvořte nový projekt tlačítkem nahoře</p>
+        <p className="text-sm font-medium text-slate-400">
+          {filtersActive ? 'Hledání ani filtrům neodpovídá žádný projekt' : 'Zatím tu nejsou žádné projekty'}
+        </p>
+        <p className="text-xs text-slate-500 mt-1">
+          {filtersActive ? 'Zkuste upravit hledání nebo zrušit filtry.' : 'Nový projekt založíte tlačítkem vpravo nahoře.'}
+        </p>
       </div>
     );
   }

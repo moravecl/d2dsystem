@@ -65,7 +65,7 @@ export const ALL_SIDEBAR_ITEMS: SidebarItemDef[] = [
   { key: 'znalosti', label: 'Znalosti', icon: BookOpen, to: '/znalosti' },
   { key: 'nastenka', label: 'Nástěnka', icon: Newspaper, to: '/nastenka' },
   { key: 'reporty', label: 'Reporty', icon: BarChart3, to: '/reporty' },
-  { key: 'archiv', label: 'Archív', icon: Archive, to: '/archiv' },
+  { key: 'archiv', label: 'Archiv', icon: Archive, to: '/archiv' },
 ];
 
 export interface SidebarItemSetting {
@@ -84,9 +84,9 @@ export interface SidebarGroup {
 export const DEFAULT_GROUPS: SidebarGroup[] = [
   { id: 'obchod', name: 'Obchod', description: 'CRM, leady a projekty' },
   { id: 'realizace', name: 'Realizace', description: 'Stavba, úkoly a servis' },
-  { id: 'planovani', name: 'Planovani', description: 'Čas, kalendář a porady' },
+  { id: 'planovani', name: 'Plánování', description: 'Čas, kalendář a porady' },
   { id: 'provoz', name: 'Provoz', description: 'Sklad, majetek a finance' },
-  { id: 'ostatni', name: 'Ostatni', description: 'Dokumenty, znalosti a další' },
+  { id: 'ostatni', name: 'Ostatní', description: 'Dokumenty, znalosti a další' },
 ];
 
 const DEFAULT_GROUP_MAP: Record<string, string> = {
@@ -95,6 +95,7 @@ const DEFAULT_GROUP_MAP: Record<string, string> = {
   leady: 'obchod',
   projekty: 'obchod',
   realizace: 'realizace',
+  subdodavatele: 'realizace',
   ukoly: 'realizace',
   'rychle-zakazky': 'realizace',
   servis: 'realizace',

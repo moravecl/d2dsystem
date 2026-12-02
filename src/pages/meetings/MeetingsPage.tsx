@@ -195,7 +195,7 @@ export default function MeetingsPage() {
           {sortedDates.map(date => (
             <div key={date}>
               <div className="flex items-center gap-3 mb-3">
-                <div className={`w-2 h-2 rounded-full shrink-0 ${isToday(date) ? 'bg-blue-500/100 ring-4 ring-blue-100' : 'bg-slate-300'}`} />
+                <div className={`w-2 h-2 rounded-full shrink-0 ${isToday(date) ? 'bg-blue-500 ring-4 ring-blue-100' : 'bg-slate-300'}`} />
                 <h3 className={`text-sm font-bold uppercase tracking-wider ${isToday(date) ? 'text-blue-400' : 'text-slate-500'}`}>
                   {isToday(date) && <span className="text-blue-400 mr-2">Dnes</span>}
                   {formatDate(date)}

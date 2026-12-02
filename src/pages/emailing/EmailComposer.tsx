@@ -161,7 +161,7 @@ export default function EmailComposer({ open, onClose, onSent, prefillTo, prefil
       }
 
       if (failCount === 0) {
-        toast(`Hromadný emailing dokončen: ${successCount} emailu odesláno`);
+        toast(`Hromadný emailing dokončen: ${successCount} emailů odesláno`);
       } else {
         toast(`Odesláno ${successCount}, selhalo ${failCount}`, failCount > successCount ? 'error' : 'info');
       }
@@ -192,7 +192,7 @@ export default function EmailComposer({ open, onClose, onSent, prefillTo, prefil
         if (result.success) {
           toast('Email úspěšně odeslán');
         } else {
-          toast(result.detail || result.error || 'Chyba pri odesilani', 'error');
+          toast(result.detail || result.error || 'Chyba při odesílání', 'error');
         }
       } catch {
         toast('Chyba při odesílání emailu', 'error');
@@ -208,7 +208,7 @@ export default function EmailComposer({ open, onClose, onSent, prefillTo, prefil
     <Modal
       open={open}
       onClose={onClose}
-      title={bulkMode ? 'Hromadny emailing' : 'Novy email'}
+      title={bulkMode ? 'Hromadný emailing' : 'Nový email'}
       size="xl"
       footer={
         <>
@@ -217,7 +217,7 @@ export default function EmailComposer({ open, onClose, onSent, prefillTo, prefil
           </button>
           <button onClick={handleSend} disabled={sending} className="flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-blue-600 rounded-xl hover:bg-blue-700 transition disabled:opacity-50">
             <Send className="w-4 h-4" />
-            {sending ? 'Odesilam...' : bulkMode ? `Odeslat (${form.to_emails.length})` : 'Odeslat'}
+            {sending ? 'Odesílám...' : bulkMode ? `Odeslat (${form.to_emails.length})` : 'Odeslat'}
           </button>
         </>
       }
@@ -290,7 +290,7 @@ export default function EmailComposer({ open, onClose, onSent, prefillTo, prefil
         <div>
           <div className="flex items-center justify-between mb-1.5">
             <label className="text-xs font-semibold text-slate-400">
-              {showHtmlSource ? 'HTML zdrojovy kod' : 'Telo emailu (HTML)'}
+              {showHtmlSource ? 'HTML zdrojový kód' : 'Tělo emailu (HTML)'}
             </label>
             <div className="flex items-center gap-2">
               <button
@@ -304,7 +304,7 @@ export default function EmailComposer({ open, onClose, onSent, prefillTo, prefil
                 onClick={() => setShowHtmlSource(!showHtmlSource)}
                 className="flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-300 transition"
               >
-                {showHtmlSource ? 'Nahled' : 'Zdrojovy kod'}
+                {showHtmlSource ? 'Náhled' : 'Zdrojový kód'}
               </button>
             </div>
           </div>
@@ -317,7 +317,7 @@ export default function EmailComposer({ open, onClose, onSent, prefillTo, prefil
                   <button
                     key={p.key}
                     onClick={() => insertPlaceholder(p.key)}
-                    className="text-[11px] font-mono px-2 py-1 rounded-lg bg-navy-800/60 border border-white/[0.08] text-slate-400 hover:bg-blue-500/100/10 hover:border-blue-300 hover:text-blue-400 transition"
+                    className="text-[11px] font-mono px-2 py-1 rounded-lg bg-navy-800/60 border border-white/[0.08] text-slate-400 hover:bg-blue-500/10 hover:border-blue-300 hover:text-blue-400 transition"
                     title={p.description}
                   >
                     {`{{${p.key}}}`}
@@ -342,7 +342,7 @@ export default function EmailComposer({ open, onClose, onSent, prefillTo, prefil
                 onChange={(e) => setForm(f => ({ ...f, body_html: e.target.value }))}
                 rows={10}
                 className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none transition resize-y"
-                placeholder="Obsah emailu... Můžete použit HTML tagy a zástupné znaky {{placeholder}}"
+                placeholder="Obsah emailu... Můžete použít HTML tagy a zástupné znaky {{placeholder}}"
               />
               {form.body_html && (
                 <details className="rounded-xl border border-white/10 overflow-hidden">

@@ -107,10 +107,8 @@ export default function MeetingFormModal({ open, onClose, onSaved, editData, pre
       start_time: form.start_time || null,
       end_date: form.end_date || form.start_date,
       end_time: form.end_time || null,
-      status: 'planned' as const,
       project_id: form.project_id || null,
       client_id: form.type === 'schuzka' ? (form.client_id || null) : null,
-      created_by: user.id,
     };
 
     let meetingId = form.id;
@@ -122,19 +120,38 @@ export default function MeetingFormModal({ open, onClose, onSaved, editData, pre
       }).eq('id', form.id);
       if (error) { toast('Chyba při ukládání', 'error'); setSaving(false); return; }
     } else {
-      const { data, error } = await supabase.from('meetings').insert(payload).select('id').maybeSingle();
+      // Stav a autor se nastavují jen při založení. Při úpravě se neposílají,
+      // jinak by se probíhající nebo ukončená porada vrátila na "Plánováno" a přepsal by se autor.
+      const { data, error } = await supabase
+        .from('meetings')
+        .insert({ ...payload, status: 'planned' as const, created_by: user.id })
+        .select('id')
+        .maybeSingle();
       if (error || !data) { toast('Chyba při vytváření', 'error'); setSaving(false); return; }
       meetingId = data.id;
     }
 
     if (meetingId) {
-      await supabase.from('meeting_attendees').delete().eq('meeting_id', meetingId);
-      const attendeeRows = form.attendees.map((uid, i) => ({
-        meeting_id: meetingId!,
-        user_id: uid,
-        role: i === 0 ? 'organizer' : 'attendee',
-        attendance_status: 'invited',
-      }));
+      // Při úpravě se stávající účastníci nemažou a nezakládají znovu –
+      // přišli by o roli a o zaznamenanou účast. Odeberou se jen odškrtnutí, přidají jen noví.
+      const { data: existingRows } = form.id
+        ? await supabase.from('meeting_attendees').select('id, user_id').eq('meeting_id', meetingId)
+        : { data: [] as { id: string; user_id: string }[] };
+      const existing = (existingRows || []) as { id: string; user_id: string }[];
+      const existingUserIds = new Set(existing.map(r => r.user_id));
+      const removedIds = existing.filter(r => !form.attendees.includes(r.user_id)).map(r => r.id);
+      if (removedIds.length > 0) {
+        await supabase.from('meeting_attendees').delete().in('id', removedIds);
+      }
+      const hasOrganizer = existing.length > removedIds.length;
+      const attendeeRows = form.attendees
+        .filter(uid => !existingUserIds.has(uid))
+        .map((uid, i) => ({
+          meeting_id: meetingId!,
+          user_id: uid,
+          role: !hasOrganizer && i === 0 ? 'organizer' : 'attendee',
+          attendance_status: 'invited',
+        }));
       if (attendeeRows.length > 0) {
         await supabase.from('meeting_attendees').insert(attendeeRows);
       }

@@ -7,6 +7,7 @@ import { useOrganization } from '../../contexts/OrganizationContext';
 import { useToast } from '../ui/Toast';
 import { loadProjectById } from '../catalog/SaveLoadModals';
 import Modal from '../ui/Modal';
+import { plural } from '../../lib/money';
 
 interface DesignVersion {
   id: string;
@@ -509,7 +510,7 @@ export default function ProjectDesignTab({ projectId, onViewVersion }: Props) {
                   <div className="text-xs font-bold text-white truncate">{fv.note || 'Bez poznámky'}</div>
                   <div className="flex items-center gap-2 mt-0.5">
                     <span className="text-[9px] font-bold text-orange-400">{fv.summary_panel_kwp} kWp</span>
-                    <span className="text-[9px] font-bold text-slate-400">{fv.summary_panel_count} panelu</span>
+                    <span className="text-[9px] font-bold text-slate-400">{plural(fv.summary_panel_count, 'panel', 'panely', 'panelů')}</span>
                     {fv.summary_battery_kwh > 0 && (
                       <span className="text-[9px] font-bold text-emerald-400">{fv.summary_battery_kwh} kWh</span>
                     )}
@@ -542,9 +543,9 @@ export default function ProjectDesignTab({ projectId, onViewVersion }: Props) {
                 <div className="flex-1 min-w-0">
                   <div className="text-xs font-bold text-white truncate">{cam.note || 'Bez poznámky'}</div>
                   <div className="flex items-center gap-2 mt-0.5">
-                    <span className="text-[9px] font-bold text-sky-400">{cam.summary_camera_count} kamer</span>
+                    <span className="text-[9px] font-bold text-sky-400">{plural(cam.summary_camera_count, 'kamera', 'kamery', 'kamer')}</span>
                     {cam.summary_total_price > 0 && (
-                      <span className="text-[9px] font-bold text-emerald-400">{cam.summary_total_price.toLocaleString('cs-CZ')} Kc</span>
+                      <span className="text-[9px] font-bold text-emerald-400">{cam.summary_total_price.toLocaleString('cs-CZ')} Kč</span>
                     )}
                   </div>
                   <div className="text-[9px] text-slate-400 mt-0.5">
@@ -575,9 +576,9 @@ export default function ProjectDesignTab({ projectId, onViewVersion }: Props) {
                 <div className="flex-1 min-w-0">
                   <div className="text-xs font-bold text-white truncate">{eps.note || 'Bez poznámky'}</div>
                   <div className="flex items-center gap-2 mt-0.5">
-                    <span className="text-[9px] font-bold text-red-400">{eps.summary_detector_count} detektoru</span>
+                    <span className="text-[9px] font-bold text-red-400">{plural(eps.summary_detector_count, 'detektor', 'detektory', 'detektorů')}</span>
                     {eps.summary_total_price > 0 && (
-                      <span className="text-[9px] font-bold text-emerald-400">{eps.summary_total_price.toLocaleString('cs-CZ')} Kc</span>
+                      <span className="text-[9px] font-bold text-emerald-400">{eps.summary_total_price.toLocaleString('cs-CZ')} Kč</span>
                     )}
                   </div>
                   <div className="text-[9px] text-slate-400 mt-0.5">

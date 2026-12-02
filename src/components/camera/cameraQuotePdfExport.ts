@@ -476,7 +476,7 @@ ${tableHtml}
   <div style="color:#64748b;font-weight:600;">Denn\u00ed objem dat</div><div style="font-weight:700;">${storage.dailyStorageGb.toFixed(1)} GB</div>
   <div style="color:#64748b;font-weight:600;">Celkov\u00e9 \u00falo\u017ei\u0161t\u011b</div><div style="font-weight:700;color:#1e40af;">${storage.totalStorageTb.toFixed(1)} TB</div>
   <div style="color:#64748b;font-weight:600;">Navr\u017een\u00fd HDD</div><div style="font-weight:700;color:#1e40af;">${hddLabel} (${hddDisplayTb} TB celkem)</div>
-  <div style="color:#64748b;font-weight:600;">V\u00fdr\u017e z\u00e1znamu</div><div style="font-weight:800;color:#16a34a;">${actualRetentionDays} dn\u00ed</div>
+  <div style="color:#64748b;font-weight:600;">V\u00fddr\u017e z\u00e1znamu</div><div style="font-weight:800;color:#16a34a;">${actualRetentionDays} dn\u00ed</div>
   <div style="color:#64748b;font-weight:600;">Celkov\u00fd PoE p\u0159\u00edkon</div><div style="font-weight:700;">${fmtNum(Math.round(totalPoe))} W</div>
   <div style="color:#64748b;font-weight:600;">Celkov\u00e1 d\u00e9lka kabelu</div><div style="font-weight:700;">${fmtNum(Math.round(totalCableM))} m</div>
 </div>

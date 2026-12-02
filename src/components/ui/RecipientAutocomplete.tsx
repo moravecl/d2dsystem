@@ -169,7 +169,7 @@ export default function RecipientAutocomplete({ emails, onChange, placeholder }:
             onKeyDown={handleKeyDown}
             onBlur={handleBlur}
             onFocus={() => { if (input.trim()) search(input); }}
-            placeholder={emails.length === 0 ? (placeholder || 'Zadejte jmeno nebo email...') : ''}
+            placeholder={emails.length === 0 ? (placeholder || 'Zadejte jméno nebo email...') : ''}
             className="w-full px-1 py-1 text-sm outline-none bg-transparent"
           />
         </div>

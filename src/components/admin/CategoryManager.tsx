@@ -91,7 +91,7 @@ export default function CategoryManager({
               <Tag className={`w-4 h-4 ${accent.text}`} />
               <span className="text-sm font-extrabold text-white flex-1">{g.label}</span>
               <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${hasCustom ? accent.badge : 'bg-white/[0.08] text-slate-500'}`}>
-                {hasCustom ? `${cats.filter(c => c.is_active).length} vlastnich` : `${g.defaults.length} vychozich`}
+                {hasCustom ? `${cats.filter(c => c.is_active).length} vlastních` : `${g.defaults.length} výchozích`}
               </span>
             </button>
 
@@ -188,7 +188,7 @@ export default function CategoryManager({
                       value={newLabel}
                       onChange={e => setNewLabel(e.target.value)}
                       onKeyDown={e => { if (e.key === 'Enter') handleAdd(g.group); }}
-                      placeholder="Popisek (např. Kourovak)"
+                      placeholder="Popisek (např. Kouřovák)"
                       className="flex-1 px-2 py-1.5 text-xs font-medium bg-white/[0.06] border border-white/10 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-400"
                     />
                     <button onClick={() => handleAdd(g.group)} disabled={busy || !newKey.trim() || !newLabel.trim()}

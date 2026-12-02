@@ -217,7 +217,7 @@ export default function ProjectCustomFieldsTab({ projectId }: Props) {
  }`}
             >
               {showHidden ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-              {showHidden ? 'Skryt skryte' : `Skryte sekce (${hiddenCount})`}
+              {showHidden ? 'Skrýt skryté' : `Skryté sekce (${hiddenCount})`}
             </button>
           )}
           <button
@@ -372,7 +372,7 @@ function SectionCard({
  ? 'text-amber-500 hover:bg-amber-500/10 hover:text-amber-400'
  : 'text-slate-300 hover:text-slate-500 hover:bg-white/[0.06]'
  }`}
-          title={isHidden ? 'Zobrazit sekci' : 'Skryt sekci'}
+          title={isHidden ? 'Zobrazit sekci' : 'Skrýt sekci'}
         >
           {isHidden ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
         </button>

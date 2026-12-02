@@ -12,18 +12,18 @@ interface ProjectType {
 }
 
 const COLOR_OPTIONS = [
-  { value: 'slate', label: 'Šedá', bg: 'bg-white/[0.04]0', soft: 'bg-white/[0.06] text-slate-300' },
-  { value: 'red', label: 'Červená', bg: 'bg-red-500/100', soft: 'bg-red-500/20 text-red-400' },
-  { value: 'orange', label: 'Oranžová', bg: 'bg-orange-500/100', soft: 'bg-orange-100 text-orange-700' },
-  { value: 'amber', label: 'Žlutá', bg: 'bg-amber-500/100', soft: 'bg-amber-500/20 text-amber-700' },
+  { value: 'slate', label: 'Šedá', bg: 'bg-slate-500', soft: 'bg-white/[0.06] text-slate-300' },
+  { value: 'red', label: 'Červená', bg: 'bg-red-500', soft: 'bg-red-500/20 text-red-400' },
+  { value: 'orange', label: 'Oranžová', bg: 'bg-orange-500', soft: 'bg-orange-100 text-orange-700' },
+  { value: 'amber', label: 'Žlutá', bg: 'bg-amber-500', soft: 'bg-amber-500/20 text-amber-700' },
   { value: 'yellow', label: 'Zlatá', bg: 'bg-yellow-400', soft: 'bg-yellow-100 text-yellow-700' },
   { value: 'lime', label: 'Limetová', bg: 'bg-lime-500', soft: 'bg-lime-100 text-lime-700' },
-  { value: 'green', label: 'Zelená', bg: 'bg-emerald-500/100/100', soft: 'bg-green-100 text-green-700' },
-  { value: 'emerald', label: 'Smaragdová', bg: 'bg-emerald-500/100', soft: 'bg-emerald-500/20 text-emerald-700' },
+  { value: 'green', label: 'Zelená', bg: 'bg-emerald-500', soft: 'bg-green-100 text-green-700' },
+  { value: 'emerald', label: 'Smaragdová', bg: 'bg-emerald-500', soft: 'bg-emerald-500/20 text-emerald-700' },
   { value: 'teal', label: 'Tyrkysová', bg: 'bg-teal-500', soft: 'bg-teal-100 text-teal-700' },
   { value: 'cyan', label: 'Azurová', bg: 'bg-cyan-500', soft: 'bg-cyan-100 text-cyan-700' },
   { value: 'sky', label: 'Nebeská', bg: 'bg-sky-500', soft: 'bg-sky-100 text-sky-700' },
-  { value: 'blue', label: 'Modrá', bg: 'bg-blue-500/100', soft: 'bg-blue-500/20 text-blue-400' },
+  { value: 'blue', label: 'Modrá', bg: 'bg-blue-500', soft: 'bg-blue-500/20 text-blue-400' },
   { value: 'violet', label: 'Fialová', bg: 'bg-violet-500', soft: 'bg-violet-100 text-violet-700' },
   { value: 'pink', label: 'Růžová', bg: 'bg-pink-500', soft: 'bg-pink-100 text-pink-700' },
   { value: 'rose', label: 'Lososová', bg: 'bg-rose-500', soft: 'bg-rose-100 text-rose-700' },
@@ -199,7 +199,7 @@ export default function ProjectTypesPage() {
               <button
                 type="button"
                 onClick={() => setForm({ ...form, is_active: !form.is_active })}
-                className={`relative w-10 h-5.5 rounded-full transition-colors ${form.is_active ? 'bg-emerald-500/100' : 'bg-white/[0.08]'}`}
+                className={`relative w-10 h-5.5 rounded-full transition-colors ${form.is_active ? 'bg-emerald-500' : 'bg-white/[0.08]'}`}
                 style={{ height: '22px' }}
               >
                 <span
@@ -286,7 +286,7 @@ export default function ProjectTypesPage() {
                   </button>
                   <button
                     onClick={() => handleDelete(pt.id, pt.name)}
-                    className="p-1.5 rounded-lg hover:bg-red-500/100/10 text-slate-400 hover:text-red-500 transition"
+                    className="p-1.5 rounded-lg hover:bg-red-500/10 text-slate-400 hover:text-red-500 transition"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

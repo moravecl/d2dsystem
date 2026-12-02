@@ -163,10 +163,10 @@ export default function CalendarDayView({ currentDate, events, onDayClick, onDra
                 onMouseEnter={() => handleMouseMove(hour)}
                 className={`flex border-b border-slate-50 min-h-[48px] cursor-pointer transition relative ${
                   inDrag
-                    ? 'bg-blue-500/20/60'
+                    ? 'bg-blue-500/20'
                     : isNow
-                      ? 'bg-blue-500/10/20'
-                      : 'hover:bg-blue-500/100/10/30'
+                      ? 'bg-blue-500/10'
+                      : 'hover:bg-blue-500/10'
                 }`}
               >
                 <div className="w-16 shrink-0 border-r border-white/10 px-2 py-2 flex items-start justify-end">
@@ -174,7 +174,7 @@ export default function CalendarDayView({ currentDate, events, onDayClick, onDra
                 </div>
                 <div className="flex-1 p-1 relative">
                   {isNow && (
-                    <div className="absolute top-0 left-0 right-0 h-0.5 bg-blue-500/100 z-10" />
+                    <div className="absolute top-0 left-0 right-0 h-0.5 bg-blue-500 z-10" />
                   )}
                   {timedHere.map(evt => {
                     const Icon = TYPE_ICONS[evt.type] || CalendarIcon;
@@ -191,12 +191,12 @@ export default function CalendarDayView({ currentDate, events, onDayClick, onDra
                       >
                         <div className="flex items-center gap-1">
                           <Icon className="w-3 h-3 shrink-0" />
-                          <span className="font-bold">{evt.meta?.Cas}</span>
+                          <span className="font-bold">{evt.meta?.Čas}</span>
                           <span className="mx-1 opacity-50">|</span>
                           <span className="truncate">{evt.title}</span>
                         </div>
-                        {evt.meta?.Misto && (
-                          <div className="text-[10px] opacity-75 mt-0.5 truncate">{evt.meta.Misto}</div>
+                        {evt.meta?.Místo && (
+                          <div className="text-[10px] opacity-75 mt-0.5 truncate">{evt.meta.Místo}</div>
                         )}
                         {hasExtra && (
                           <div className="flex items-center gap-2 mt-0.5 opacity-70 text-[10px]">
@@ -223,7 +223,7 @@ export default function CalendarDayView({ currentDate, events, onDayClick, onDra
                     );
                   })}
                   {inDrag && hour === drag!.startHour && (
-                    <div className="absolute inset-x-1 top-0.5 bottom-0 rounded-t bg-blue-500/100/20 border-l-2 border-blue-500 pointer-events-none">
+                    <div className="absolute inset-x-1 top-0.5 bottom-0 rounded-t bg-blue-500/20 border-l-2 border-blue-500 pointer-events-none">
                       <span className="text-[9px] font-bold text-blue-400 px-1">{String(drag!.startHour).padStart(2, '0')}:00 - {String(drag!.endHour).padStart(2, '0')}:00</span>
                     </div>
                   )}
@@ -236,7 +236,7 @@ export default function CalendarDayView({ currentDate, events, onDayClick, onDra
         {dayEvents.length === 0 && (
           <div className="py-12 text-center">
             <CalendarIcon className="w-10 h-10 text-slate-200 mx-auto mb-2" />
-            <p className="text-sm text-slate-400">Žádné udalosti pro tento den</p>
+            <p className="text-sm text-slate-400">Žádné události pro tento den</p>
             <button
               onClick={() => onDayClick(dateStr)}
               className="mt-3 text-xs font-semibold text-blue-400 hover:text-blue-400"

@@ -7,9 +7,9 @@ import { useToast } from '../components/ui/Toast';
 function FloatingShapes() {
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none">
-      <div className="absolute top-[10%] left-[15%] w-72 h-72 bg-blue-500/100/[0.07] rounded-full blur-3xl animate-float" />
-      <div className="absolute top-[60%] right-[10%] w-96 h-96 bg-cyan-500/100/[0.06] rounded-full blur-3xl animate-float-delayed" />
-      <div className="absolute bottom-[10%] left-[30%] w-64 h-64 bg-teal-500/100/[0.05] rounded-full blur-3xl animate-float-slow" />
+      <div className="absolute top-[10%] left-[15%] w-72 h-72 bg-blue-500/[0.07] rounded-full blur-3xl animate-float" />
+      <div className="absolute top-[60%] right-[10%] w-96 h-96 bg-cyan-500/[0.06] rounded-full blur-3xl animate-float-delayed" />
+      <div className="absolute bottom-[10%] left-[30%] w-64 h-64 bg-teal-500/[0.05] rounded-full blur-3xl animate-float-slow" />
 
       <div className="absolute top-[20%] right-[25%] w-px h-32 bg-gradient-to-b from-transparent via-white/10 to-transparent rotate-45 animate-float-delayed" />
       <div className="absolute top-[50%] left-[10%] w-px h-24 bg-gradient-to-b from-transparent via-white/[0.07] to-transparent -rotate-12 animate-float-slow" />
@@ -30,7 +30,7 @@ function FloatingShapes() {
 
 function FeatureCard({ icon, title, desc }: { icon: React.ReactNode; title: string; desc: string }) {
   return (
-    <div className="flex items-start gap-3 p-4 rounded-xl bg-white/[0.06]/[0.04] border border-white/[0.06] backdrop-blur-sm hover:bg-white/[0.06]/[0.06] transition-colors duration-300">
+    <div className="flex items-start gap-3 p-4 rounded-xl bg-white/[0.04] border border-white/[0.06] backdrop-blur-sm hover:bg-white/[0.06] transition-colors duration-300">
       <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-blue-500/20 to-cyan-500/20 flex items-center justify-center shrink-0">
         {icon}
       </div>
@@ -78,7 +78,7 @@ export default function LoginPage() {
           </div>
 
           <div className="max-w-lg">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/100/10 border border-blue-500/20 mb-6">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/20 mb-6">
               <div className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
               <span className="text-xs font-semibold text-blue-300">Platforma pro inteligentní projekty</span>
             </div>
@@ -126,7 +126,7 @@ export default function LoginPage() {
               <img src="/housesmartlogo.png" alt="HouseSmart" className="h-16 w-auto object-contain" />
             </div>
             <h1 className="text-2xl font-extrabold text-white tracking-tight">Vítejte zpět</h1>
-            <p className="text-sm text-slate-500 mt-1.5">Přihlašte se do systému</p>
+            <p className="text-sm text-slate-500 mt-1.5">Přihlaste se do systému</p>
           </div>
 
           <div className="bg-navy-800/60 rounded-2xl shadow-xl shadow-slate-200/60 border border-white/[0.06]/80 p-8 relative overflow-hidden">

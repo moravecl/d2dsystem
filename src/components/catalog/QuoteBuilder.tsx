@@ -621,7 +621,7 @@ export default function QuoteBuilder({ open, onClose, products, categories, sele
           .from('project_quotes')
           .update({
             note: saveNote,
-            changelog: 'Aktualizace stavajici verze',
+            changelog: 'Aktualizace stávající verze',
             sections_data: sectionsPayload,
             total_selling: Number.isFinite(totals.totalSelling) ? totals.totalSelling : 0,
             total_cost: Number.isFinite(totals.totalCost) ? totals.totalCost : 0,
@@ -800,19 +800,19 @@ export default function QuoteBuilder({ open, onClose, products, categories, sele
     if (hasGlobalDiscount) {
       gtRows.push(`<div class="gt-row"><div class="gt-row-label">Cena bez DPH</div><div class="gt-row-val">${fmt(totals.totalBeforeDiscount)} Kč</div></div>`);
       gtRows.push(`<div class="gt-row gt-row-discount"><div class="gt-row-label">Sleva ${gd}%</div><div class="gt-row-val">-${fmt(totals.discountAmount)} Kč</div></div>`);
-      gtRows.push(`<div class="gt-row gt-row-sep"><div class="gt-row-label" style="font-weight:700">Cena po sleve bez DPH</div><div class="gt-row-val" style="font-weight:800">${fmt(totals.totalSelling)} Kč</div></div>`);
+      gtRows.push(`<div class="gt-row gt-row-sep"><div class="gt-row-label" style="font-weight:700">Cena po slevě bez DPH</div><div class="gt-row-val" style="font-weight:800">${fmt(totals.totalSelling)} Kč</div></div>`);
     } else {
       gtRows.push(`<div class="gt-row"><div class="gt-row-label">Cena bez DPH</div><div class="gt-row-val" style="font-weight:800">${fmt(totals.totalSelling)} Kč</div></div>`);
     }
     gtRows.push(`<div class="gt-row gt-row-sep" style="opacity:0.7"><div class="gt-row-label">DPH</div><div class="gt-row-val">+ ${fmt(totals.totalVat)} Kč</div></div>`);
-    gtRows.push(`<div class="gt-row gt-row-final"><div class="gt-row-label">Celkova cena s DPH</div><div class="gt-row-val">${fmt(totals.totalWithVat)} Kč</div></div>`);
+    gtRows.push(`<div class="gt-row gt-row-final"><div class="gt-row-label">Celková cena s DPH</div><div class="gt-row-val">${fmt(totals.totalWithVat)} Kč</div></div>`);
 
     const notesHtml = quoteData.notes && quoteData.notes.replace(/<[^>]*>/g, '').trim()
-      ? `<div class="notes-section"><h3 class="notes-title">Poznamky</h3><div class="notes-content">${quoteData.notes}</div></div>`
+      ? `<div class="notes-section"><h3 class="notes-title">Poznámky</h3><div class="notes-content">${quoteData.notes}</div></div>`
       : '';
 
     const html = `<!DOCTYPE html><html lang="cs"><head><meta charset="utf-8">
-<title>Cenova nabidka - ${projectName}</title>
+<title>Cenová nabídka - ${projectName}</title>
 <style>
 @page { margin: 18mm 14mm 22mm 14mm; size: A4; }
 @media print { .no-print { display: none !important; } }
@@ -875,19 +875,19 @@ table.recap-tbl .recap-val { text-align: right; font-weight: 700; width: 120px; 
 .footer-bar .fr { font-size: 9px; color: #94a3b8; font-weight: 600; }
 </style></head><body><div class="page">
 <div class="brand-bar"></div>
-<div class="hdr"><div class="hdr-left"><div class="doc-type">Cenova nabidka</div><h1>${projectName}</h1></div>
-<div class="hdr-right"><div class="field"><div class="field-label">Datum vystaveni</div><div class="field-value">${dateStr}</div></div>
-<div class="field"><div class="field-label">Cislo nabidky</div><div class="field-value">HN-${Date.now().toString(36).toUpperCase().slice(-6)}</div></div></div></div>
+<div class="hdr"><div class="hdr-left"><div class="doc-type">Cenová nabídka</div><h1>${projectName}</h1></div>
+<div class="hdr-right"><div class="field"><div class="field-label">Datum vystavení</div><div class="field-value">${dateStr}</div></div>
+<div class="field"><div class="field-label">Číslo nabídky</div><div class="field-value">HN-${Date.now().toString(36).toUpperCase().slice(-6)}</div></div></div></div>
 ${buildQuoteHeaderHtml(quoteCompany, quoteClient, '#1e40af')}
 <div class="info-row"><div class="info-card"><div class="lbl">Projekt</div><div class="val">${projectName}</div></div>
-<div class="info-card"><div class="lbl">Polozek</div><div class="val">${totalItems}</div></div>
-<div class="info-card"><div class="lbl">Sekci</div><div class="val">${quoteData.sections.length}</div></div></div>
+<div class="info-card"><div class="lbl">Položek</div><div class="val">${totalItems}</div></div>
+<div class="info-card"><div class="lbl">Sekcí</div><div class="val">${quoteData.sections.length}</div></div></div>
 ${sectionTables}
 <div class="recap"><h3>Rekapitulace</h3><table class="recap-tbl">${recapRows}</table></div>
 <div class="grand-total">${gtRows.join('')}</div>
 ${notesHtml}
-<div class="footer-bar"><div class="fl">Vygenerovano: ${dateStr} | HouseSmart</div>
-<div class="fr">Platnost nabidky: 30 dni</div></div>
+<div class="footer-bar"><div class="fl">Vygenerováno: ${dateStr} | HouseSmart</div>
+<div class="fr">Platnost nabídky: 30 dní</div></div>
 </div></body></html>`;
 
     const blob = new Blob([html], { type: 'text/html' });
@@ -910,13 +910,13 @@ ${notesHtml}
                 <span>Položky projektu</span>
                 <div className="flex items-center gap-2 text-sm">
                   <span className="text-emerald-400 flex items-center gap-1">
-                    <DollarSign className="w-4 h-4" /> {fmtInt(totals.totalSelling)} Kc
+                    <DollarSign className="w-4 h-4" /> {fmtInt(totals.totalSelling)} Kč
                   </span>
                   {totals.totalVat > 0 && (
-                    <span className="text-slate-400 text-xs">+ {fmtInt(totals.totalVat)} DPH = <span className="text-emerald-300 font-extrabold">{fmtInt(totals.totalWithVat)} Kc</span></span>
+                    <span className="text-slate-400 text-xs">+ {fmtInt(totals.totalVat)} DPH = <span className="text-emerald-300 font-extrabold">{fmtInt(totals.totalWithVat)} Kč</span></span>
                   )}
                   <span className="text-slate-600">|</span>
-                  <span className="text-blue-400">Zisk: {fmtInt(totals.profit)} Kc ({totals.margin.toFixed(1)}%)</span>
+                  <span className="text-blue-400">Zisk: {fmtInt(totals.profit)} Kč ({totals.margin.toFixed(1)}%)</span>
                 </div>
               </div>
             </div>
@@ -1050,7 +1050,7 @@ ${notesHtml}
                             </div>
                           )}
                           <span className="text-[10px] font-extrabold" style={{ color: sc.text, opacity: 0.6 }}>
-                            {`${section.items.length} polozek`}
+                            {`${section.items.length} položek`}
                             {(section.discount ?? 0) > 0 && ` | sleva ${section.discount}%`}
                           </span>
                         </div>
@@ -1060,7 +1060,7 @@ ${notesHtml}
                       </div>
                       <div className="flex items-center gap-4">
                         <span className="text-sm font-extrabold" style={{ color: sc.accent }}>
-                          {fmtInt(sectionTotal)} Kc
+                          {fmtInt(sectionTotal)} Kč
                         </span>
                         {(section.discount ?? 0) > 0 && sectionRawTotal !== sectionTotal && (
                           <span className="text-[10px] line-through opacity-50" style={{ color: sc.text }}>
@@ -1068,7 +1068,7 @@ ${notesHtml}
                           </span>
                         )}
                         <span className="text-xs text-blue-400 hidden sm:inline">
-                          Zisk: {fmtInt(sectionProfit)} Kc ({sectionMargin.toFixed(1)}%)
+                          Zisk: {fmtInt(sectionProfit)} Kč ({sectionMargin.toFixed(1)}%)
                         </span>
                         <button onClick={(e) => { e.stopPropagation(); removeSection(section.id); }}
                           className="p-1 rounded hover:bg-red-500/10 text-slate-400 hover:text-red-500 transition">
@@ -1159,10 +1159,10 @@ ${notesHtml}
                                         className="w-14 px-2 py-1 rounded border border-white/10 text-xs text-right" />
                                     </td>
                                     <td className={`py-2 px-2 text-right font-extrabold ${itemTotal === 0 ? 'text-red-500' : ''}`} style={itemTotal !== 0 ? { color: sc.accent } : undefined}>
-                                      {fmt(itemTotal)} Kc
+                                      {fmt(itemTotal)} Kč
                                     </td>
                                     <td className={`py-2 px-2 text-right font-extrabold ${itemProfit >= 0 ? 'text-blue-400' : 'text-red-500'}`}>
-                                      {fmt(itemProfit)} Kc
+                                      {fmt(itemProfit)} Kč
                                     </td>
                                     <td className="py-2 px-2 text-right">
                                       <button onClick={() => removeItem(section.id, item.id)}
@@ -1301,7 +1301,7 @@ ${notesHtml}
             <div className="p-4 border-b bg-white/[0.04]">
               <h3 className="text-sm font-extrabold text-white">{`Uložit nabídku`}</h3>
               <p className="text-xs text-slate-500 mt-1">
-                {`${quoteData.sections.length} sekci, ${quoteData.sections.reduce((s, sec) => s + sec.items.length, 0)} položek`}
+                {`${quoteData.sections.length} sekcí, ${quoteData.sections.reduce((s, sec) => s + sec.items.length, 0)} položek`}
                 {` — ${fmtInt(totals.totalSelling)} Kč`}
               </p>
             </div>
@@ -1319,7 +1319,7 @@ ${notesHtml}
                       }`}
                     >
                       <RefreshCw className="w-3.5 h-3.5 mx-auto mb-1" />
-                      {`Prepsat v${currentQuoteVersion ?? ''}`}
+                      {`Přepsat v${currentQuoteVersion ?? ''}`}
                     </button>
                     <button
                       onClick={() => setSaveMode('new')}
@@ -1330,7 +1330,7 @@ ${notesHtml}
                       }`}
                     >
                       <Plus className="w-3.5 h-3.5 mx-auto mb-1" />
-                      {`Nova verze`}
+                      {`Nová verze`}
                     </button>
                   </div>
                 </div>

@@ -248,7 +248,7 @@ export default function FittingsPanel({ circuits, cables, materials, scale, onUp
         )}
         {totalPrice > 0 && (
           <span className="text-[10px] font-extrabold text-emerald-400">
-            {Math.round(totalPrice).toLocaleString('cs-CZ')} Kc
+            {Math.round(totalPrice).toLocaleString('cs-CZ')} Kč
           </span>
         )}
         {expanded ? <ChevronDown className="w-3.5 h-3.5 text-slate-500" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-500" />}
@@ -340,7 +340,7 @@ export default function FittingsPanel({ circuits, cables, materials, scale, onUp
                               </button>
                             )}
                             {f.pricePerUnit > 0 && (
-                              <span className="text-[10px] text-emerald-400 font-extrabold">{Math.round(f.quantity * f.pricePerUnit).toLocaleString('cs-CZ')} Kc</span>
+                              <span className="text-[10px] text-emerald-400 font-extrabold">{Math.round(f.quantity * f.pricePerUnit).toLocaleString('cs-CZ')} Kč</span>
                             )}
                           </>
                         )}
@@ -391,7 +391,7 @@ export default function FittingsPanel({ circuits, cables, materials, scale, onUp
                             <Pencil className="w-2.5 h-2.5 text-slate-600 group-hover:text-amber-400 transition" />
                           </button>
                           {f.pricePerUnit > 0 && (
-                            <span className="text-[10px] text-emerald-400 font-extrabold">{Math.round(f.quantity * f.pricePerUnit).toLocaleString('cs-CZ')} Kc</span>
+                            <span className="text-[10px] text-emerald-400 font-extrabold">{Math.round(f.quantity * f.pricePerUnit).toLocaleString('cs-CZ')} Kč</span>
                           )}
                           <button
                             onClick={() => handleRemoveOverride(f.circuitId, f.id)}
@@ -427,11 +427,11 @@ export default function FittingsPanel({ circuits, cables, materials, scale, onUp
                     }}
                     className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300/30 bg-white/[0.06] text-xs font-extrabold focus:outline-none focus:ring-1 focus:ring-amber-400"
                   >
-                    <option value="">-- Výběr tvarovku --</option>
+                    <option value="">-- Vyberte tvarovku --</option>
                     {materials
                       .filter((m) => m.material_type === 'fitting' && m.trade === circuits.find((c) => c.id === addingFor)?.type)
                       .map((m) => (
-                        <option key={m.id} value={m.name}>{m.name} ({m.price_per_unit} Kc/{m.unit})</option>
+                        <option key={m.id} value={m.name}>{m.name} ({m.price_per_unit} Kč/{m.unit})</option>
                       ))}
                     <option value="__custom">-- Vlastní --</option>
                   </select>
@@ -512,7 +512,7 @@ export default function FittingsPanel({ circuits, cables, materials, scale, onUp
           {totalPrice > 0 && (
             <div className="flex items-center justify-between text-xs bg-amber-500/10 rounded-lg px-2.5 py-2 border border-amber-500/20">
               <span className="font-extrabold text-amber-400">Celkem tvarovky</span>
-              <span className="font-extrabold text-amber-300">{Math.round(totalPrice).toLocaleString('cs-CZ')} Kc</span>
+              <span className="font-extrabold text-amber-300">{Math.round(totalPrice).toLocaleString('cs-CZ')} Kč</span>
             </div>
           )}
         </div>

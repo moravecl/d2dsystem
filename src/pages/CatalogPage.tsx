@@ -342,7 +342,7 @@ export default function CatalogPage() {
               </label>
               <div className="h-px bg-white/[0.06] my-1" />
               <button onClick={() => { if (confirm('Opravdu resetovat výběr?')) projectState.resetAll(); }}
-                className="w-full text-left px-4 py-2.5 text-sm font-extrabold text-red-400 hover:bg-red-500/100/10 flex items-center gap-2.5">
+                className="w-full text-left px-4 py-2.5 text-sm font-extrabold text-red-400 hover:bg-red-500/10 flex items-center gap-2.5">
                 <RotateCcw className="w-4 h-4" /> Resetovat vše
               </button>
             </ActionsDropdown>

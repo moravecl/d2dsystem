@@ -67,8 +67,8 @@ export function buildQuoteHeaderHtml(
         ${company.address ? `<div style="font-size:10px;color:#475569;">${esc(company.address)}</div>` : ''}
         ${company.city || company.zip ? `<div style="font-size:10px;color:#475569;">${esc([company.zip, company.city].filter(Boolean).join(' '))}</div>` : ''}
         <div style="display:flex;gap:16px;margin-top:6px;flex-wrap:wrap;">
-          ${company.company_id ? `<div style="font-size:9px;color:#64748b;"><span style="font-weight:700;">IC:</span> ${esc(company.company_id)}</div>` : ''}
-          ${company.tax_id ? `<div style="font-size:9px;color:#64748b;"><span style="font-weight:700;">DIC:</span> ${esc(company.tax_id)}</div>` : ''}
+          ${company.company_id ? `<div style="font-size:9px;color:#64748b;"><span style="font-weight:700;">IČ:</span> ${esc(company.company_id)}</div>` : ''}
+          ${company.tax_id ? `<div style="font-size:9px;color:#64748b;"><span style="font-weight:700;">DIČ:</span> ${esc(company.tax_id)}</div>` : ''}
         </div>
         <div style="display:flex;gap:16px;margin-top:3px;flex-wrap:wrap;">
           ${company.phone ? `<div style="font-size:9px;color:#64748b;">${esc(company.phone)}</div>` : ''}
@@ -85,13 +85,13 @@ export function buildQuoteHeaderHtml(
 
   const clientBlock = client
     ? `<div style="flex:1;min-width:200px;">
-        <div style="font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:#94a3b8;margin-bottom:6px;">Odberatel</div>
+        <div style="font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:#94a3b8;margin-bottom:6px;">Odběratel</div>
         <div style="font-size:13px;font-weight:800;color:#0f172a;margin-bottom:4px;">${esc(client.name)}${client.client_type && client.client_type !== 'rd' ? ` <span style="font-size:9px;font-weight:600;color:#64748b;background:#f1f5f9;padding:1px 6px;border-radius:3px;">${clientTypeLabel(client.client_type)}</span>` : ''}</div>
         ${client.address ? `<div style="font-size:10px;color:#475569;">${esc(client.address)}</div>` : ''}
         ${client.city || client.zip ? `<div style="font-size:10px;color:#475569;">${esc([client.zip, client.city].filter(Boolean).join(' '))}</div>` : ''}
         <div style="display:flex;gap:16px;margin-top:6px;flex-wrap:wrap;">
-          ${client.ico ? `<div style="font-size:9px;color:#64748b;"><span style="font-weight:700;">IC:</span> ${esc(client.ico)}</div>` : ''}
-          ${client.dic ? `<div style="font-size:9px;color:#64748b;"><span style="font-weight:700;">DIC:</span> ${esc(client.dic)}</div>` : ''}
+          ${client.ico ? `<div style="font-size:9px;color:#64748b;"><span style="font-weight:700;">IČ:</span> ${esc(client.ico)}</div>` : ''}
+          ${client.dic ? `<div style="font-size:9px;color:#64748b;"><span style="font-weight:700;">DIČ:</span> ${esc(client.dic)}</div>` : ''}
         </div>
         <div style="display:flex;gap:16px;margin-top:3px;flex-wrap:wrap;">
           ${client.phone ? `<div style="font-size:9px;color:#64748b;">${esc(client.phone)}</div>` : ''}

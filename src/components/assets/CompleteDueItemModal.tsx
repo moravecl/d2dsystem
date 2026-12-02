@@ -99,13 +99,13 @@ export default function CompleteDueItemModal({ item, assetName, onClose, onCompl
           <div className="px-6 py-4 border-b border-white/10">
             <h2 className="text-lg font-bold text-white flex items-center gap-2">
               <RefreshCw className="w-5 h-5 text-blue-400" />
-              Obnovit periodicky termín
+              Obnovit periodický termín
             </h2>
             <p className="text-sm text-slate-500 mt-1">{item.label} - {assetName}</p>
           </div>
           <div className="p-6 space-y-4">
             <p className="text-sm text-slate-300">
-              Termín byl splněn. Chcete vytvořit další periodicky termín?
+              Termín byl splněn. Chcete vytvořit další periodický termín?
             </p>
             <div>
               <label className="block text-xs font-semibold text-slate-400 mb-1">Datum dalšího termínu</label>
@@ -145,7 +145,7 @@ export default function CompleteDueItemModal({ item, assetName, onClose, onCompl
               className="flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition disabled:opacity-50"
             >
               <RefreshCw className="w-4 h-4" />
-              {saving ? 'Ukladam...' : 'Vytvorit dalsi termin'}
+              {saving ? 'Ukládám...' : 'Vytvořit další termín'}
             </button>
           </div>
         </div>
@@ -183,7 +183,7 @@ export default function CompleteDueItemModal({ item, assetName, onClose, onCompl
           {isPeriodic && (
             <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20">
               <p className="text-xs text-blue-300">
-                Toto je periodicky termín (interval: {item.interval_months} měsíců). Po splnění budete vyzváni k vytvoření dalšího termínu.
+                Toto je periodický termín (interval: {item.interval_months} měsíců). Po splnění budete vyzváni k vytvoření dalšího termínu.
               </p>
             </div>
           )}
@@ -192,7 +192,7 @@ export default function CompleteDueItemModal({ item, assetName, onClose, onCompl
           <button onClick={onClose} className="px-4 py-2.5 text-sm font-medium text-slate-300 hover:bg-white/[0.08] rounded-xl transition">Zrušit</button>
           <button onClick={handleComplete} disabled={saving} className="flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition disabled:opacity-50">
             <CheckCircle2 className="w-4 h-4" />
-            {saving ? 'Ukladam...' : 'Splnit'}
+            {saving ? 'Ukládám...' : 'Splnit'}
           </button>
         </div>
       </div>

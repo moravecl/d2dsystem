@@ -51,7 +51,15 @@ export function useSidebarSettings() {
     }
 
     if (data?.groups && Array.isArray(data.groups) && data.groups.length > 0) {
-      setGroups(data.groups as SidebarGroup[]);
+      // Drive ulozene vychozi skupiny mely nazvy bez diakritiky ("Planovani",
+      // "Ostatni"). Nazev, ktery se od vychoziho lisi jen diakritikou, se
+      // zobrazi spravne; vlastni prejmenovani skupiny zustava beze zmeny.
+      const strip = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const saved = (data.groups as SidebarGroup[]).map((g) => {
+        const def = DEFAULT_GROUPS.find((d) => d.id === g.id);
+        return def && g.name !== def.name && strip(def.name) === g.name ? { ...g, name: def.name } : g;
+      });
+      setGroups(saved);
     } else {
       setGroups(DEFAULT_GROUPS);
     }

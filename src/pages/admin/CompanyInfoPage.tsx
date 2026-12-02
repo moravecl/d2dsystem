@@ -123,7 +123,7 @@ export default function CompanyInfoPage() {
  <input
  value={form.company_name}
  onChange={(e) => setForm({ ...form, company_name: e.target.value })}
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
  placeholder="HouseSmart s.r.o."
  />
  </div>
@@ -135,7 +135,7 @@ export default function CompanyInfoPage() {
  <input
  value={form.company_id}
  onChange={(e) => setForm({ ...form, company_id: e.target.value })}
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
  placeholder="12345678"
  />
  </div>
@@ -149,7 +149,7 @@ export default function CompanyInfoPage() {
  <input
  value={form.tax_id}
  onChange={(e) => setForm({ ...form, tax_id: e.target.value })}
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
  placeholder="CZ12345678"
  />
  </div>
@@ -161,7 +161,7 @@ export default function CompanyInfoPage() {
  <input
  value={form.initials}
  onChange={(e) => setForm({ ...form, initials: e.target.value })}
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
  placeholder="HS"
  maxLength={5}
  />
@@ -176,7 +176,7 @@ export default function CompanyInfoPage() {
  <input
  value={form.address}
  onChange={(e) => setForm({ ...form, address: e.target.value })}
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
  placeholder="Příkladná 123"
  />
  </div>
@@ -189,7 +189,7 @@ export default function CompanyInfoPage() {
  <input
  value={form.city}
  onChange={(e) => setForm({ ...form, city: e.target.value })}
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
  placeholder="Praha"
  />
  </div>
@@ -201,7 +201,7 @@ export default function CompanyInfoPage() {
  <input
  value={form.zip}
  onChange={(e) => setForm({ ...form, zip: e.target.value })}
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
  placeholder="110 00"
  />
  </div>
@@ -215,7 +215,7 @@ export default function CompanyInfoPage() {
  <input
  value={form.phone}
  onChange={(e) => setForm({ ...form, phone: e.target.value })}
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
  placeholder="+420 123 456 789"
  />
  </div>
@@ -228,7 +228,7 @@ export default function CompanyInfoPage() {
  type="email"
  value={form.email}
  onChange={(e) => setForm({ ...form, email: e.target.value })}
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
  placeholder="info@housesmart.cz"
  />
  </div>
@@ -244,7 +244,7 @@ export default function CompanyInfoPage() {
  <input
  value={form.bank_name}
  onChange={(e) => setForm({ ...form, bank_name: e.target.value })}
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
  placeholder="Fio banka"
  />
  </div>
@@ -256,7 +256,7 @@ export default function CompanyInfoPage() {
  <input
  value={form.bank_account}
  onChange={(e) => setForm({ ...form, bank_account: e.target.value })}
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
  placeholder="2901234567/2010"
  />
  <p className="text-xs text-slate-500 mt-1">Číslo účtu se automaticky propisuje do nových faktur</p>
@@ -271,7 +271,7 @@ export default function CompanyInfoPage() {
  <input
  value={form.iban}
  onChange={(e) => setForm({ ...form, iban: e.target.value })}
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
  placeholder="CZ6520100000002901234567"
  />
  </div>
@@ -283,7 +283,7 @@ export default function CompanyInfoPage() {
  <input
  value={form.swift}
  onChange={(e) => setForm({ ...form, swift: e.target.value })}
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
  placeholder="FIOBCZPPXXX"
  />
  </div>
@@ -297,7 +297,7 @@ export default function CompanyInfoPage() {
  <input
  value={form.logo_url}
  onChange={(e) => setForm({ ...form, logo_url: e.target.value })}
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
  placeholder="https://..."
  />
  <p className="text-xs text-slate-500 mt-1">URL na logo firmy pro dokumenty</p>
@@ -314,7 +314,7 @@ export default function CompanyInfoPage() {
  <button
  onClick={handleSave}
  disabled={saving || !form.company_name.trim()}
- className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-500/100/100 transition disabled:opacity-50 disabled:cursor-not-allowed"
+ className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-500 transition disabled:opacity-50 disabled:cursor-not-allowed"
  >
  <Save className="w-4 h-4"/>
  {saving ? 'Ukládám...' : 'Uložit změny'}

@@ -42,15 +42,20 @@ export default function ProjectWarehouseTab({ projectId }: { projectId: string }
 
   const handleIssue = async () => {
     if (!form.item_id || form.quantity <= 0) return;
+    const item = items.find(i => i.id === form.item_id);
+    // Stejne pravidlo jako ve Skladu: vydej nad stav se odmitne, misto aby se zasoba tise vynulovala.
+    if (item && form.quantity > item.quantity) {
+      toast(`Na skladě je jen ${item.quantity} ${item.unit}. Vydat lze nejvýš tolik; skutečný stav opravte korekcí ve Skladu.`, 'error');
+      return;
+    }
     const { error } = await supabase.from('warehouse_transactions').insert({
       item_id: form.item_id, project_id: projectId, type: 'out',
       quantity: form.quantity, note: form.note, created_by: user!.id,
     });
     if (error) { toast('Chyba', 'error'); return; }
 
-    const item = items.find(i => i.id === form.item_id);
     if (item) {
-      await supabase.from('warehouse_items').update({ quantity: Math.max(0, item.quantity - form.quantity), updated_at: new Date().toISOString() }).eq('id', form.item_id);
+      await supabase.from('warehouse_items').update({ quantity: item.quantity - form.quantity, updated_at: new Date().toISOString() }).eq('id', form.item_id);
     }
     toast('Materiál vydán');
     setShowModal(false);

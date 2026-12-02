@@ -185,7 +185,7 @@ export default function ArchivePage() {
         <div className="flex items-center gap-2 flex-wrap">
           {([
             { key: 'all' as StatusFilter, label: 'Vše', dot: 'bg-slate-400' },
-            { key: 'completed' as StatusFilter, label: 'Dokončené', dot: 'bg-emerald-500/100/100' },
+            { key: 'completed' as StatusFilter, label: 'Dokončené', dot: 'bg-emerald-500' },
             { key: 'cancelled' as StatusFilter, label: 'Zrušené', dot: 'bg-red-400' },
           ]).map(opt => {
             const count = opt.key === 'all'
@@ -278,7 +278,7 @@ export default function ArchivePage() {
           <p className="text-sm font-medium text-slate-500">Žádný projekt neodpovídá hledání</p>
           <button
             onClick={() => { setSearch(''); setStatusFilter('all'); }}
-            className="mt-4 px-4 py-2 text-sm font-medium text-blue-400 hover:text-blue-400 hover:bg-blue-500/100/10 rounded-lg transition-colors"
+            className="mt-4 px-4 py-2 text-sm font-medium text-blue-400 hover:text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors"
           >
             Vymazat filtry
           </button>
@@ -307,7 +307,7 @@ export default function ArchivePage() {
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
                         <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                          project.status === 'completed' ? 'bg-emerald-500/100/10' : 'bg-red-500/10'
+                          project.status === 'completed' ? 'bg-emerald-500/10' : 'bg-red-500/10'
                         }`}>
                           {project.status === 'completed'
                             ? <CheckCircle2 className="w-4 h-4 text-green-500" />
@@ -351,7 +351,7 @@ export default function ArchivePage() {
                       <div className="flex items-center justify-end gap-1" onClick={e => e.stopPropagation()}>
                         <button
                           onClick={(e) => handleRestore(project.id, e)}
-                          className="p-2 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/100/10 transition-all"
+                          className="p-2 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition-all"
                           title="Obnovit projekt"
                         >
                           <RotateCcw className="w-4 h-4" />
@@ -359,7 +359,7 @@ export default function ArchivePage() {
                         {isAdmin && (
                           <button
                             onClick={(e) => handlePermanentDelete(project.id, e)}
-                            className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/100/10 transition-all"
+                            className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all"
                             title="Trvale smazat"
                           >
                             <Trash2 className="w-4 h-4" />

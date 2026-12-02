@@ -23,25 +23,25 @@ interface ExportParams {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  pending: 'Ceka',
-  discussed: 'Projednano',
-  skipped: 'Preskoceno',
-  deferred: 'Odlozeno',
-  open: 'Otevreno',
-  completed: 'Splneno',
+  pending: 'Čeká',
+  discussed: 'Projednáno',
+  skipped: 'Přeskočeno',
+  deferred: 'Odloženo',
+  open: 'Otevřeno',
+  completed: 'Splněno',
 };
 
 const ROLE_LABELS: Record<string, string> = {
-  organizer: 'Organizator',
-  attendee: 'Ucastnik',
+  organizer: 'Organizátor',
+  attendee: 'Účastník',
   notetaker: 'Zapisovatel',
 };
 
 const ATT_LABELS: Record<string, string> = {
-  invited: 'Pozvan',
+  invited: 'Pozván',
   confirmed: 'Potvrzeno',
-  present: 'Pritomen',
-  absent: 'Nepritomen',
+  present: 'Přítomen',
+  absent: 'Nepřítomen',
 };
 
 export function exportMeetingPdf(params: ExportParams) {
@@ -77,7 +77,7 @@ export function exportMeetingPdf(params: ExportParams) {
 
   html += `<h1>${esc(meeting.title)}</h1>`;
   html += `<div class="meta">`;
-  html += `<span>${meeting.type === 'schuzka' ? 'Schuzka s klientem' : 'Interni porada'}</span>`;
+  html += `<span>${meeting.type === 'schuzka' ? 'Schůzka s klientem' : 'Interní porada'}</span>`;
   html += `<span>${dateStr} ${timeStr}</span>`;
   if (meeting.location) html += `<span>${esc(meeting.location)}</span>`;
   if (projectName) html += `<span>Projekt: ${esc(projectName)}</span>`;
@@ -89,7 +89,7 @@ export function exportMeetingPdf(params: ExportParams) {
   }
 
   if (attendees.length > 0) {
-    html += `<h2>Ucastnici</h2><table><tr><th>Jmeno</th><th>Role</th><th>Ucast</th></tr>`;
+    html += `<h2>Účastníci</h2><table><tr><th>Jméno</th><th>Role</th><th>Účast</th></tr>`;
     attendees.forEach(a => {
       html += `<tr><td>${esc(getProfileName(a.user_id))}</td><td>${ROLE_LABELS[a.role] || a.role}</td><td>${ATT_LABELS[a.attendance_status] || a.attendance_status}</td></tr>`;
     });
@@ -98,7 +98,7 @@ export function exportMeetingPdf(params: ExportParams) {
 
   if (agendaItems.length > 0) {
     const sorted = [...agendaItems].sort((a, b) => a.sort_order - b.sort_order);
-    html += `<h2>Agenda</h2><table><tr><th>#</th><th>Bod</th><th>Cas</th><th>Zodpovedny</th><th>Stav</th></tr>`;
+    html += `<h2>Agenda</h2><table><tr><th>#</th><th>Bod</th><th>Čas</th><th>Zodpovědný</th><th>Stav</th></tr>`;
     sorted.forEach((item, i) => {
       const badgeClass = item.status === 'discussed' ? 'badge-green' : item.status === 'skipped' ? 'badge-amber' : item.status === 'deferred' ? 'badge-blue' : 'badge-gray';
       html += `<tr><td>${i + 1}</td><td>${esc(item.title)}</td><td>${item.duration_minutes} min</td><td>${item.responsible_user_id ? esc(getProfileName(item.responsible_user_id)) : ''}</td><td><span class="badge ${badgeClass}">${STATUS_LABELS[item.status] || item.status}</span></td></tr>`;
@@ -109,18 +109,18 @@ export function exportMeetingPdf(params: ExportParams) {
 
   if (minutes) {
     if (minutes.content) {
-      html += `<h2>Zapis z jednani</h2><div class="section"><div class="content">${minutes.content}</div></div>`;
+      html += `<h2>Zápis z jednání</h2><div class="section"><div class="content">${minutes.content}</div></div>`;
     }
     if (minutes.decisions) {
-      html += `<h2>Klicova rozhodnuti</h2><div class="section" style="background:#ecfdf5"><div class="content">${minutes.decisions}</div></div>`;
+      html += `<h2>Klíčová rozhodnutí</h2><div class="section" style="background:#ecfdf5"><div class="content">${minutes.decisions}</div></div>`;
     }
     if (minutes.notes) {
-      html += `<h2>Doplnkove poznamky</h2><div class="section" style="background:#fffbeb"><div class="content">${minutes.notes}</div></div>`;
+      html += `<h2>Doplňkové poznámky</h2><div class="section" style="background:#fffbeb"><div class="content">${minutes.notes}</div></div>`;
     }
   }
 
   if (actionItems.length > 0) {
-    html += `<h2>Ukoly</h2><table><tr><th>Ukol</th><th>Zodpovedny</th><th>Termin</th><th>Stav</th></tr>`;
+    html += `<h2>Úkoly</h2><table><tr><th>Úkol</th><th>Zodpovědný</th><th>Termín</th><th>Stav</th></tr>`;
     actionItems.forEach(item => {
       const badgeClass = item.status === 'completed' ? 'badge-green' : 'badge-gray';
       html += `<tr><td>${esc(item.title)}</td><td>${item.assigned_to ? esc(getProfileName(item.assigned_to)) : ''}</td><td>${item.due_date ? new Date(item.due_date + 'T00:00:00').toLocaleDateString('cs-CZ') : ''}</td><td><span class="badge ${badgeClass}">${STATUS_LABELS[item.status] || item.status}</span></td></tr>`;
@@ -128,7 +128,7 @@ export function exportMeetingPdf(params: ExportParams) {
     html += `</table>`;
   }
 
-  html += `<div class="footer">Vygenerovano ${new Date().toLocaleString('cs-CZ')}</div>`;
+  html += `<div class="footer">Vygenerováno ${new Date().toLocaleString('cs-CZ')}</div>`;
   html += `</body></html>`;
 
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });

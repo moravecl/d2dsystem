@@ -136,20 +136,20 @@ export default function LeadsPage() {
         <div className="flex items-start justify-between gap-2 mb-2">
           <h4 className="text-sm font-bold text-white truncate">{lead.name || 'Bez jména'}</h4>
           <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-            <button onClick={() => setDetailLead(lead)} className="p-1 rounded text-slate-400 hover:text-slate-300 hover:bg-white/[0.06]/[0.07]" title="Detail">
+            <button onClick={() => setDetailLead(lead)} className="p-1 rounded text-slate-400 hover:text-slate-300 hover:bg-white/[0.07]" title="Detail">
               <Eye className="w-3.5 h-3.5" />
             </button>
             {lead.status !== 'converted' && (
-              <button onClick={() => setConvertLead(lead)} className="p-1 rounded text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/100/10" title="Převést">
+              <button onClick={() => setConvertLead(lead)} className="p-1 rounded text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10" title="Převést">
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             )}
             {lead.converted_project_id && (
-              <button onClick={() => navigate(`/projekty/${lead.converted_project_id}`)} className="p-1 rounded text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/100/10" title="Projekt">
+              <button onClick={() => navigate(`/projekty/${lead.converted_project_id}`)} className="p-1 rounded text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" title="Projekt">
                 <FileText className="w-3.5 h-3.5" />
               </button>
             )}
-            <button onClick={() => deleteLead(lead.id)} className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-red-500/100/100/10" title="Smazat">
+            <button onClick={() => deleteLead(lead.id)} className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-red-500/10" title="Smazat">
               <Trash2 className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -182,7 +182,7 @@ export default function LeadsPage() {
             {new Date(lead.created_at).toLocaleDateString('cs-CZ')}
           </span>
           {lead.inquiry_form_id && formNameMap[lead.inquiry_form_id] && (
-            <span className="text-[10px] font-semibold text-slate-400 bg-white/[0.06]/[0.04] px-1.5 py-0.5 rounded">
+            <span className="text-[10px] font-semibold text-slate-400 bg-white/[0.04] px-1.5 py-0.5 rounded">
               {formNameMap[lead.inquiry_form_id]}
             </span>
           )}
@@ -198,7 +198,7 @@ export default function LeadsPage() {
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-extrabold text-white">Leady</h1>
             {newCount > 0 && (
-              <span className="px-2.5 py-1 bg-blue-500/100/15 text-blue-300 border border-blue-500/25 text-xs font-bold rounded-full">
+              <span className="px-2.5 py-1 bg-blue-500/15 text-blue-300 border border-blue-500/25 text-xs font-bold rounded-full">
                 {newCount} {newCount === 1 ? 'nový' : newCount < 5 ? 'nové' : 'nových'}
               </span>
             )}
@@ -209,14 +209,14 @@ export default function LeadsPage() {
           <div className="flex bg-navy-900/50 rounded-lg p-0.5">
             <button
               onClick={() => setViewMode('kanban')}
-              className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'kanban' ? 'bg-white/[0.06]/[0.07] text-white ' : 'text-slate-400'}`}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'kanban' ? 'bg-white/[0.07] text-white ' : 'text-slate-400'}`}
             >
               <LayoutGrid className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
               Kanban
             </button>
             <button
               onClick={() => setViewMode('list')}
-              className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'list' ? 'bg-white/[0.06]/[0.07] text-white ' : 'text-slate-400'}`}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'list' ? 'bg-white/[0.07] text-white ' : 'text-slate-400'}`}
             >
               <List className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
               Seznam
@@ -232,7 +232,7 @@ export default function LeadsPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Hledat podle jména, emailu..."
-            className="w-full pl-10 pr-4 py-2.5 bg-white/[0.06]/[0.06] border border-white/10 rounded-xl text-sm text-white placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400"
+            className="w-full pl-10 pr-4 py-2.5 bg-white/[0.06] border border-white/10 rounded-xl text-sm text-white placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400"
           />
         </div>
         <SortControl
@@ -286,7 +286,7 @@ export default function LeadsPage() {
                         {colDef?.label || lead.status}
                       </span>
                       {lead.inquiry_form_id && formNameMap[lead.inquiry_form_id] && (
-                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/[0.06]/[0.07] text-slate-400">
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/[0.07] text-slate-400">
                           {formNameMap[lead.inquiry_form_id]}
                         </span>
                       )}
@@ -314,26 +314,26 @@ export default function LeadsPage() {
                     <select
                       value={lead.status}
                       onChange={(e) => updateStatus(lead.id, e.target.value)}
-                      className="px-2 py-1.5 border border-white/10 rounded-lg text-xs bg-white/[0.06]/[0.06] text-white font-medium opacity-0 group-hover:opacity-100 transition-opacity focus:opacity-100"
+                      className="px-2 py-1.5 border border-white/10 rounded-lg text-xs bg-white/[0.06] text-white font-medium opacity-0 group-hover:opacity-100 transition-opacity focus:opacity-100"
                     >
                       {columns.map((c) => (
                         <option key={c.key} value={c.key}>{c.label}</option>
                       ))}
                     </select>
-                    <button onClick={() => setDetailLead(lead)} className="p-2 rounded-lg text-slate-400 hover:text-slate-300 hover:bg-white/[0.06]/[0.07] transition" title="Detail">
+                    <button onClick={() => setDetailLead(lead)} className="p-2 rounded-lg text-slate-400 hover:text-slate-300 hover:bg-white/[0.07] transition" title="Detail">
                       <Eye className="w-4 h-4" />
                     </button>
                     {lead.status !== 'converted' && (
-                      <button onClick={() => setConvertLead(lead)} className="p-2 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/100/10 transition" title="Převést na projekt">
+                      <button onClick={() => setConvertLead(lead)} className="p-2 rounded-lg text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10 transition" title="Převést na projekt">
                         <ArrowUpRight className="w-4 h-4" />
                       </button>
                     )}
                     {lead.converted_project_id && (
-                      <button onClick={() => navigate(`/projekty/${lead.converted_project_id}`)} className="p-2 rounded-lg text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/100/10 transition" title="Otevřít projekt">
+                      <button onClick={() => navigate(`/projekty/${lead.converted_project_id}`)} className="p-2 rounded-lg text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 transition" title="Otevřít projekt">
                         <FileText className="w-4 h-4" />
                       </button>
                     )}
-                    <button onClick={() => deleteLead(lead.id)} className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/100/100/10 transition" title="Smazat">
+                    <button onClick={() => deleteLead(lead.id)} className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition" title="Smazat">
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>

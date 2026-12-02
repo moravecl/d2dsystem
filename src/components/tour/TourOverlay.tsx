@@ -19,6 +19,8 @@ function getTargetRect(selector: string): Rect | null {
   const el = document.querySelector(selector);
   if (!el) return null;
   const r = el.getBoundingClientRect();
+  // Skrytý prvek (např. boční menu na telefonu) nemá rozměr – krok se pak ukáže uprostřed.
+  if (r.width === 0 && r.height === 0) return null;
   return {
     top: r.top + window.scrollY,
     left: r.left + window.scrollX,

@@ -219,7 +219,7 @@ export function useEpsDesign(projectId: string | null | undefined) {
       .insert({
         org_id: organizationId,
         project_id: projectId ?? null,
-        name: 'EPS navrh',
+        name: 'EPS návrh',
         design_data: EMPTY_DESIGN_DATA,
       })
       .select()

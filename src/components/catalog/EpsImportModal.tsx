@@ -95,7 +95,7 @@ function buildEpsSection(
       items.push({
         id: crypto.randomUUID(),
         code: panel.model_number || '',
-        name: `Ustredna ${panel.manufacturer} ${panel.name} (${panel.max_zones} zon)`,
+        name: `Ústředna ${panel.manufacturer} ${panel.name} (${panel.max_zones} zón)`,
         unit: 'ks',
         quantity: count,
         sellingPrice: panel.price,
@@ -114,7 +114,7 @@ function buildEpsSection(
       items.push({
         id: crypto.randomUUID(),
         code: siren.model_number || '',
-        name: `Sirena ${siren.manufacturer} ${siren.name} (${siren.sound_level_db} dB)`,
+        name: `Siréna ${siren.manufacturer} ${siren.name} (${siren.sound_level_db} dB)`,
         unit: 'ks',
         quantity: count,
         sellingPrice: siren.price,
@@ -152,7 +152,7 @@ function buildEpsSection(
       items.push({
         id: crypto.randomUUID(),
         code: keypad.model_number || '',
-        name: `Klavesnice ${keypad.manufacturer} ${keypad.name}`,
+        name: `Klávesnice ${keypad.manufacturer} ${keypad.name}`,
         unit: 'ks',
         quantity: count,
         sellingPrice: keypad.price,
@@ -223,7 +223,7 @@ function buildEpsSection(
 
   return {
     id: crypto.randomUUID(),
-    name: 'EPS / EZS - Zabezpecovaci system',
+    name: 'EPS / EZS - Zabezpečovací systém',
     trade: 'eps',
     icon: 'shield',
     items,
@@ -255,13 +255,13 @@ function buildEpsSummary(
 
   const data: Record<string, string | number> = {
     'Detektory': detectorCount,
-    'Ustredny': panelCount,
+    'Ústředny': panelCount,
   };
-  if (sirenCount > 0) data['Sireny'] = sirenCount;
-  if (motionSensorCount > 0) data['Pohybova cidla'] = motionSensorCount;
-  if (keypadCount > 0) data['Klavesnice'] = keypadCount;
-  if (controlDeviceCount > 0) data['Ovladaci prvky'] = controlDeviceCount;
-  if (totalCableM > 0) data['Kabelaz'] = `${totalCableM} m`;
+  if (sirenCount > 0) data['Sirény'] = sirenCount;
+  if (motionSensorCount > 0) data['Pohybová čidla'] = motionSensorCount;
+  if (keypadCount > 0) data['Klávesnice'] = keypadCount;
+  if (controlDeviceCount > 0) data['Ovládací prvky'] = controlDeviceCount;
+  if (totalCableM > 0) data['Kabeláž'] = `${totalCableM} m`;
 
   return { type: 'eps', data };
 }
@@ -277,7 +277,7 @@ function buildEpsAttachments(
       attachments.push({
         id: crypto.randomUUID(),
         type: 'custom',
-        label: `EPS/EZS - ${layer.name || 'pudorys'}`,
+        label: `EPS/EZS - ${layer.name || 'půdorys'}`,
         imageData: layer.imageData,
       });
       break;
@@ -438,11 +438,11 @@ export default function EpsImportModal({ open, onClose, projectId, onImport }: P
                       </div>
                       <div className="text-[10px] text-slate-400 mt-0.5 flex items-center gap-3 flex-wrap">
                         <span className="flex items-center gap-1">
-                          <Layers className="w-2.5 h-2.5" /> {v.summary_detector_count} detektoru
+                          <Layers className="w-2.5 h-2.5" /> {v.summary_detector_count} detektorů
                         </span>
                         {v.summary_total_price > 0 && (
                           <span className="flex items-center gap-1">
-                            {v.summary_total_price.toLocaleString('cs-CZ')} Kc
+                            {v.summary_total_price.toLocaleString('cs-CZ')} Kč
                           </span>
                         )}
                         <span className="flex items-center gap-1">

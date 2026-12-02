@@ -191,9 +191,9 @@ export default function CompatibilityPage() {
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-white">Kompatibilita prvku a produktu</h1>
+        <h1 className="text-2xl font-bold text-white">Kompatibilita prvků a produktů</h1>
         <p className="text-sm text-slate-400 mt-1">
-          Nastavte doporučené, kompatibilní a nekompatibilní produkty pro jednotlivé typy schematickych prvku
+          Nastavte doporučené, kompatibilní a nekompatibilní produkty pro jednotlivé typy schematických prvků
         </p>
       </div>
 
@@ -274,7 +274,7 @@ export default function CompatibilityPage() {
                   <div>
                     <h2 className="text-lg font-bold text-white">{selectedType.name}</h2>
                     <p className="text-xs text-slate-400">
-                      {selectedTypeRecords.length} produktu s nastavenou kompatibilitou
+                      {selectedTypeRecords.length} produktů s nastavenou kompatibilitou
                     </p>
                   </div>
                 </div>
@@ -355,7 +355,7 @@ export default function CompatibilityPage() {
                             <span>{product.code}</span>
                             {product.kind === 'design_series' && (
                               <span className="ml-2 px-1.5 py-0.5 bg-teal-500/20 text-teal-400 rounded text-[9px] font-bold">
-                                Designova řada
+                                Designová řada
                               </span>
                             )}
                           </div>
@@ -511,7 +511,7 @@ export default function CompatibilityPage() {
                 disabled={!addForm.productId || saving}
                 className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {saving ? 'Ukladam...' : 'Pridat'}
+                {saving ? 'Ukládám...' : 'Přidat'}
               </button>
             </div>
           </div>

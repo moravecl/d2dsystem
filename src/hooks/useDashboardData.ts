@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { computeDueStatus } from '../types/assets';
+import { isInvoiceOverdue, countsInTotals } from '../lib/invoiceStatus';
 import type { DueItem, Asset } from '../types/assets';
 import type { DashboardData, DashboardStats } from '../components/dashboard/dashboardTypes';
 
@@ -63,7 +64,7 @@ async function loadCoreStats() {
     safeQuery(supabase.from('project_quotes').select('id', { count: 'exact', head: true }).neq('status', 'approved'), null),
     safeQuery(supabase.from('project_quotes').select('id', { count: 'exact', head: true }).eq('status', 'approved'), null),
     safeQuery(supabase.from('projects').select('status'), [] as { status: string }[]),
-    safeQuery(supabase.from('invoices').select('amount, status, created_at'), [] as { amount: number; status: string; created_at: string }[]),
+    safeQuery(supabase.from('invoices').select('amount, paid_amount, status, due_date, created_at'), [] as { amount: number; paid_amount: number | null; status: string; due_date: string | null; created_at: string }[]),
     safeQuery(supabase.from('payments').select('amount'), [] as { amount: number }[]),
     safeQuery(supabase.from('time_entries').select('duration_minutes').gte('created_at', thisMonthStart), [] as { duration_minutes: number }[]),
     safeQuery(supabase.from('time_entries').select('duration_minutes').gte('created_at', lastMonthStart).lte('created_at', lastMonthEnd), [] as { duration_minutes: number }[]),
@@ -71,10 +72,13 @@ async function loadCoreStats() {
 
   const failCount = [clients, projects, active, products, invoices, pipeline].filter(r => r.failed).length;
 
-  const invoiceRows = invoices.value || [];
+  // Koncepty a stornované doklady se do součtů nepočítají; splatnost se odvozuje z data.
+  const invoiceRows = (invoices.value || []).filter(countsInTotals);
   const totalInvoiced = invoiceRows.reduce((s: number, i: any) => s + (i.amount || 0), 0);
   const totalPaid = (payments.value || []).reduce((s: number, p: any) => s + (p.amount || 0), 0);
-  const totalOverdue = invoiceRows.filter((i: any) => i.status === 'overdue').reduce((s: number, i: any) => s + (i.amount || 0), 0);
+  const totalOverdue = invoiceRows
+    .filter((i: any) => isInvoiceOverdue(i))
+    .reduce((s: number, i: any) => s + Math.max(0, (i.amount || 0) - (i.paid_amount || 0)), 0);
   const hoursThisMonth = (timeThis.value || []).reduce((s: number, e: any) => s + (e.duration_minutes || 0), 0);
   const hoursLastMonth = (timeLast.value || []).reduce((s: number, e: any) => s + (e.duration_minutes || 0), 0);
 

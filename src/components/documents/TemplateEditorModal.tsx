@@ -14,9 +14,9 @@ interface Props {
 }
 
 const SAMPLE_CONTEXT = {
-  company: { name: 'HouseSmart s.r.o.', ico: '12345678', dic: 'CZ12345678', address: 'Prikladna 123', city: 'Praha', zip: '110 00', phone: '+420 123 456 789', email: 'info@housesmart.cz' },
-  project: { name: 'Ukázkový projekt', address: 'Pražská 123, Praha', status: 'in_progress', description: 'Popis projektu', deadline: '31.12.2026', created_at: '1.1.2026', responsible: 'Jan Novak' },
-  client: { name: 'Karel Svoboda', email: 'karel@email.cz', phone: '+420 123 456 789', address: 'Hlavni 1, Brno', ico: '12345678', dic: 'CZ12345678' },
+  company: { name: 'HouseSmart s.r.o.', ico: '12345678', dic: 'CZ12345678', address: 'Příkladná 123', city: 'Praha', zip: '110 00', phone: '+420 123 456 789', email: 'info@housesmart.cz' },
+  project: { name: 'Ukázkový projekt', address: 'Pražská 123, Praha', status: 'in_progress', description: 'Popis projektu', deadline: '31.12.2026', created_at: '1.1.2026', responsible: 'Jan Novák' },
+  client: { name: 'Karel Svoboda', email: 'karel@email.cz', phone: '+420 123 456 789', address: 'Hlavní 1, Brno', ico: '12345678', dic: 'CZ12345678' },
   quote: { name: 'Nabídka v1', version: '1', total: '250 000 Kč', status: 'sent' },
   job: { status: 'active', started_at: '1.2.2026' },
   currentUser: 'Admin',

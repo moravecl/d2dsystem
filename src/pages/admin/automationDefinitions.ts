@@ -35,7 +35,7 @@ export const TRIGGER_EVENTS: Record<string, { value: string; label: string; desc
     { value: 'created', label: 'Projekt vytvořen' },
     { value: 'assigned', label: 'Změna odpovědné osoby' },
     { value: 'deadline_approaching', label: 'Blíží se deadline' },
-    { value: 'deadline_overdue', label: 'Deadline prosazen' },
+    { value: 'deadline_overdue', label: 'Termín překročen' },
     { value: 'updated', label: 'Projekt upraven' },
   ],
   task: [
@@ -81,7 +81,7 @@ export const TRIGGER_EVENTS: Record<string, { value: string; label: string; desc
     { value: 'completed', label: 'Milník dokončen' },
     { value: 'start_approaching', label: 'Blíží se začátek milníku' },
     { value: 'end_approaching', label: 'Blíží se konec milníku' },
-    { value: 'overdue', label: 'Milník prosazen' },
+    { value: 'overdue', label: 'Milník po termínu' },
     { value: 'progress_threshold', label: 'Postup dosáhne úrovně (%)' },
   ],
   service_ticket: [
@@ -106,7 +106,7 @@ export const TRIGGER_EVENTS: Record<string, { value: string; label: string; desc
   asset: [
     { value: 'created', label: 'Majetek zaevidován' },
     { value: 'due_item_approaching', label: 'Blíží se revize/servis/STK', description: 'N dní před termínem' },
-    { value: 'due_item_overdue', label: 'Prosazen termín revize/servisu' },
+    { value: 'due_item_overdue', label: 'Termín revize/servisu překročen' },
     { value: 'warranty_expiring', label: 'Záruka brzy vyprší' },
     { value: 'status_changed', label: 'Změna stavu majetku' },
   ],

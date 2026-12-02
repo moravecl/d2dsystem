@@ -84,7 +84,7 @@ export default function AutomationFormModal({
  <Modal
  open={open}
  onClose={onClose}
- title={initial ? 'Upravit automatizaci' : 'Nova automatizace'}
+ title={initial ? 'Upravit automatizaci' : 'Nová automatizace'}
  size="lg"
  >
  <div className="space-y-5 max-h-[70vh] overflow-y-auto px-1">
@@ -188,7 +188,7 @@ export default function AutomationFormModal({
  return (
  <div key={idx} className="bg-navy-800/60 rounded-xl border border-emerald-200 overflow-hidden">
  <div
- className="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-emerald-500/10/50 transition"
+ className="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-emerald-500/10 transition"
  onClick={() => setExpandedAction(isExpanded ? null : idx)}
  >
  <span className="w-5 h-5 rounded-md bg-emerald-500/20 flex items-center justify-center text-[10px] font-extrabold text-emerald-400 shrink-0">
@@ -206,7 +206,7 @@ export default function AutomationFormModal({
  </select>
  <button
  onClick={e => { e.stopPropagation(); removeAction(idx); }}
- className="p-1 rounded-lg text-red-400 hover:text-red-400 hover:bg-red-500/100/10 transition"
+ className="p-1 rounded-lg text-red-400 hover:text-red-400 hover:bg-red-500/10 transition"
  >
  <Trash2 className="w-3.5 h-3.5"/>
  </button>

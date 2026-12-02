@@ -21,18 +21,18 @@ const TABS: { id: Tab; label: string; icon: typeof Camera }[] = [
 ];
 
 const CAMERA_TYPE_DEFAULTS: [string, string][] = [['dome', 'Dome'], ['bullet', 'Bullet'], ['ptz', 'PTZ'], ['fisheye', 'Fisheye'], ['box', 'Box']];
-const CABLE_TYPE_DEFAULTS: [string, string][] = [['utp_cat5e', 'UTP Cat5e'], ['utp_cat6', 'UTP Cat6'], ['coax', 'Koaxial'], ['fiber', 'Optika']];
-const ACC_TYPE_DEFAULTS: [string, string][] = [['bracket', 'Konzole'], ['junction_box', 'Junction box'], ['hdd', 'HDD disk'], ['power_supply', 'Napajeci zdroj'], ['other', 'Jine']];
+const CABLE_TYPE_DEFAULTS: [string, string][] = [['utp_cat5e', 'UTP Cat5e'], ['utp_cat6', 'UTP Cat6'], ['coax', 'Koaxiál'], ['fiber', 'Optika']];
+const ACC_TYPE_DEFAULTS: [string, string][] = [['bracket', 'Konzole'], ['junction_box', 'Junction box'], ['hdd', 'HDD disk'], ['power_supply', 'Napájecí zdroj'], ['other', 'Jiné']];
 
 const CAMERA_CATEGORY_GROUPS: CategoryGroupDef[] = [
  { group: 'camera_type', label: 'Typy kamer', defaults: CAMERA_TYPE_DEFAULTS },
- { group: 'camera_cable_type', label: 'Typy kabelu', defaults: CABLE_TYPE_DEFAULTS },
+ { group: 'camera_cable_type', label: 'Typy kabelů', defaults: CABLE_TYPE_DEFAULTS },
  { group: 'camera_accessory_type', label: 'Typy příslušenství', defaults: ACC_TYPE_DEFAULTS },
 ];
 
 const CAMERA_TYPE_LABELS: Record<string, string> = { dome: 'Dome', bullet: 'Bullet', ptz: 'PTZ', fisheye: 'Fisheye', box: 'Box' };
-const CABLE_TYPE_LABELS: Record<string, string> = { utp_cat5e: 'UTP Cat5e', utp_cat6: 'UTP Cat6', coax: 'Koaxial', fiber: 'Optika' };
-const ACC_TYPE_LABELS: Record<string, string> = { bracket: 'Konzole', junction_box: 'Junction box', hdd: 'HDD disk', power_supply: 'Napajeci zdroj', other: 'Jine' };
+const CABLE_TYPE_LABELS: Record<string, string> = { utp_cat5e: 'UTP Cat5e', utp_cat6: 'UTP Cat6', coax: 'Koaxiál', fiber: 'Optika' };
+const ACC_TYPE_LABELS: Record<string, string> = { bracket: 'Konzole', junction_box: 'Junction box', hdd: 'HDD disk', power_supply: 'Napájecí zdroj', other: 'Jiné' };
 
 const TABLE_NAME: Partial<Record<Tab, string>> = {
  cameras: 'camera_models', nvrs: 'camera_nvrs', cables: 'camera_cables',
@@ -119,8 +119,8 @@ function CameraFields({ data, onChange, cameraTypeOptions }: { data: Partial<Cam
  <Field label="IP stupeň"value={data.ip_rating ?? 'IP67'} onChange={v => set('ip_rating', v)} />
  </Row>
  <Row cols={3}>
- <NumField label="Nákupní cena (Kc)"value={data.purchase_price ?? 0} onChange={v => set('purchase_price', v)} />
- <NumField label="Prodejní cena (Kc)"value={data.price ?? 0} onChange={v => set('price', v)} />
+ <NumField label="Nákupní cena (Kč)"value={data.purchase_price ?? 0} onChange={v => set('purchase_price', v)} />
+ <NumField label="Prodejní cena (Kč)"value={data.price ?? 0} onChange={v => set('price', v)} />
  <div className="flex items-end pb-2">
  <label className="flex items-center gap-2 text-xs font-extrabold text-slate-400 cursor-pointer">
  <input type="checkbox"checked={data.poe ?? true} onChange={e => set('poe', e.target.checked)} className="accent-blue-500"/>
@@ -151,8 +151,8 @@ function NvrFields({ data, onChange }: { data: Partial<CameraNvr>; onChange: (d:
  <NumField label="Propustnost (Mbps)"value={data.throughput_mbps ?? 80} step={0.1} onChange={v => set('throughput_mbps', v)} />
  </Row>
  <Row cols={2}>
- <NumField label="Nákupní cena (Kc)"value={data.purchase_price ?? 0} onChange={v => set('purchase_price', v)} />
- <NumField label="Prodejní cena (Kc)"value={data.price ?? 0} onChange={v => set('price', v)} />
+ <NumField label="Nákupní cena (Kč)"value={data.purchase_price ?? 0} onChange={v => set('purchase_price', v)} />
+ <NumField label="Prodejní cena (Kč)"value={data.price ?? 0} onChange={v => set('price', v)} />
  </Row>
  <Row><Field label="URL obrázku"value={data.image_url ?? ''} onChange={v => set('image_url', v)} /></Row>
  </>
@@ -169,8 +169,8 @@ function CableFields({ data, onChange, cableTypeOptions }: { data: Partial<Camer
  <NumField label="Max délka (m)"value={data.max_length_m ?? 100} onChange={v => set('max_length_m', v)} />
  </Row>
  <Row cols={2}>
- <NumField label="Nákupní cena/m (Kc)"value={data.purchase_price_per_m ?? 0} step={0.01} onChange={v => set('purchase_price_per_m', v)} />
- <NumField label="Prodejní cena/m (Kc)"value={data.price_per_m ?? 0} step={0.01} onChange={v => set('price_per_m', v)} />
+ <NumField label="Nákupní cena/m (Kč)"value={data.purchase_price_per_m ?? 0} step={0.01} onChange={v => set('purchase_price_per_m', v)} />
+ <NumField label="Prodejní cena/m (Kč)"value={data.price_per_m ?? 0} step={0.01} onChange={v => set('price_per_m', v)} />
  </Row>
  <Row><Field label="Poznámka"value={data.notes ?? ''} onChange={v => set('notes', v)} /></Row>
  </>
@@ -188,8 +188,8 @@ function SwitchFields({ data, onChange }: { data: Partial<CameraPoeSwitch>; onCh
  <NumField label="PoE budget (W)"value={data.poe_budget_w ?? 60} step={0.1} onChange={v => set('poe_budget_w', v)} />
  </Row>
  <Row cols={2}>
- <NumField label="Nákupní cena (Kc)"value={data.purchase_price ?? 0} onChange={v => set('purchase_price', v)} />
- <NumField label="Prodejní cena (Kc)"value={data.price ?? 0} onChange={v => set('price', v)} />
+ <NumField label="Nákupní cena (Kč)"value={data.purchase_price ?? 0} onChange={v => set('purchase_price', v)} />
+ <NumField label="Prodejní cena (Kč)"value={data.price ?? 0} onChange={v => set('price', v)} />
  </Row>
  <Row>
  <label className="flex items-center gap-2 text-xs font-extrabold text-slate-400 cursor-pointer">
@@ -210,8 +210,8 @@ function AccessoryFields({ data, onChange, accTypeOptions }: { data: Partial<Cam
  <Row><Field label="Název"value={data.name ?? ''} onChange={v => set('name', v)} /></Row>
  <Row><SelectField label="Typ"value={data.accessory_type ?? 'bracket'} options={accTypeOptions} onChange={v => set('accessory_type', v)} /></Row>
  <Row cols={2}>
- <NumField label="Nákupní cena (Kc)"value={data.purchase_price ?? 0} onChange={v => set('purchase_price', v)} />
- <NumField label="Prodejní cena (Kc)"value={data.price ?? 0} onChange={v => set('price', v)} />
+ <NumField label="Nákupní cena (Kč)"value={data.purchase_price ?? 0} onChange={v => set('purchase_price', v)} />
+ <NumField label="Prodejní cena (Kč)"value={data.price ?? 0} onChange={v => set('price', v)} />
  </Row>
  {isHdd && <Row><NumField label="Kapacita (TB)"value={data.capacity_tb ?? 0} step={0.1} onChange={v => set('capacity_tb', v)} /></Row>}
  <Row><Field label="Poznámka"value={data.notes ?? ''} onChange={v => set('notes', v)} /></Row>
@@ -292,22 +292,22 @@ export default function CameraCatalogPage() {
  const getSubline = (item: AnyItem): string => {
  if (tab === 'cameras') {
  const c = item as CameraModel;
- return `${c.manufacturer} · ${getCamTypeLabel(c.camera_type)} · ${c.resolution_label} · FOV ${c.h_fov_deg}° · ${c.price.toLocaleString('cs-CZ')} Kc`;
+ return `${c.manufacturer} · ${getCamTypeLabel(c.camera_type)} · ${c.resolution_label} · FOV ${c.h_fov_deg}° · ${c.price.toLocaleString('cs-CZ')} Kč`;
  }
  if (tab === 'nvrs') {
  const n = item as CameraNvr;
- return `${n.manufacturer} · ${n.channels}ch · ${n.poe_ports} PoE · ${n.hdd_bays} HDD · ${n.price.toLocaleString('cs-CZ')} Kc`;
+ return `${n.manufacturer} · ${n.channels}ch · ${n.poe_ports} PoE · ${n.hdd_bays} HDD · ${n.price.toLocaleString('cs-CZ')} Kč`;
  }
  if (tab === 'cables') {
  const c = item as CameraCable;
- return `${getCableTypeLabel(c.cable_type)} · max ${c.max_length_m}m · ${c.price_per_m.toLocaleString('cs-CZ')} Kc/m`;
+ return `${getCableTypeLabel(c.cable_type)} · max ${c.max_length_m}m · ${c.price_per_m.toLocaleString('cs-CZ')} Kč/m`;
  }
  if (tab === 'switches') {
  const s = item as CameraPoeSwitch;
- return `${s.manufacturer} · ${s.poe_ports} PoE · ${s.poe_budget_w}W · ${s.managed ? 'Managed' : 'Unmanaged'} · ${s.price.toLocaleString('cs-CZ')} Kc`;
+ return `${s.manufacturer} · ${s.poe_ports} PoE · ${s.poe_budget_w}W · ${s.managed ? 'Managed' : 'Unmanaged'} · ${s.price.toLocaleString('cs-CZ')} Kč`;
  }
  const a = item as CameraAccessory;
- return `${getAccTypeLabel(a.accessory_type)}${a.capacity_tb ? ` · ${a.capacity_tb} TB` : ''} · ${a.price.toLocaleString('cs-CZ')} Kc`;
+ return `${getAccTypeLabel(a.accessory_type)}${a.capacity_tb ? ` · ${a.capacity_tb} TB` : ''} · ${a.price.toLocaleString('cs-CZ')} Kč`;
  };
 
  const getImageUrl = (item: AnyItem): string | null => {
@@ -429,8 +429,8 @@ export default function CameraCatalogPage() {
  <div className="text-[11px] font-extrabold text-slate-400 truncate">{getSubline(item)}</div>
  </div>
  <div className="flex gap-1 shrink-0">
- <button onClick={() => startEdit(item)} className="p-1.5 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/100/10 transition"><Pencil className="w-3.5 h-3.5"/></button>
- <button onClick={() => handleDelete(item.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/100/10 transition"><Trash2 className="w-3.5 h-3.5"/></button>
+ <button onClick={() => startEdit(item)} className="p-1.5 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition"><Pencil className="w-3.5 h-3.5"/></button>
+ <button onClick={() => handleDelete(item.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/10 transition"><Trash2 className="w-3.5 h-3.5"/></button>
  </div>
  </div>
  )}

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Plus, Trash2, Package, ChevronDown, ChevronUp, Paperclip, Upload, FileText, Image as ImageIcon, X, ExternalLink } from 'lucide-react';
+import { Plus, Trash2, Package, ChevronDown, ChevronUp, Paperclip, Upload, FileText, Image as ImageIcon, X, ExternalLink, CheckCircle } from 'lucide-react';
 import Modal from '../ui/Modal';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -24,6 +24,8 @@ interface InvoiceItemForm {
   project_id: string;
   warehouse_item_id: string;
   create_receipt: boolean;
+  /** Příjemka k položce už byla při dřívějším uložení vytvořena (jen v UI, neukládá se). */
+  receipt_done?: boolean;
   note: string;
 }
 
@@ -150,6 +152,8 @@ export default function ReceivedInvoiceModal({ open, onClose, invoice, onSaved }
         job_subcontractor_id: (d.job_subcontractor_id as string) || '',
         warehouse_item_id: (d.warehouse_item_id as string) || '',
         create_receipt: (d.create_receipt as boolean) || false,
+        // Uložený příznak znamená, že zboží už bylo naskladněno – znovu se nenaskladňuje.
+        receipt_done: Boolean(d.create_receipt) && Boolean(d.warehouse_item_id),
         note: (d.note as string) || '',
       })));
     }
@@ -345,7 +349,8 @@ export default function ReceivedInvoiceModal({ open, onClose, invoice, onSaved }
         vat_rate: it.vat_rate,
         project_id: it.project_id || null,
         warehouse_item_id: it.warehouse_item_id || null,
-        create_receipt: it.create_receipt,
+        // Bez skladové položky není co naskladnit – příznak by jinak položku označil za naskladněnou.
+        create_receipt: it.create_receipt && Boolean(it.warehouse_item_id),
         note: it.note,
       }));
 
@@ -356,7 +361,8 @@ export default function ReceivedInvoiceModal({ open, onClose, invoice, onSaved }
         if (itemsError) throw itemsError;
       }
 
-      const receiptItems = items.filter(it => it.create_receipt && it.warehouse_item_id);
+      // Příjemka se vytváří jen jednou: položky naskladněné při dřívějším uložení se přeskočí.
+      const receiptItems = items.filter(it => it.create_receipt && it.warehouse_item_id && !it.receipt_done);
       if (receiptItems.length > 0) {
         const transactions = receiptItems.map(it => ({
           item_id: it.warehouse_item_id,
@@ -371,20 +377,33 @@ export default function ReceivedInvoiceModal({ open, onClose, invoice, onSaved }
           .insert(transactions);
         if (txError) throw txError;
 
+        // Množství se sčítá po skladových položkách a přičítá k aktuálnímu stavu z databáze
+        // (dvě řádky faktury se stejnou skladovou položkou, stav změněný mezitím jinde).
+        const addByItem = new Map<string, number>();
         for (const it of receiptItems) {
-          const wh = warehouseItems.find(w => w.id === it.warehouse_item_id);
-          if (wh) {
-            await supabase
-              .from('warehouse_items')
-              .update({
-                quantity: wh.quantity + it.quantity,
-                updated_at: new Date().toISOString(),
-              })
-              .eq('id', wh.id);
-          }
+          addByItem.set(it.warehouse_item_id, (addByItem.get(it.warehouse_item_id) || 0) + Number(it.quantity || 0));
+        }
+        for (const [whId, addQty] of addByItem) {
+          const { data: fresh } = await supabase
+            .from('warehouse_items')
+            .select('quantity')
+            .eq('id', whId)
+            .maybeSingle();
+          const current = Number(fresh?.quantity ?? warehouseItems.find(w => w.id === whId)?.quantity ?? 0);
+          await supabase
+            .from('warehouse_items')
+            .update({
+              quantity: current + addQty,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', whId);
         }
 
-        toast(`Vytvořeno ${receiptItems.length} skladových příjemek`);
+        // Kdyby další krok ukládání selhal a uživatel uložil znovu, nesmí se naskladnit podruhé.
+        setItems(prev => prev.map(it => (receiptItems.includes(it) ? { ...it, receipt_done: true } : it)));
+
+        const n = receiptItems.length;
+        toast(`Naskladněno: ${n} ${n === 1 ? 'položka' : n < 5 ? 'položky' : 'položek'}`);
       }
 
       if (form.status === 'paid' && form.payment_method === 'cash' && invoiceId) {
@@ -417,7 +436,7 @@ export default function ReceivedInvoiceModal({ open, onClose, invoice, onSaved }
 
   const itemsTotal = items.reduce((s, it) => s + it.total_price, 0);
   const itemsTax = items.reduce((s, it) => s + (it.total_price * it.vat_rate / 100), 0);
-  const receiptCount = items.filter(it => it.create_receipt && it.warehouse_item_id).length;
+  const receiptCount = items.filter(it => it.create_receipt && it.warehouse_item_id && !it.receipt_done).length;
 
   return (
     <Modal
@@ -765,7 +784,8 @@ export default function ReceivedInvoiceModal({ open, onClose, invoice, onSaved }
                       <select
                         value={item.warehouse_item_id}
                         onChange={e => updateItem(idx, { warehouse_item_id: e.target.value })}
-                        className="w-full px-2.5 py-2 rounded-lg border border-white/10 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                        disabled={item.receipt_done}
+                        className="w-full px-2.5 py-2 rounded-lg border border-white/10 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60"
                       >
                         <option value="">-- nepropojeno --</option>
                         {warehouseItems.map(w => (
@@ -774,18 +794,27 @@ export default function ReceivedInvoiceModal({ open, onClose, invoice, onSaved }
                       </select>
                     </div>
                     <div className="col-span-4 flex items-end pb-0.5">
-                      <label className="flex items-center gap-2 cursor-pointer group">
-                        <input
-                          type="checkbox"
-                          checked={item.create_receipt}
-                          onChange={e => updateItem(idx, { create_receipt: e.target.checked })}
-                          disabled={!item.warehouse_item_id}
-                          className="w-4 h-4 rounded border-slate-300 text-emerald-400 focus:ring-emerald-500 disabled:opacity-40"
-                        />
-                        <span className={`text-xs font-semibold ${item.create_receipt && item.warehouse_item_id ? 'text-emerald-400' : 'text-slate-500'} ${!item.warehouse_item_id ? 'opacity-40' : ''}`}>
-                          Vytvořit skladovou příjemku
+                      {item.receipt_done ? (
+                        <span
+                          className="flex items-center gap-2 text-xs font-semibold text-emerald-400"
+                          title="Zboží z této položky už bylo naskladněno. Další uložení faktury ho znovu nenaskladní; opravu množství proveďte ve Skladu."
+                        >
+                          <CheckCircle className="w-4 h-4" /> Naskladněno
                         </span>
-                      </label>
+                      ) : (
+                        <label className="flex items-center gap-2 cursor-pointer group">
+                          <input
+                            type="checkbox"
+                            checked={item.create_receipt}
+                            onChange={e => updateItem(idx, { create_receipt: e.target.checked })}
+                            disabled={!item.warehouse_item_id}
+                            className="w-4 h-4 rounded border-slate-300 text-emerald-400 focus:ring-emerald-500 disabled:opacity-40"
+                          />
+                          <span className={`text-xs font-semibold ${item.create_receipt && item.warehouse_item_id ? 'text-emerald-400' : 'text-slate-500'} ${!item.warehouse_item_id ? 'opacity-40' : ''}`}>
+                            Vytvořit skladovou příjemku
+                          </span>
+                        </label>
+                      )}
                     </div>
                   </div>
                 </div>

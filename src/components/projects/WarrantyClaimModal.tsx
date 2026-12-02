@@ -24,12 +24,12 @@ interface Props {
 }
 
 const DEVICE_TYPES: Record<string, string> = {
-  stridac: 'Stridac',
+  stridac: 'Střídač',
   baterie: 'Baterie',
   wallbox: 'Wallbox',
-  tepelne_cerpadlo: 'Tepelne cerpadlo',
+  tepelne_cerpadlo: 'Tepelné čerpadlo',
   rekuperace: 'Rekuperace',
-  other: 'Ostatni',
+  other: 'Ostatní',
 };
 
 type TabKey = 'claim' | 'replacement' | 'costs' | 'signature';
@@ -151,13 +151,13 @@ export default function WarrantyClaimModal({ open, onClose, projectId, device, o
         name: replacementName,
         serial_number: replacementSerial,
         manufacturer: replacementManufacturer || device.manufacturer,
-        notes: `Vymena v ramci reklamace ${claimNumber}. Puvodni: ${device.name} (S/N: ${device.serial_number})`,
+        notes: `Výměna v rámci reklamace ${claimNumber}. Původní: ${device.name} (S/N: ${device.serial_number})`,
         updated_at: new Date().toISOString(),
       }).eq('id', device.id);
     }
 
     setSaving(false);
-    toast(customerSignature ? 'Reklamacni protokol ulozen a podepsan' : 'Reklamacni protokol ulozen');
+    toast(customerSignature ? 'Reklamační protokol uložen a podepsán' : 'Reklamační protokol uložen');
     onSaved();
     onClose();
   };
@@ -177,7 +177,7 @@ export default function WarrantyClaimModal({ open, onClose, projectId, device, o
         <div className="flex-1 flex items-center gap-3">
           {totalCost > 0 && (
             <span className="text-sm font-semibold text-slate-300">
-              Celkem: {totalCost.toLocaleString('cs-CZ')} Kc
+              Celkem: {totalCost.toLocaleString('cs-CZ')} Kč
             </span>
           )}
           {customerSignature && (
@@ -190,7 +190,7 @@ export default function WarrantyClaimModal({ open, onClose, projectId, device, o
           disabled={saving || !faultDescription.trim() || !technicianName.trim()}
           className="px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition disabled:opacity-50"
         >
-          {saving ? 'Ukladam...' : 'Ulozit protokol'}
+          {saving ? 'Ukládám...' : 'Uložit protokol'}
         </button>
       </>
     }>
@@ -288,7 +288,7 @@ export default function WarrantyClaimModal({ open, onClose, projectId, device, o
                     onChange={e => setIsWarranty(e.target.checked)}
                     className="rounded border-white/[0.12] text-blue-400 focus:ring-blue-400"
                   />
-                  <span className="text-sm font-medium text-slate-400">Zaruční oprava</span>
+                  <span className="text-sm font-medium text-slate-400">Záruční oprava</span>
                 </label>
               </div>
             </div>
@@ -374,7 +374,7 @@ export default function WarrantyClaimModal({ open, onClose, projectId, device, o
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Náklady na práci (Kc)</label>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Náklady na práci (Kč)</label>
                 <input
                   type="number"
                   min={0}
@@ -384,7 +384,7 @@ export default function WarrantyClaimModal({ open, onClose, projectId, device, o
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Náklady na materiál (Kc)</label>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Náklady na materiál (Kč)</label>
                 <input
                   type="number"
                   min={0}
@@ -397,7 +397,7 @@ export default function WarrantyClaimModal({ open, onClose, projectId, device, o
 
             <div className="flex items-center justify-between p-4 rounded-xl bg-white/[0.04] border border-white/[0.08]">
               <span className="text-sm text-slate-500">Celkové náklady</span>
-              <span className="text-lg font-extrabold text-white">{totalCost.toLocaleString('cs-CZ')} Kc</span>
+              <span className="text-lg font-extrabold text-white">{totalCost.toLocaleString('cs-CZ')} Kč</span>
             </div>
 
             {isWarranty && totalCost > 0 && (
@@ -413,7 +413,7 @@ export default function WarrantyClaimModal({ open, onClose, projectId, device, o
           <div className="space-y-5">
             <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20">
               <div className="text-xs text-blue-400">
-                Podpisem obě strany potvrzuji provedení opravy/výměny a souhlas s popsaným řešením.
+                Podpisem obě strany potvrzují provedení opravy/výměny a souhlas s popsaným řešením.
               </div>
             </div>
 

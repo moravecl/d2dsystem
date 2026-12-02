@@ -100,10 +100,10 @@ export default function ServicePage() {
   useEffect(() => { loadDashboard(); }, [loadDashboard]);
 
   const STATUS_MAP: Record<string, { label: string; color: string }> = {
-    open: { label: 'Otevřený', color: 'bg-blue-500/100/15 text-blue-300 border border-blue-500/25' },
-    in_progress: { label: 'Řeší se', color: 'bg-amber-500/100/15 text-amber-300 border border-amber-500/25' },
-    resolved: { label: 'Vyřešeno', color: 'bg-emerald-500/100/15 text-emerald-300 border border-emerald-500/25' },
-    closed: { label: 'Uzavřeno', color: 'bg-white/[0.04]0/15 text-slate-400 border border-slate-500/25' },
+    open: { label: 'Otevřený', color: 'bg-blue-500/15 text-blue-300 border border-blue-500/25' },
+    in_progress: { label: 'Řeší se', color: 'bg-amber-500/15 text-amber-300 border border-amber-500/25' },
+    resolved: { label: 'Vyřešeno', color: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25' },
+    closed: { label: 'Uzavřeno', color: 'bg-slate-500/15 text-slate-400 border border-slate-500/25' },
   };
 
   if (loading) {
@@ -165,7 +165,7 @@ export default function ServicePage() {
                           <div className="flex items-center gap-2">
                             <span className="text-sm font-semibold text-slate-300 truncate">{t.title}</span>
                             <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${st.color}`}>{st.label}</span>
-                            {t.reported_by_portal && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/100/15 text-cyan-300 border border-cyan-500/25">Portál</span>}
+                            {t.reported_by_portal && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/25">Portál</span>}
                           </div>
                           <div className="text-[11px] text-slate-500 truncate">{t.project_name}</div>
                         </div>
@@ -191,8 +191,8 @@ export default function ServicePage() {
                   upcomingServices.map(s => {
                     const daysUntil = Math.ceil((new Date(s.next_date).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
                     return (
-                      <div key={s.id} className={`flex items-center gap-3 px-5 py-3 hover:bg-white/[0.06]/[0.04] transition ${s.project_id ? 'cursor-pointer' : ''}`} onClick={() => s.project_id && navigate(`/projekty/${s.project_id}`)}>
-                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${daysUntil <= 7 ? 'bg-amber-500/100/15' : 'bg-blue-500/100/15'}`}>
+                      <div key={s.id} className={`flex items-center gap-3 px-5 py-3 hover:bg-white/[0.04] transition ${s.project_id ? 'cursor-pointer' : ''}`} onClick={() => s.project_id && navigate(`/projekty/${s.project_id}`)}>
+                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${daysUntil <= 7 ? 'bg-amber-500/15' : 'bg-blue-500/15'}`}>
                           <Calendar className={`w-4 h-4 ${daysUntil <= 7 ? 'text-amber-400' : 'text-blue-400'}`} />
                         </div>
                         <div className="flex-1 min-w-0">

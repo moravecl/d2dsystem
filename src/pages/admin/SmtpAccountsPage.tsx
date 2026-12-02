@@ -239,8 +239,8 @@ export default function SmtpAccountsPage() {
             smtp_account_id: acc.id,
             to_emails: [acc.from_email],
             subject: 'HouseSmart - Test SMTP',
-            body_html: '<h2>Test SMTP spojeni</h2><p>Toto je testovaci email z HouseSmart systemu.</p>',
-            body_text: 'Test SMTP spojeni - HouseSmart',
+            body_html: '<h2>Test SMTP spojení</h2><p>Toto je testovací email z HouseSmart systému.</p>',
+            body_text: 'Test SMTP spojení - HouseSmart',
           }),
         }
       );
@@ -361,7 +361,7 @@ export default function SmtpAccountsPage() {
                   {!acc.is_default && acc.is_active && (
                     <button
                       onClick={() => handleSetDefault(acc)}
-                      className="p-2 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/100/10 transition"
+                      className="p-2 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition"
                       title="Nastavit jako výchozí"
                     >
                       <Check className="w-4 h-4" />
@@ -376,13 +376,13 @@ export default function SmtpAccountsPage() {
                   </button>
                   <button
                     onClick={() => openEdit(acc)}
-                    className="p-2 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/100/10 transition"
+                    className="p-2 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition"
                   >
                     <Edit2 className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => handleDelete(acc.id)}
-                    className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/100/10 transition"
+                    className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>

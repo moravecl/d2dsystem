@@ -249,13 +249,13 @@ export default function ProtocolTemplatesPage() {
                     <button onClick={() => handleToggleActive(t)} className="p-1.5 rounded-lg hover:bg-white/[0.06] transition" title={t.is_active ? 'Deaktivovat' : 'Aktivovat'}>
                       {t.is_active ? <ToggleRight className="w-4 h-4 text-emerald-500" /> : <ToggleLeft className="w-4 h-4 text-slate-300" />}
                     </button>
-                    <button onClick={() => { setEditTemplate(t); setEditorOpen(true); }} className="p-1.5 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/100/10 transition">
+                    <button onClick={() => { setEditTemplate(t); setEditorOpen(true); }} className="p-1.5 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition">
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
                     <button onClick={() => handleDuplicate(t)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-400 hover:bg-white/[0.06] transition">
                       <Copy className="w-3.5 h-3.5" />
                     </button>
-                    <button onClick={() => setDeleteTarget(t)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/100/10 transition">
+                    <button onClick={() => setDeleteTarget(t)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition">
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -491,7 +491,7 @@ function TemplateEditorModal({ template, orgId, onClose, onSaved }: EditorProps)
       size="xl"
       footer={
         <>
-          <button onClick={loadDefaults} className="mr-auto px-3 py-2 text-xs font-medium text-slate-500 hover:text-blue-400 hover:bg-blue-500/100/10 rounded-lg transition">
+          <button onClick={loadDefaults} className="mr-auto px-3 py-2 text-xs font-medium text-slate-500 hover:text-blue-400 hover:bg-blue-500/10 rounded-lg transition">
             Načíst výchozí hodnoty pro typ
           </button>
           <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-slate-300 hover:bg-white/[0.06] rounded-lg transition">Zrušit</button>

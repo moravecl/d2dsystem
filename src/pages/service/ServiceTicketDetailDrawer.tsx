@@ -551,7 +551,7 @@ export default function ServiceTicketDetailDrawer({ ticketId, onClose, onUpdate 
                     if (!value || key.endsWith('_url')) return null;
 
                     const displayLabel = formFieldLabels[key] || {
-                      name: 'Jmeno a prijmeni',
+                      name: 'Jméno a příjmení',
                       email: 'E-mail',
                       phone: 'Telefon',
                       message: 'Zpráva',

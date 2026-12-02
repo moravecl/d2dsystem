@@ -49,7 +49,7 @@ const STATUS_CFG: Record<string, { label: string; color: string; bg: string }> =
   partial: { label: 'Částečně uhrazena', color: 'text-amber-400', bg: 'bg-amber-500/10' },
   paid: { label: 'Zaplacena', color: 'text-emerald-400', bg: 'bg-emerald-500/10' },
   overdue: { label: 'Po splatnosti', color: 'text-red-400', bg: 'bg-red-500/10' },
-  cancelled: { label: 'Stornovana', color: 'text-slate-400', bg: 'bg-white/[0.04]' },
+  cancelled: { label: 'Stornovaná', color: 'text-slate-400', bg: 'bg-white/[0.04]' },
 };
 
 export default function PortalInvoicesTab({ projectId, clientId }: Props) {
@@ -139,15 +139,15 @@ export default function PortalInvoicesTab({ projectId, clientId }: Props) {
   <div>
     <div class="party-label">Dodavatel</div>
     <div class="party-name">${inv.issuer_name}</div>
-    ${inv.issuer_ico ? `<div class="party-detail">ICO: ${inv.issuer_ico}</div>` : ''}
-    ${inv.issuer_dic ? `<div class="party-detail">DIC: ${inv.issuer_dic}</div>` : ''}
+    ${inv.issuer_ico ? `<div class="party-detail">IČO: ${inv.issuer_ico}</div>` : ''}
+    ${inv.issuer_dic ? `<div class="party-detail">DIČ: ${inv.issuer_dic}</div>` : ''}
     ${inv.issuer_address ? `<div class="party-detail" style="margin-top:4px">${inv.issuer_address}</div>` : ''}
   </div>
   <div>
-    <div class="party-label">Odberatel</div>
+    <div class="party-label">Odběratel</div>
     <div class="party-name">${inv.client_name}</div>
-    ${inv.client_ico ? `<div class="party-detail">ICO: ${inv.client_ico}</div>` : ''}
-    ${inv.client_dic ? `<div class="party-detail">DIC: ${inv.client_dic}</div>` : ''}
+    ${inv.client_ico ? `<div class="party-detail">IČO: ${inv.client_ico}</div>` : ''}
+    ${inv.client_dic ? `<div class="party-detail">DIČ: ${inv.client_dic}</div>` : ''}
     ${inv.client_address ? `<div class="party-detail" style="margin-top:4px">${inv.client_address}</div>` : ''}
   </div>
 </div>
@@ -392,14 +392,14 @@ function InvoiceDetailContent({
           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Dodavatel</div>
           <div className="text-sm font-bold text-white">{inv.issuer_name}</div>
           {inv.issuer_ico && <div className="text-xs text-slate-500">IČO: {inv.issuer_ico}</div>}
-          {inv.issuer_dic && <div className="text-xs text-slate-500">DIC: {inv.issuer_dic}</div>}
+          {inv.issuer_dic && <div className="text-xs text-slate-500">DIČ: {inv.issuer_dic}</div>}
           {inv.issuer_address && <div className="text-xs text-slate-500 mt-1">{inv.issuer_address}</div>}
         </div>
         <div>
           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Odběratel</div>
           <div className="text-sm font-bold text-white">{inv.client_name}</div>
           {inv.client_ico && <div className="text-xs text-slate-500">IČO: {inv.client_ico}</div>}
-          {inv.client_dic && <div className="text-xs text-slate-500">DIC: {inv.client_dic}</div>}
+          {inv.client_dic && <div className="text-xs text-slate-500">DIČ: {inv.client_dic}</div>}
           {inv.client_address && <div className="text-xs text-slate-500 mt-1">{inv.client_address}</div>}
         </div>
       </div>

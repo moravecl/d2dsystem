@@ -1,6 +1,6 @@
 export const MODULE_KEYS = [
-  'dashboard', 'crm', 'leady', 'projekty', 'realizace', 'ukoly',
-  'servis', 'cas', 'gantt', 'udalosti', 'kalendar', 'dochazka',
+  'dashboard', 'crm', 'leady', 'projekty', 'realizace', 'subdodavatele', 'ukoly',
+  'rychle-zakazky', 'servis', 'cas', 'gantt', 'porady', 'udalosti', 'kalendar', 'dochazka',
   'katalog', 'sklad', 'majetek', 'finance', 'emailing', 'posta', 'asistent', 'zamestnanci',
   'dokumenty', 'znalosti', 'nastenka', 'reporty', 'archiv', 'admin',
 ] as const;
@@ -13,10 +13,13 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
   leady: 'Leady',
   projekty: 'Projekty',
   realizace: 'Realizace',
+  subdodavatele: 'Subdodavatelé',
   ukoly: 'Úkoly',
+  'rychle-zakazky': 'Rychlé zakázky',
   servis: 'Servis',
   cas: 'Čas',
   gantt: 'Gantt',
+  porady: 'Porady',
   udalosti: 'Události',
   kalendar: 'Kalendář',
   dochazka: 'Docházka',

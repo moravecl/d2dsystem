@@ -433,14 +433,14 @@ function EditFolderTree({
             />
             <button
               onClick={() => onAdd(f._tempId)}
-              className="p-1 rounded text-slate-300 hover:text-blue-400 hover:bg-blue-500/100/10 transition opacity-0 group-hover:opacity-100"
+              className="p-1 rounded text-slate-300 hover:text-blue-400 hover:bg-blue-500/10 transition opacity-0 group-hover:opacity-100"
               title="Přidat podsložku"
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={() => onRemove(f._tempId)}
-              className="p-1 rounded text-slate-300 hover:text-red-400 hover:bg-red-500/100/10 transition opacity-0 group-hover:opacity-100"
+              className="p-1 rounded text-slate-300 hover:text-red-400 hover:bg-red-500/10 transition opacity-0 group-hover:opacity-100"
               title="Smazat"
             >
               <X className="w-3.5 h-3.5" />
@@ -662,7 +662,7 @@ function TemplateEditorModal({
                 <div className="flex items-center gap-3">
                   <div className="w-4 h-4 rounded-full shrink-0" style={{ backgroundColor: m.color }} />
                   <input value={m.name} onChange={(e) => updateMilestone(i, { name: e.target.value })} placeholder="Název milníku..." className="flex-1 px-3 py-2 rounded-lg border border-white/10 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
-                  <button onClick={() => removeMilestone(i)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/100/10 transition">
+                  <button onClick={() => removeMilestone(i)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition">
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -698,7 +698,7 @@ function TemplateEditorModal({
               <div key={i} className="bg-white/[0.04] rounded-xl p-4 border border-white/10 space-y-3">
                 <div className="flex items-center gap-3">
                   <input value={t.title} onChange={(e) => updateTask(i, { title: e.target.value })} placeholder="Název úkolu..." className="flex-1 px-3 py-2 rounded-lg border border-white/10 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
-                  <button onClick={() => removeTask(i)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/100/10 transition">
+                  <button onClick={() => removeTask(i)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition">
                     <X className="w-4 h-4" />
                   </button>
                 </div>

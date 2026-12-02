@@ -488,7 +488,7 @@ export default function InvoiceFormPage() {
                   const price = item.unit_price || 0;
                   if (qty > 0 && price > 0) {
                     invoiceItems.push(calcItemTotals({
-                      description: item.description || 'Ostatni', quantity: qty, unit: item.unit || 'ks',
+                      description: item.description || 'Ostatní', quantity: qty, unit: item.unit || 'ks',
                       unit_price: price, total_price: qty * price, vat_rate: defVat, vat_amount: 0, sort_order: sortIdx++,
                     }));
                   }

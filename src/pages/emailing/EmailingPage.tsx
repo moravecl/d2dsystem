@@ -286,7 +286,7 @@ export default function EmailingPage() {
           {(filterStatus || filterUser || filterProject) && (
             <button
               onClick={() => { setFilterStatus(''); setFilterUser(''); setFilterProject(''); }}
-              className="px-3 py-2 text-sm font-medium text-red-400 hover:bg-red-500/100/10 rounded-xl transition"
+              className="px-3 py-2 text-sm font-medium text-red-400 hover:bg-red-500/10 rounded-xl transition"
             >
               Resetovat filtry
             </button>
@@ -360,7 +360,7 @@ export default function EmailingPage() {
                         <div className="flex items-center justify-end">
                           <button
                             onClick={() => setDetailEntry(log)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/100/10 transition opacity-0 group-hover:opacity-100"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition opacity-0 group-hover:opacity-100"
                             title="Detail"
                           >
                             <Eye className="w-4 h-4" />
@@ -374,7 +374,7 @@ export default function EmailingPage() {
             </table>
           </div>
           <div className="px-5 py-3 border-t border-white/[0.06] bg-white/[0.04]/50 text-xs text-slate-500">
-            Zobrazeno {filtered.length} z {logs.length} zaznamu
+            Zobrazeno {filtered.length} z {logs.length} záznamů
           </div>
         </div>
       )}

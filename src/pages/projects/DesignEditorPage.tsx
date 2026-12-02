@@ -1554,7 +1554,7 @@ export default function DesignEditorPage() {
             <span className="text-[10px] font-extrabold bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded">
               {project.qtyOf(placingProductId!) || 0}x
             </span>
-            <button onClick={() => { setPlacingProductId(null); setToolMode('pointer'); }} className="bg-white/[0.06] border border-blue-200 text-blue-400 px-2 py-1 rounded-lg font-extrabold text-[11px] hover:bg-blue-500/100/10 transition flex items-center gap-1">
+            <button onClick={() => { setPlacingProductId(null); setToolMode('pointer'); }} className="bg-white/[0.06] border border-blue-200 text-blue-400 px-2 py-1 rounded-lg font-extrabold text-[11px] hover:bg-blue-500/10 transition flex items-center gap-1">
               <Check className="w-3 h-3" /> Hotovo
             </button>
           </div>
@@ -2153,7 +2153,7 @@ export default function DesignEditorPage() {
                     onClick={() => setRightTab(tab as RightTab)}
                     className={`flex-1 px-3 py-2.5 text-[11px] font-extrabold uppercase tracking-wider transition border-b-2 ${
                       rightTab === tab
-                        ? 'text-blue-400 border-blue-600 bg-blue-500/10/50'
+                        ? 'text-blue-400 border-blue-600 bg-blue-500/10'
                         : 'text-slate-500 border-transparent hover:text-slate-300 hover:bg-white/[0.04]'
                     }`}
                   >
@@ -2387,7 +2387,7 @@ export default function DesignEditorPage() {
                   onClick={() => setRightTab(tab as RightTab)}
                   className={`flex-1 px-3 py-2.5 text-[11px] font-extrabold uppercase tracking-wider transition border-b-2 ${
                     rightTab === tab
-                      ? 'text-blue-400 border-blue-600 bg-blue-500/10/50'
+                      ? 'text-blue-400 border-blue-600 bg-blue-500/10'
                       : 'text-slate-500 border-transparent hover:text-slate-300 hover:bg-white/[0.04]'
                   }`}
                 >
@@ -2730,8 +2730,8 @@ export default function DesignEditorPage() {
           <div className="bg-slate-900 border border-white/10 rounded-2xl p-6 w-full max-w-md mx-4 shadow-2xl">
             <h3 className="text-lg font-bold text-white mb-2">Hromadné přiřazení produktu</h3>
             <p className="text-sm text-slate-400 mb-4">
-              {bulkAssignDialog.alreadyAssigned.length} z {bulkAssignDialog.elementIds.length} prvku
-              již má přiřazeny produkt. Jak chcete postupovat?
+              {bulkAssignDialog.alreadyAssigned.length} z {bulkAssignDialog.elementIds.length} prvků
+              již má přiřazený produkt. Jak chcete postupovat?
             </p>
             <div className="space-y-2">
               <button
@@ -2781,7 +2781,7 @@ export default function DesignEditorPage() {
                 <div>
                   <h3 className="text-lg font-bold text-white">Neuložené změny</h3>
                   <p className="text-xs text-slate-400">
-                    {activeVersion ? `Pracujete s verzi ${activeVersion.version_number}: ${activeVersion.label || 'Bez nazvu'}` : 'Novy navrh - zatim bez ulozene verze'}
+                    {activeVersion ? `Pracujete s verzí ${activeVersion.version_number}: ${activeVersion.label || 'Bez názvu'}` : 'Nový návrh - zatím bez uložené verze'}
                   </p>
                 </div>
               </div>
@@ -2801,7 +2801,7 @@ export default function DesignEditorPage() {
                     <Save className="w-4 h-4" />
                     <div className="text-left">
                       <div className="text-sm">Přepsat aktuální verzi</div>
-                      <div className="text-xs opacity-70">V{activeVersion.version_number}: {activeVersion.label || 'Bez nazvu'}</div>
+                      <div className="text-xs opacity-70">V{activeVersion.version_number}: {activeVersion.label || 'Bez názvu'}</div>
                     </div>
                   </button>
                 )}
@@ -2923,7 +2923,7 @@ export default function DesignEditorPage() {
               const slot = editGroup.slots.find((s) => s.id === slotId);
               if (!slot) return { error: 'Slot nenalezen' };
               const otherSlot = editGroup.slots.find((s) => s.slot_index === newIndex);
-              if (!otherSlot) return { error: 'Cilovy slot nenalezen' };
+              if (!otherSlot) return { error: 'Cílový slot nenalezen' };
 
               await updateMountingSlot(slot.id, { elementId: otherSlot.element_id });
               await updateMountingSlot(otherSlot.id, { elementId: slot.element_id });

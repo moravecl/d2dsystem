@@ -225,7 +225,7 @@ export async function renderLayerToDataUrl(
   ctx.font = '10px Inter, sans-serif';
   ctx.fillStyle = '#94a3b8';
   ctx.textAlign = 'right';
-  ctx.fillText(`${totalElements} prvku`, cw - 10, ch - 8);
+  ctx.fillText(`${totalElements} prvků`, cw - 10, ch - 8);
 
   return canvas.toDataURL('image/jpeg', 0.88);
 }
@@ -238,7 +238,7 @@ export interface LayerLegendItem {
 
 const DETECTOR_LEGEND_LABELS: Record<string, string> = {
   smoke: 'Detektor kou\u0159e', heat: 'Tepeln\u00fd detektor', smoke_heat: 'Kombinovan\u00fd detektor',
-  linear: 'Line\u00e1rn\u00ed detektor', manual_call_point: 'Tla\u010d\u00edtkov\u00fd hla\u0161i\u010d', gas: 'Plynov\u00fd detektor',
+  linear: 'Line\u00e1rn\u00ed detektor', manual_call_point: 'Tla\u010d\u00edtkov\u00fd hl\u00e1si\u010d', gas: 'Plynov\u00fd detektor',
   co: 'CO detektor', flame: 'Plamenov\u00fd detektor',
 };
 

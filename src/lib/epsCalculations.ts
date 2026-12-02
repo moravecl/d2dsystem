@@ -162,12 +162,12 @@ export function validateDesign(
     return model?.detector_type === 'manual_call_point';
   });
   if (designData.detectors.length > 0 && !hasManualCallPoint) {
-    warnings.push({ type: 'info', message: 'Doporu\u010den\u00ed: P\u0159idejte alespo\u0148 jedno tla\u010d\u00edtkov\u00e9 hla\u0161i\u010d' });
+    warnings.push({ type: 'info', message: 'Doporu\u010den\u00ed: P\u0159idejte alespo\u0148 jeden tla\u010d\u00edtkov\u00fd hl\u00e1si\u010d' });
   }
 
   const hasSiren = designData.sirens.length > 0;
   if ((designData.detectors.length > 0 || (designData.motionSensors ?? []).length > 0) && !hasSiren) {
-    warnings.push({ type: 'warning', message: '\u017d\u00e1dn\u00e1 sirén\u00e1 v n\u00e1vrhu' });
+    warnings.push({ type: 'warning', message: '\u017d\u00e1dn\u00e1 siréna v n\u00e1vrhu' });
   }
 
   if ((designData.keypads ?? []).length === 0) {

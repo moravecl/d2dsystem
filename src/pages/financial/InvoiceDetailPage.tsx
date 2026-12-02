@@ -76,7 +76,7 @@ interface LinkedDoc {
 
 const STATUS_CFG: Record<string, { label: string; color: string; bg: string; icon: typeof CheckCircle2 }> = {
   draft: { label: 'Koncept', color: 'text-slate-400', bg: 'bg-white/[0.06]', icon: FileText },
-  sent: { label: 'Odesláná', color: 'text-blue-400', bg: 'bg-blue-500/10', icon: Send },
+  sent: { label: 'Odeslaná', color: 'text-blue-400', bg: 'bg-blue-500/10', icon: Send },
   partial: { label: 'Částečně uhrazena', color: 'text-amber-400', bg: 'bg-amber-500/10', icon: Clock },
   paid: { label: 'Zaplacená', color: 'text-emerald-400', bg: 'bg-emerald-500/10', icon: CheckCircle2 },
   overdue: { label: 'Po splatnosti', color: 'text-red-400', bg: 'bg-red-500/10', icon: AlertCircle },
@@ -491,7 +491,12 @@ ${invoice.issued_by ? `<div class="footer">Vystavil: ${invoice.issued_by}</div>`
                 <button onClick={() => { setPayAmount(remaining > 0 ? remaining : invoice.total); setPayDate(new Date().toISOString().split('T')[0]); setPayNote(''); setShowPayModal(true); }} className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 rounded-lg transition">
                   <CreditCard className="w-3.5 h-3.5" /> Zaplatit
                 </button>
-                <button onClick={() => updateStatus('cancelled', { cancelled_at: new Date().toISOString() })} className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-400 bg-red-500/10 hover:bg-red-500/20 rounded-lg transition">
+                <button
+                  onClick={() => {
+                    if (!confirm(`Stornovat doklad ${invoice.invoice_number}?\n\nStornovaný doklad se přestane počítat do pohledávek a už ho nepůjde upravit ani uhradit.`)) return;
+                    updateStatus('cancelled', { cancelled_at: new Date().toISOString() });
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-400 bg-red-500/10 hover:bg-red-500/20 rounded-lg transition">
                   <Ban className="w-3.5 h-3.5" /> Storno
                 </button>
               </>

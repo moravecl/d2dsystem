@@ -256,7 +256,7 @@ export default function SidebarSettingsPage() {
       <div className="mb-8">
         <h1 className="text-2xl font-extrabold text-white">Nastavení sidebaru</h1>
         <p className="text-sm text-slate-500 mt-1">
-          Organizujte položky do sekci, měňte jejich pořadí a viditelnost. Přetažením přesunete položky mezi sekcemi.
+          Organizujte položky do sekcí, měňte jejich pořadí a viditelnost. Přetažením přesunete položky mezi sekcemi.
         </p>
       </div>
 
@@ -610,7 +610,7 @@ function ItemList({
                     ? 'text-emerald-400 hover:bg-emerald-500/10'
                     : 'text-slate-500 hover:bg-white/[0.06] hover:text-slate-300'
                 }`}
-                title={item.visible ? 'Skryt' : 'Zobrazit'}
+                title={item.visible ? 'Skrýt' : 'Zobrazit'}
               >
                 {item.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
               </button>

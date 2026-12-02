@@ -94,7 +94,7 @@ export default memo(function ProductCard({ product, category, selected, qty, onT
           <div className="mt-2 h-5 w-24 rounded bg-white/[0.06] animate-skeleton" aria-hidden="true" />
         )}
         {product.price > 0 && !permissionsLoading && canViewPrices && (
-          <div className="mt-2 text-sm font-extrabold text-blue-400">{product.price.toLocaleString('cs-CZ')} Kc</div>
+          <div className="mt-2 text-sm font-extrabold text-blue-400">{product.price.toLocaleString('cs-CZ')} Kč</div>
         )}
 
         <div className="mt-auto pt-4 border-t border-white/[0.06] flex items-center justify-between gap-2">
@@ -120,7 +120,7 @@ export default memo(function ProductCard({ product, category, selected, qty, onT
           {selected ? (
             <div className="flex items-center gap-1.5 text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-lg border border-emerald-200">
               <Check className="w-3.5 h-3.5" strokeWidth={3} />
-              <span className="text-xs font-extrabold">{qty > 0 ? `${qty} ks` : 'Vybrano'}</span>
+              <span className="text-xs font-extrabold">{qty > 0 ? `${qty} ks` : 'Vybráno'}</span>
             </div>
           ) : (
             <div className="text-xs font-semibold text-slate-400">

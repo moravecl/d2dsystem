@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { Users, Settings, LogOut, ChevronLeft, ChevronDown, X, Car, Cpu, Building2, CalendarClock, ClipboardList, Box as BoxIcon, DollarSign, FileInput, Wallet, Repeat as RepeatIcon, TrendingUp, Landmark } from 'lucide-react';
+import { Users, Settings, LogOut, ChevronLeft, ChevronDown, X, Car, Cpu, Building2, Wrench, CalendarClock, ClipboardList, Box as BoxIcon, DollarSign, FileInput, Wallet, Repeat as RepeatIcon, TrendingUp, Landmark } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSidebarSettings } from '../../hooks/useSidebarSettings';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -19,12 +19,13 @@ const assetSubItems = [
   { to: '/majetek/vozidla', label: 'Vozový park', icon: Car },
   { to: '/majetek/zarizeni', label: 'Zařízení', icon: Cpu },
   { to: '/majetek/budovy', label: 'Budovy', icon: Building2 },
+  { to: '/majetek/naradi', label: 'Nářadí a stroje', icon: Wrench },
   { to: '/majetek/terminy', label: 'Revize & Termíny', icon: CalendarClock },
   { to: '/majetek/historie', label: 'Servisní historie', icon: ClipboardList },
 ];
 
 const financeSubItems = [
-  { to: '/finance', label: 'Vydáné faktury', icon: DollarSign, end: true },
+  { to: '/finance', label: 'Vydané faktury', icon: DollarSign, end: true },
   { to: '/finance/prijate', label: 'Přijaté faktury', icon: FileInput },
   { to: '/finance/pokladna', label: 'Pokladna', icon: Wallet },
   { to: '/finance/dodavatele', label: 'Dodavatelé', icon: Users },

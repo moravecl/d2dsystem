@@ -28,6 +28,8 @@ const TRADE_COLORS: Record<string, { bg: string; border: string; text: string }>
 const SUMMARY_ICONS: Record<string, typeof Sun> = {
   'Detektory': EyeIcon, 'Ustredny': HardDrive, 'Sireny': Siren,
   'Pohyb. cidla': Radio, 'Klavesnice': Keyboard, 'Kabelaz': Cable,
+  'Ústředny': HardDrive, 'Sirény': Siren, 'Pohyb. čidla': Radio,
+  'Klávesnice': Keyboard, 'Kabeláž': Cable,
   'Kamery': Camera, 'NVR': Monitor, 'Switche': Network,
   'PoE': Zap, 'Panely': Sun, 'Invertor': Zap,
   'Výkon': Sun, 'Střechy': HardDrive, 'Střídač': Zap,

@@ -19,12 +19,12 @@ const TYPE_ICONS: Record<string, typeof CalendarIcon> = {
 };
 
 const TYPE_COLORS: Record<string, string> = {
-  task: 'bg-blue-500/100',
-  milestone: 'bg-amber-500/100',
-  deadline: 'bg-red-500/100',
-  due_item: 'bg-orange-500/100',
-  vacation: 'bg-teal-500/100',
-  service: 'bg-cyan-500/100',
+  task: 'bg-blue-500',
+  milestone: 'bg-amber-500',
+  deadline: 'bg-red-500',
+  due_item: 'bg-orange-500',
+  vacation: 'bg-teal-500',
+  service: 'bg-cyan-500',
   event: 'bg-rose-500',
 };
 
@@ -43,7 +43,7 @@ export default function CalendarEventDetailPopup({ event, onClose }: Props) {
   }, [onClose]);
 
   const Icon = TYPE_ICONS[event.type] || CalendarIcon;
-  const accentColor = TYPE_COLORS[event.type] || 'bg-white/[0.04]0';
+  const accentColor = TYPE_COLORS[event.type] || 'bg-slate-500';
   const d = new Date(event.date + 'T00:00:00');
   const dateLabel = d.toLocaleDateString('cs-CZ', {
     weekday: 'long',
@@ -53,12 +53,12 @@ export default function CalendarEventDetailPopup({ event, onClose }: Props) {
   });
 
   const metaEntries = Object.entries(event.meta || {}).filter(
-    ([k]) => !['Prirazeno', 'Ucastnici', 'Projekt', 'Cas', 'Misto'].includes(k)
+    ([k]) => !['Přiřazeno', 'Účastníci', 'Projekt', 'Čas', 'Místo'].includes(k)
   );
 
-  const timeValue = event.meta?.Cas;
-  const locationValue = event.meta?.Misto;
-  const attendeesValue = event.meta?.Ucastnici;
+  const timeValue = event.meta?.Čas;
+  const locationValue = event.meta?.Místo;
+  const attendeesValue = event.meta?.Účastníci;
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] px-4">

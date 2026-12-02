@@ -80,9 +80,9 @@ export default function WorkflowProgressBadge({
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2">
           <span className={`text-xs font-bold ${text}`}>
-            {status === 'complete' ? 'Kompletni' :
-             status === 'warning' ? `${unassignedCount} neprirazeno` :
-             status === 'in_progress' ? 'Rozpracovano' : 'Nezahajeno'}
+            {status === 'complete' ? 'Kompletní' :
+             status === 'warning' ? `${unassignedCount} nepřiřazeno` :
+             status === 'in_progress' ? 'Rozpracováno' : 'Nezahájeno'}
           </span>
           <span className="text-xs text-slate-500">
             {progressPercent}%

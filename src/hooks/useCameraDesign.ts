@@ -201,7 +201,7 @@ export function useCameraDesign(projectId: string | null | undefined) {
       .insert({
         org_id: organizationId,
         project_id: projectId ?? null,
-        name: 'Kamerovy system',
+        name: 'Kamerový systém',
         design_data: EMPTY_DESIGN_DATA,
       })
       .select()

@@ -152,7 +152,7 @@ export function computeFloorHeating(input: FloorHeatCalcInput): FloorHeatCalcRes
     recommendedSpacingMm = bestFit.spacingMm;
   } else if (spacingResults.length > 0) {
     recommendedSpacingMm = spacingResults[0].spacingMm;
-    warnings.push('Ani nejmenší rozteč nepokryje tepelnou ztrátu -- zvažte doplnkový zdroj nebo nižší požadavek.');
+    warnings.push('Ani nejmenší rozteč nepokryje tepelnou ztrátu -- zvažte doplňkový zdroj nebo nižší požadavek.');
   }
 
   if (deltaT < 10) {
@@ -160,7 +160,7 @@ export function computeFloorHeating(input: FloorHeatCalcInput): FloorHeatCalcRes
   }
 
   if (requiredWm2 > 100) {
-    warnings.push('Požadovaný výkon přesahuje 100 W/m\u00B2 -- zvažte doplnkové radiátory nebo lepší zateplení.');
+    warnings.push('Požadovaný výkon přesahuje 100 W/m\u00B2 -- zvažte doplňkové radiátory nebo lepší zateplení.');
   }
 
   return {

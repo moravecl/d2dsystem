@@ -41,7 +41,7 @@ const HEAT_SOURCES: { id: HeatSource; icon: typeof Thermometer; title: string; d
 ];
 
 const DISTRIBUTION_OPTIONS: { id: HeatingDistribution; title: string; desc: string }[] = [
-  { id: 'floor_wet', title: 'Podlahové topení (mokrá)', desc: 'Klasický systém zality v betonu. Nejvyšší účinnost.' },
+  { id: 'floor_wet', title: 'Podlahové topení (mokrá)', desc: 'Klasický systém zalitý v betonu. Nejvyšší účinnost.' },
   { id: 'floor_dry', title: 'Podlahové topení (suchá)', desc: 'Suchá montáž bez mokrého procesu. Nižší tloušťka.' },
   { id: 'radiators', title: 'Radiátory', desc: 'Deskové radiátory s termostatickými hlavicemi.' },
 ];

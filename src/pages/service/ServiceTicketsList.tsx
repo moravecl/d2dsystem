@@ -27,9 +27,9 @@ interface TicketRow {
 
 const PRIORITY_MAP: Record<string, { label: string; dot: string }> = {
   low: { label: 'Nízká', dot: 'bg-slate-400' },
-  normal: { label: 'Normální', dot: 'bg-blue-500/100' },
-  high: { label: 'Vysoká', dot: 'bg-amber-500/100' },
-  urgent: { label: 'Urgentní', dot: 'bg-red-500/100' },
+  normal: { label: 'Normální', dot: 'bg-blue-500' },
+  high: { label: 'Vysoká', dot: 'bg-amber-500' },
+  urgent: { label: 'Urgentní', dot: 'bg-red-500' },
 };
 
 export default function ServiceTicketsList() {

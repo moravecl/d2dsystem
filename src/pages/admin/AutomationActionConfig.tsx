@@ -25,7 +25,7 @@ export default function AutomationActionConfig({
  return (
  <div className="space-y-3">
  <div>
- <label className={labelClass}>Název ukolu</label>
+ <label className={labelClass}>Název úkolu</label>
  <input
  type="text"
  value={(config.title as string) ?? ''}
@@ -65,7 +65,7 @@ export default function AutomationActionConfig({
  className={selectClass}
  >
  <option value="">Nikomu</option>
- <option value="__trigger_assignee__">Přiřazena osoba (z triggeru)</option>
+ <option value="__trigger_assignee__">Přiřazená osoba (z triggeru)</option>
  <option value="__trigger_creator__">Tvůrce entity</option>
  {teamMembers.map(m => (
  <option key={m.id} value={m.id}>{m.display_name || m.email}</option>
@@ -74,7 +74,7 @@ export default function AutomationActionConfig({
  </div>
  </div>
  <div>
- <label className={labelClass}>Termín (počet dni od spuštění)</label>
+ <label className={labelClass}>Termín (počet dní od spuštění)</label>
  <input
  type="number"
  min={0}
@@ -149,7 +149,7 @@ export default function AutomationActionConfig({
  onChange={e => onConfigChange('notify_target', e.target.value)}
  className={selectClass}
  >
- <option value="assignee">Přiřazena osoba</option>
+ <option value="assignee">Přiřazená osoba</option>
  <option value="creator">Tvůrce entity</option>
  <option value="project_manager">Odpovědná osoba projektu</option>
  <option value="all_admins">Všichni admini</option>
@@ -209,7 +209,7 @@ export default function AutomationActionConfig({
  className={selectClass}
  >
  <option value="client">Klient projektu</option>
- <option value="assignee">Přiřazena osoba</option>
+ <option value="assignee">Přiřazená osoba</option>
  <option value="project_manager">Odpovědná osoba projektu</option>
  <option value="all_admins">Všichni admini</option>
  <option value="custom">Vlastní adresa</option>
@@ -307,7 +307,7 @@ export default function AutomationActionConfig({
  </select>
  </div>
  <div>
- <label className={labelClass}>Splatnost (počet dni)</label>
+ <label className={labelClass}>Splatnost (počet dní)</label>
  <input
  type="number"
  min={1}

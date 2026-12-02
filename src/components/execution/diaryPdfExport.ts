@@ -123,7 +123,7 @@ export function exportDiaryPdf(params: ExportParams): void {
     if (entry.people_on_site.length > 0) {
       peopleHtml = `
         <div class="people">
-          <div class="people-label">Lide na stavbe</div>
+          <div class="people-label">Lidé na stavbě</div>
           ${entry.people_on_site.map(pid => {
             const isTemp = pid.startsWith('temp:');
             const name = isTemp ? pid.slice(5) : getProfileName(pid);
@@ -158,27 +158,27 @@ export function exportDiaryPdf(params: ExportParams): void {
 
   const html = `<!DOCTYPE html>
 <html lang="cs"><head><meta charset="utf-8">
-<title>Stavebni denik - ${esc(projectName)}</title>
+<title>Stavební deník - ${esc(projectName)}</title>
 <style>${STYLES}</style></head><body>
 <div class="brand-bar"></div>
 <div class="header">
   <div class="header-left">
-    <div class="doc-type">Stavebni denik</div>
+    <div class="doc-type">Stavební deník</div>
     <h1>${esc(projectName)}</h1>
     ${projectAddress ? `<div class="address">${esc(projectAddress)}</div>` : ''}
   </div>
   <div class="header-right">
-    <div class="date">Vygenerovano: ${dateStr}</div>
+    <div class="date">Vygenerováno: ${dateStr}</div>
   </div>
 </div>
 <div class="stats">
-  <div class="stat"><div class="lbl">Zapisu</div><div class="val">${entries.length}</div></div>
-  <div class="stat"><div class="lbl">Dnu</div><div class="val">${uniqueDates.size}</div></div>
-  <div class="stat"><div class="lbl">Lidi</div><div class="val">${uniquePeople.size}</div></div>
+  <div class="stat"><div class="lbl">Zápisů</div><div class="val">${entries.length}</div></div>
+  <div class="stat"><div class="lbl">Dnů</div><div class="val">${uniqueDates.size}</div></div>
+  <div class="stat"><div class="lbl">Lidí</div><div class="val">${uniquePeople.size}</div></div>
 </div>
 ${entriesHtml}
 <div class="footer">
-  <span>HouseSmart - Stavebni denik</span>
+  <span>HouseSmart - Stavební deník</span>
   <span>${esc(projectName)} | ${dateStr}</span>
 </div>
 </body></html>`;

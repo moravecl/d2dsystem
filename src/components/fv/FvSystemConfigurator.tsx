@@ -523,7 +523,7 @@ export default function FvSystemConfigurator({ catalog, config, result, totalPow
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-extrabold text-white">{prog.name}</div>
                     <div className="text-[10px] text-slate-500 mt-0.5">
-                      max {prog.max_amount_czk.toLocaleString('cs-CZ')} Kc / max {prog.max_percentage}% z ceny
+                      max {prog.max_amount_czk.toLocaleString('cs-CZ')} Kč / max {prog.max_percentage}% z ceny
                     </div>
                     {prog.description && (
                       <div className="text-[10px] text-slate-400 mt-0.5">{prog.description}</div>
@@ -531,7 +531,7 @@ export default function FvSystemConfigurator({ catalog, config, result, totalPow
                   </div>
                   <div className="flex flex-col items-end gap-0.5 shrink-0">
                     <span className={`text-xs font-extrabold ${isSelected ? 'text-emerald-400' : 'text-slate-400'}`}>
-                      -{progSubsidy.toLocaleString('cs-CZ')} Kc
+                      -{progSubsidy.toLocaleString('cs-CZ')} Kč
                     </span>
                     {isSelected && <Check className="w-3.5 h-3.5 text-emerald-500" />}
                   </div>
@@ -574,7 +574,7 @@ export default function FvSystemConfigurator({ catalog, config, result, totalPow
                 update({ subsidyProgramId: undefined, subsidyCzk: parseInt(e.target.value) || 0 });
               }}
             />
-            <span className="text-xs font-extrabold text-slate-400">Kc</span>
+            <span className="text-xs font-extrabold text-slate-400">Kč</span>
           </div>
         )}
       </div>
