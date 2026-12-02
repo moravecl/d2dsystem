@@ -1,10 +1,16 @@
 import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useMemo } from 'react';
 import {
-  BookOpen, Plus, Search, FileText, Download, Trash2,
+  BookOpen, Plus, FileText, Download, Trash2,
   Pin, PinOff, Pencil, FolderOpen, Upload, X, Tag,
   ChevronRight, Folder, ArrowLeft, Eye, Grid3X3, List,
 } from 'lucide-react';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { paginate, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
@@ -75,6 +81,18 @@ const FOLDER_COLORS = [
 
 const getFolderColor = (idx: number) => FOLDER_COLORS[idx % FOLDER_COLORS.length];
 
+/**
+ * Stav stránky uložený v adrese (např. /znalosti?kategorie=…&q=revize).
+ * „kategorie“ je otevřená složka – procházení, ne filtr, proto ji „Zrušit filtry“ nechává.
+ */
+const KNOWLEDGE_FILTERS = {
+  q: { type: 'string' },
+  kategorie: { type: 'string' },
+  zobrazeni: { type: 'string', default: 'grid' },
+} satisfies FilterSchema;
+const NOT_FILTERS: (keyof typeof KNOWLEDGE_FILTERS)[] = ['kategorie', 'zobrazeni'];
+const PAGE_SIZE = 50;
+
 export default function KnowledgePage() {
   const { setConfig } = useHeader();
   const { user, isAdmin } = useAuth();
@@ -83,23 +101,36 @@ export default function KnowledgePage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [profiles, setProfiles] = useState<ProfileRef[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [activeFolder, setActiveFolder] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const list = useListState(KNOWLEDGE_FILTERS, { remember: 'znalosti', notFilters: NOT_FILTERS });
+  const search = list.values.q;
+  const activeFolder: string | null = list.values.kategorie || null;
+  const setActiveFolder = (folder: string | null) => list.set({ kategorie: folder ?? '' });
+  const viewMode: 'grid' | 'list' = list.values.zobrazeni === 'list' ? 'list' : 'grid';
+  const setViewMode = (mode: 'grid' | 'list') => list.set({ zobrazeni: mode });
   const [showUpload, setShowUpload] = useState(false);
   const [showEdit, setShowEdit] = useState<KnowledgeFile | null>(null);
   const [showCatManager, setShowCatManager] = useState(false);
   const [pdfPreview, setPdfPreview] = useState<{ url: string; title: string } | null>(null);
 
-  useEffect(() => { setConfig({ breadcrumbs: [{ label: 'Znalostní báze' }] }); }, [setConfig]);
+  useEffect(() => {
+    setConfig({
+      breadcrumbs: [{ label: 'Znalostní báze' }],
+      primaryAction: {
+        label: 'Nahrát soubor',
+        icon: <Upload className="w-4 h-4" />,
+        onClick: () => setShowUpload(true),
+      },
+    });
+  }, [setConfig]);
 
   const load = async () => {
     const [fRes, cRes, pRes] = await Promise.all([
-      supabase.from('knowledge_files').select('*').order('is_pinned', { ascending: false }).order('updated_at', { ascending: false }),
+      // Po částech, aby počty ve složkách nekončily na tisícím souboru.
+      fetchAllRows<KnowledgeFile>((from, to) => supabase.from('knowledge_files').select('*').order('is_pinned', { ascending: false }).order('updated_at', { ascending: false }).order('id').range(from, to)),
       supabase.from('knowledge_categories').select('id, name, color').eq('is_active', true).order('sort_order'),
       supabase.from('profiles').select('id, display_name, email'),
     ]);
-    setFiles((fRes.data || []) as KnowledgeFile[]);
+    setFiles(fRes.data);
     setCategories((cRes.data || []) as Category[]);
     setProfiles((pRes.data || []) as ProfileRef[]);
     setLoading(false);
@@ -182,6 +213,8 @@ export default function KnowledgePage() {
     return result;
   }, [files, activeFolder, search]);
 
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
+
   const activeFolderName = activeFolder === 'uncategorized'
     ? 'Nezařazené'
     : categories.find(c => c.id === activeFolder)?.name || '';
@@ -196,37 +229,48 @@ export default function KnowledgePage() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-3 flex-1 min-w-0">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Hledat soubory, tagy..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" />
-          </div>
-          <div className="flex items-center gap-1 border border-white/10 rounded-xl p-0.5">
-            <button onClick={() => setViewMode('grid')}
-              className={`p-2 rounded-lg transition ${viewMode === 'grid' ? 'bg-white/[0.07] text-white' : 'text-slate-400 hover:text-slate-300'}`}>
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat soubory, tagy…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+        right={(
+          <>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setShowCatManager(true)}
+              title="Spravovat kategorie"
+              aria-label="Spravovat kategorie"
+              className="flex items-center gap-2 px-3 py-2.5 text-sm font-medium text-slate-300 bg-white/[0.07] border border-white/10 rounded-xl hover:bg-white/[0.12] transition"
+            >
+              <FolderOpen className="w-4 h-4" /> <span className="hidden sm:inline">Kategorie</span>
+            </button>
+          )}
+          <div className="flex bg-navy-900/50 rounded-lg p-0.5" role="group" aria-label="Zobrazení">
+            <button
+              type="button"
+              aria-pressed={viewMode === 'grid'}
+              aria-label="Dlaždice"
+              title="Dlaždice"
+              onClick={() => setViewMode('grid')}
+              className={`p-2 rounded-md transition ${viewMode === 'grid' ? 'bg-white/[0.07] text-white' : 'text-slate-400 hover:text-slate-200'}`}
+            >
               <Grid3X3 className="w-4 h-4" />
             </button>
-            <button onClick={() => setViewMode('list')}
-              className={`p-2 rounded-lg transition ${viewMode === 'list' ? 'bg-white/[0.07] text-white' : 'text-slate-400 hover:text-slate-300'}`}>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'list'}
+              aria-label="Seznam"
+              title="Seznam"
+              onClick={() => setViewMode('list')}
+              className={`p-2 rounded-md transition ${viewMode === 'list' ? 'bg-white/[0.07] text-white' : 'text-slate-400 hover:text-slate-200'}`}
+            >
               <List className="w-4 h-4" />
             </button>
           </div>
-        </div>
-        <div className="flex items-center gap-2">
-          {isAdmin && (
-            <button onClick={() => setShowCatManager(true)}
-              className="flex items-center gap-2 px-3 py-2.5 border border-white/10 bg-white/[0.07] text-slate-400 rounded-xl text-sm font-medium hover:bg-white/[0.04] transition">
-              <FolderOpen className="w-4 h-4" /> Kategorie
-            </button>
-          )}
-          <button onClick={() => setShowUpload(true)}
-            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition shadow-lg shadow-blue-500/20">
-            <Upload className="w-4 h-4" /> Nahrát soubor
-          </button>
-        </div>
-      </div>
+          </>
+        )}
+      />
 
       {!activeFolder && !search && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
@@ -276,20 +320,18 @@ export default function KnowledgePage() {
       {(activeFolder || search) && (
         <>
           {filtered.length === 0 ? (
-            <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-16 text-center">
-              <BookOpen className="w-12 h-12 text-slate-400 mx-auto mb-4" />
-              <h3 className="text-lg font-semibold text-slate-400 mb-1">Žádné soubory</h3>
-              <p className="text-sm text-slate-500 mb-4">
-                {search ? 'Žádný soubor neodpovídá hledání' : 'Tato složka je zatím prázdná'}
-              </p>
-              <button onClick={() => setShowUpload(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition">
-                <Upload className="w-4 h-4" /> Nahrát soubor
-              </button>
-            </div>
+            <EmptyState
+              filtered={!!search}
+              icon={BookOpen}
+              emptyTitle="Tato složka je zatím prázdná"
+              emptyHint="Nahrajte do ní první soubor."
+              action={{ label: 'Nahrát soubor', onClick: () => setShowUpload(true) }}
+              filteredTitle={activeFolder ? 'Hledání v této složce neodpovídá žádný soubor' : 'Hledání neodpovídá žádný soubor'}
+              onReset={list.reset}
+            />
           ) : viewMode === 'grid' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-              {filtered.map(file => {
+              {paged.items.map(file => {
                 const style = getFileStyle(file.mime_type);
                 const isPdf = file.mime_type === 'application/pdf';
                 return (
@@ -351,7 +393,7 @@ export default function KnowledgePage() {
           ) : (
             <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] overflow-hidden">
               <div className="divide-y divide-white/[0.06]">
-                {filtered.map(file => {
+                {paged.items.map(file => {
                   const style = getFileStyle(file.mime_type);
                   const isPdf = file.mime_type === 'application/pdf';
                   return (
@@ -417,27 +459,21 @@ export default function KnowledgePage() {
               </div>
             </div>
           )}
+          <Pagination info={paged} onPage={list.setPage} unit="souborů" />
         </>
       )}
 
       {!activeFolder && !search && files.length === 0 && categories.length === 0 && (
-        <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-16 text-center">
-          <BookOpen className="w-12 h-12 text-slate-400 mx-auto mb-4" />
-          <h3 className="text-lg font-semibold text-slate-400 mb-1">Znalostní báze je prázdná</h3>
-          <p className="text-sm text-slate-500 mb-4">Vytvořte kategorie a nahrajte první dokumenty</p>
-          <div className="flex items-center justify-center gap-3">
-            {isAdmin && (
-              <button onClick={() => setShowCatManager(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 border border-white/10 bg-white/[0.07] text-slate-400 rounded-xl text-sm font-semibold hover:bg-white/[0.04] transition">
-                <FolderOpen className="w-4 h-4" /> Vytvořit kategorie
-              </button>
-            )}
-            <button onClick={() => setShowUpload(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition">
-              <Upload className="w-4 h-4" /> Nahrát soubor
-            </button>
-          </div>
-        </div>
+        <EmptyState
+          filtered={false}
+          icon={BookOpen}
+          emptyTitle="Znalostní báze je zatím prázdná"
+          emptyHint={isAdmin
+            ? 'Nahrajte první dokument. Složky (kategorie) založíte tlačítkem „Kategorie“ nad seznamem.'
+            : 'Nahrajte první dokument.'}
+          action={{ label: 'Nahrát soubor', onClick: () => setShowUpload(true) }}
+          filteredTitle=""
+        />
       )}
 
       {pdfPreview && (

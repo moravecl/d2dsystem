@@ -1,8 +1,14 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  Search, Ticket, ChevronRight, Calendar,
+  Ticket, ChevronRight, Calendar,
   List, LayoutGrid, Archive, CheckCircle2,
 } from 'lucide-react';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { paginate, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { supabase } from '../../lib/supabase';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import { useToast } from '../../components/ui/Toast';
@@ -32,35 +38,56 @@ const PRIORITY_MAP: Record<string, { label: string; dot: string }> = {
   urgent: { label: 'Urgentní', dot: 'bg-red-500' },
 };
 
+/** Filtry tiketů uložené v adrese stránky (např. /servis?tab=tickets&priorita=urgent&archiv=1). */
+const TICKET_FILTERS = {
+  q: { type: 'string' },
+  priorita: { type: 'string' },
+  archiv: { type: 'boolean' },
+  zobrazeni: { type: 'string', default: 'kanban' },
+} satisfies FilterSchema;
+const NOT_FILTERS: (keyof typeof TICKET_FILTERS)[] = ['zobrazeni'];
+const PAGE_SIZE = 50;
+const SELECT_CLASS = 'px-3 py-2.5 text-sm font-medium rounded-xl border border-white/10 bg-white/[0.04] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 max-w-[14rem]';
+
+function ticketsUnit(count: number): string {
+  if (count === 1) return 'tiket';
+  return count >= 2 && count <= 4 ? 'tikety' : 'tiketů';
+}
+
 export default function ServiceTicketsList() {
   const { isAdmin } = useOrganization();
   const { toast } = useToast();
   const [tickets, setTickets] = useState<TicketRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState('');
-  const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
+  const list = useListState(TICKET_FILTERS, { remember: 'servis-tikety', notFilters: NOT_FILTERS });
+  const { q: search, priorita: priorityFilter, archiv: showArchive } = list.values;
+  const viewMode: 'kanban' | 'list' = list.values.zobrazeni === 'list' ? 'list' : 'kanban';
+  const setViewMode = (mode: 'kanban' | 'list') => list.set({ zobrazeni: mode });
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
-  const [showArchive, setShowArchive] = useState(false);
+  // Pořadí načítání: starší odpověď nesmí přepsat novější (filtr se mění i obnovením z paměti).
+  const loadSeq = useRef(0);
 
   const { columns, loading: colsLoading, addColumn, updateColumn, removeColumn } = useKanbanColumns('service_tickets');
 
   const loadTickets = useCallback(async () => {
-    let q = supabase
-      .from('service_tickets')
-      .select('id, project_id, title, description, status, priority, reported_by_portal, created_at, resolved_at, resolved_by')
-      .order('created_at', { ascending: false });
+    const seq = ++loadSeq.current;
+    // Po částech, aby archiv vyřešených tiketů nekončil na tisícím řádku.
+    const { data: rows } = await fetchAllRows<any>((from, to) => {
+      let q = supabase
+        .from('service_tickets')
+        .select('id, project_id, title, description, status, priority, reported_by_portal, created_at, resolved_at, resolved_by')
+        .order('created_at', { ascending: false })
+        .order('id');
 
-    if (priorityFilter) q = q.eq('priority', priorityFilter);
+      if (priorityFilter) q = q.eq('priority', priorityFilter);
 
-    if (showArchive) {
-      q = q.not('resolved_at', 'is', null);
-    } else {
-      q = q.is('resolved_at', null);
-    }
-
-    const { data } = await q;
-    const rows = (data || []) as any[];
+      if (showArchive) {
+        q = q.not('resolved_at', 'is', null);
+      } else {
+        q = q.is('resolved_at', null);
+      }
+      return q.range(from, to);
+    });
     const projectIds = [...new Set(rows.map((r) => r.project_id).filter(Boolean))];
     const resolvedByIds = [...new Set(rows.map((r) => r.resolved_by).filter(Boolean))];
 
@@ -76,6 +103,7 @@ export default function ServiceTicketsList() {
       resolvedByMap = new Map((profiles || []).map((p: any) => [p.id, p.display_name]));
     }
 
+    if (seq !== loadSeq.current) return;
     setTickets(rows.map((r) => ({
       ...r,
       project_name: projectMap.get(r.project_id) || '',
@@ -99,6 +127,8 @@ export default function ServiceTicketsList() {
     const q = search.toLowerCase();
     return t.title.toLowerCase().includes(q) || t.project_name.toLowerCase().includes(q) || t.description.toLowerCase().includes(q);
   });
+
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
 
   const isLoading = loading || colsLoading;
 
@@ -156,49 +186,67 @@ export default function ServiceTicketsList() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Hledat tikety..." className="w-full pl-10 pr-3 py-2 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
-        </div>
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat tiket, projekt nebo popis…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+        right={(
+          <div className="flex bg-navy-900/50 rounded-lg p-0.5" role="group" aria-label="Zobrazení">
+            <button
+              type="button"
+              aria-pressed={viewMode === 'kanban'}
+              onClick={() => setViewMode('kanban')}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'kanban' ? 'bg-white/[0.07] text-white ' : 'text-slate-400'}`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
+              Kanban
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'list'}
+              onClick={() => setViewMode('list')}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'list' ? 'bg-white/[0.07] text-white ' : 'text-slate-400'}`}
+            >
+              <List className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
+              Seznam
+            </button>
+          </div>
+        )}
+      >
         <select
           value={priorityFilter}
-          onChange={(e) => setPriorityFilter(e.target.value)}
-          className={`px-3 py-2 text-sm border rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 transition ${priorityFilter ? 'bg-blue-500/10 border-blue-200 text-blue-400 font-semibold' : 'bg-white/[0.06] border-white/10 text-slate-400'}`}
+          onChange={(e) => list.set({ priorita: e.target.value })}
+          aria-label="Priorita"
+          className={SELECT_CLASS}
         >
-          <option value="">Všechny priority</option>
-          {Object.entries(PRIORITY_MAP).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+          <option value="" className="bg-navy-800">Všechny priority</option>
+          {Object.entries(PRIORITY_MAP).map(([k, v]) => <option key={k} value={k} className="bg-navy-800">{v.label}</option>)}
         </select>
         <button
-          onClick={() => setShowArchive(!showArchive)}
-          className={`flex items-center gap-2 px-3 py-2 text-sm border rounded-xl transition ${showArchive ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400 font-semibold' : 'bg-white/[0.06] border-white/10 text-slate-400 hover:text-white hover:border-white/20'}`}
+          type="button"
+          aria-pressed={showArchive}
+          onClick={() => list.set({ archiv: !showArchive })}
+          title="Vyřešené tikety"
+          className={`flex items-center gap-2 px-3 py-2.5 text-sm font-medium rounded-xl border transition-all ${
+            showArchive
+              ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+              : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'
+          }`}
         >
           <Archive className="w-4 h-4" />
-          {showArchive ? 'Archiv' : 'Zobrazit archiv'}
+          Archiv
         </button>
-        <div className="flex bg-white/[0.06] rounded-lg p-0.5 ml-auto">
-          <button
-            onClick={() => setViewMode('kanban')}
-            className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'kanban' ? 'bg-white/[0.06] text-white ' : 'text-slate-500'}`}
-          >
-            <LayoutGrid className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
-            Kanban
-          </button>
-          <button
-            onClick={() => setViewMode('list')}
-            className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'list' ? 'bg-white/[0.06] text-white ' : 'text-slate-500'}`}
-          >
-            <List className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
-            Seznam
-          </button>
-        </div>
-      </div>
+      </ListToolbar>
 
-      {filtered.length === 0 && !search ? (
-        <div className="text-center py-16">
-          <Ticket className="w-12 h-12 text-slate-200 mx-auto mb-3" />
-          <p className="text-sm text-slate-400">Žádné servisní tikety</p>
-        </div>
+      {filtered.length === 0 ? (
+        <EmptyState
+          filtered={!!(search || priorityFilter)}
+          icon={Ticket}
+          emptyTitle={showArchive ? 'V archivu nejsou žádné vyřešené tikety' : 'Žádné otevřené servisní tikety'}
+          emptyHint={showArchive ? undefined : 'Tikety zakládají klienti v portálu nebo vznikají u projektu na záložce Servis.'}
+          filteredTitle="Hledání ani filtru neodpovídá žádný tiket"
+          onReset={list.reset}
+        />
       ) : viewMode === 'kanban' ? (
         <KanbanBoard<TicketRow>
           columns={columns}
@@ -215,7 +263,7 @@ export default function ServiceTicketsList() {
         />
       ) : (
         <div className="bg-navy-800/60 rounded-xl border border-white/[0.08] divide-y divide-white/[0.06]">
-          {filtered.map((t) => {
+          {paged.items.map((t) => {
             const colDef = columns.find((c) => c.key === t.status);
             const colColor = colDef ? getColorConfig(colDef.color) : getColorConfig('slate');
             const pr = PRIORITY_MAP[t.priority] || PRIORITY_MAP.normal;
@@ -253,6 +301,8 @@ export default function ServiceTicketsList() {
           })}
         </div>
       )}
+
+      {viewMode === 'list' && <Pagination info={paged} onPage={list.setPage} unit={ticketsUnit(paged.total)} />}
 
       <ServiceTicketDetailDrawer
         ticketId={selectedTicketId}

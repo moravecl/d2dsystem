@@ -1,9 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Plus, Search, Edit2, Trash2, Copy, ChevronDown, ChevronRight, CheckSquare, GripVertical, FileCheck, ToggleLeft, ToggleRight, Gauge, Zap, Wind, Flame, Thermometer, Droplets, Scan } from 'lucide-react';
+import { Plus, Edit2, Trash2, Copy, ChevronDown, ChevronRight, CheckSquare, GripVertical, FileCheck, ToggleLeft, ToggleRight, Gauge, Zap, Wind, Flame, Thermometer, Droplets, Scan } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import { useToast } from '../../components/ui/Toast';
 import Modal from '../../components/ui/Modal';
+import { useListState } from '../../hooks/useListState';
+import type { FilterSchema } from '../../lib/listState';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import EmptyState from '../../components/ui/list/EmptyState';
+
+/** Hledání uložené v adrese stránky (např. /admin/protocol-templates?q=revize). */
+const TEMPLATE_FILTERS = { q: { type: 'string' } } satisfies FilterSchema;
 import { PROTOCOL_TYPES, RESULT_OPTIONS, MEASURED_VALUE_TEMPLATES } from '../../components/protocols/protocolTypes';
 
 interface Template {
@@ -69,7 +76,8 @@ export default function ProtocolTemplatesPage() {
   const { toast } = useToast();
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const list = useListState(TEMPLATE_FILTERS, { remember: 'admin-sablony-protokolu' });
+  const search = list.values.q;
   const [editorOpen, setEditorOpen] = useState(false);
   const [editTemplate, setEditTemplate] = useState<Template | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Template | null>(null);
@@ -193,26 +201,26 @@ export default function ProtocolTemplatesPage() {
         </button>
       </div>
 
-      <div className="relative max-w-sm">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-        <input
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="Hledat šablonu..."
-          className="w-full pl-9 pr-3 py-2.5 text-sm border border-white/10 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-        />
-      </div>
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat šablonu nebo typ protokolu…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+      />
 
       {loading ? (
         <div className="space-y-3">
           {[1, 2, 3].map(i => <div key={i} className="h-20 bg-white/[0.06] rounded-xl animate-pulse" />)}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="text-center py-16">
-          <FileCheck className="w-12 h-12 text-slate-200 mx-auto mb-3" />
-          <h3 className="text-sm font-bold text-slate-500 mb-1">Žádné šablony</h3>
-          <p className="text-xs text-slate-400">Vytvořte šablony pro různé typy protokolů.</p>
-        </div>
+        <EmptyState
+          filtered={templates.length > 0}
+          icon={FileCheck}
+          emptyTitle="Zatím tu nejsou žádné šablony protokolů"
+          emptyHint="Vytvořte šablony pro různé typy protokolů – tlakové zkoušky, revize, zaregulování."
+          action={{ label: 'Vytvořit první šablonu', onClick: () => { setEditTemplate(null); setEditorOpen(true); } }}
+          filteredTitle="Hledání neodpovídá žádná šablona"
+          onReset={list.reset}
+        />
       ) : (
         <div className="space-y-2">
           {filtered.map(t => {

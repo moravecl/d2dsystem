@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { Flame, Plus, Trash2, Pencil, ChevronDown, ChevronRight, GripVertical, Check, X, Settings2, Package } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import type { HeatingSystem, HeatingSystemOption, HeatingSystemMaterial } from '../../types/database';
+import EmptyState from '../../components/ui/list/EmptyState';
 
 type Tab = 'options' | 'materials';
 
@@ -149,6 +150,16 @@ export default function HeatingSystemsPage() {
  </div>
 
  <div className="space-y-3">
+ {systems.length === 0 && (
+ <EmptyState
+ filtered={false}
+ icon={Flame}
+ emptyTitle="Zatím tu nejsou žádné systémy vytápění"
+ emptyHint="Systém určuje parametry a materiály, ze kterých se počítá návrh vytápění."
+ action={{ label: 'Nový systém', onClick: () => setEditingSystem({ name: '', slug: '', description: '', sort_order: 0, is_active: true }) }}
+ filteredTitle="Hledání neodpovídá žádný systém"
+ />
+ )}
  {systems.map((sys) => {
  const isExpanded = expandedId === sys.id;
  const sysOptions = options.filter((o) => o.heating_system_id === sys.id);

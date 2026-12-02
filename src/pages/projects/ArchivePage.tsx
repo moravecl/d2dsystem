@@ -1,7 +1,14 @@
 import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Archive, Search, ArrowUpDown, ArrowRight, MapPin, Calendar, RotateCcw, Trash2, CheckCircle2, XCircle } from 'lucide-react';
+import { Archive, ArrowRight, MapPin, Calendar, RotateCcw, Trash2, CheckCircle2, XCircle } from 'lucide-react';
+import SortControl, { sortItems } from '../../components/ui/SortControl';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { formatSort, paginate, parseSort, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../components/ui/Toast';
@@ -27,14 +34,31 @@ interface Profile {
   email: string;
 }
 
-type StatusFilter = 'all' | 'completed' | 'cancelled';
-type SortKey = 'updated' | 'name' | 'created';
+/** Filtry archivu uložené v adrese stránky (např. /archiv?stav=cancelled&q=novak). */
+const ARCHIVE_FILTERS = {
+  q: { type: 'string' },
+  stav: { type: 'string' },
+  razeni: { type: 'string' },
+} satisfies FilterSchema;
+const NOT_FILTERS: (keyof typeof ARCHIVE_FILTERS)[] = ['razeni'];
+const PAGE_SIZE = 50;
 
-const sortOptions: { key: SortKey; label: string }[] = [
-  { key: 'updated', label: 'Poslední změna' },
-  { key: 'name', label: 'Název A-Z' },
-  { key: 'created', label: 'Datum vytvoření' },
+const STATUS_OPTIONS: { key: string; label: string; dot: string }[] = [
+  { key: '', label: 'Vše', dot: 'bg-slate-400' },
+  { key: 'completed', label: 'Dokončené', dot: 'bg-emerald-500' },
+  { key: 'cancelled', label: 'Zrušené', dot: 'bg-red-400' },
 ];
+
+const sortOptions = [
+  { key: 'updated_at', label: 'Poslední změna' },
+  { key: 'project_name', label: 'Název' },
+  { key: 'created_at', label: 'Datum vytvoření' },
+];
+
+function projectsUnit(count: number): string {
+  if (count === 1) return 'projekt';
+  return count >= 2 && count <= 4 ? 'projekty' : 'projektů';
+}
 
 export default function ArchivePage() {
   const { setConfig } = useHeader();
@@ -45,21 +69,24 @@ export default function ArchivePage() {
   const [projects, setProjects] = useState<ArchivedProject[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [sortKey, setSortKey] = useState<SortKey>('updated');
-  const [showSortMenu, setShowSortMenu] = useState(false);
+  const list = useListState(ARCHIVE_FILTERS, { remember: 'archiv-projektu', notFilters: NOT_FILTERS });
+  const search = list.values.q;
+  const statusFilter = list.values.stav === 'completed' || list.values.stav === 'cancelled' ? list.values.stav : '';
+  const { key: sortKey, dir: sortDir } = parseSort(list.values.razeni, 'updated_at', 'desc');
 
   const loadData = useCallback(async () => {
     const [projectsRes, profilesRes] = await Promise.all([
-      supabase
+      // Po částech, aby archiv ani počty nahoře nekončily na tisícím projektu.
+      fetchAllRows<ArchivedProject>((from, to) => supabase
         .from('projects')
         .select('id, project_name, client_name, status, address, deadline, responsible_user_id, created_at, updated_at')
         .in('status', ['completed', 'cancelled'])
-        .order('updated_at', { ascending: false }),
+        .order('updated_at', { ascending: false })
+        .order('id')
+        .range(from, to)),
       supabase.from('profiles').select('id, display_name, email'),
     ]);
-    setProjects((projectsRes.data || []) as ArchivedProject[]);
+    setProjects(projectsRes.data);
     setProfiles((profilesRes.data || []) as Profile[]);
     setLoading(false);
   }, []);
@@ -78,7 +105,7 @@ export default function ArchivePage() {
 
   const handleRestore = async (projectId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!(await confirmDialog('Obnovit projekt a nastavit stav na "Realizace"?'))) return;
+    if (!(await confirmDialog('Obnovit projekt a nastavit stav na „Realizace“?'))) return;
     const { error } = await supabase
       .from('projects')
       .update({ status: 'in_progress', updated_at: new Date().toISOString() })
@@ -135,7 +162,7 @@ export default function ArchivePage() {
 
   const filtered = useMemo(() => {
     let result = projects;
-    if (statusFilter !== 'all') {
+    if (statusFilter) {
       result = result.filter(p => p.status === statusFilter);
     }
     const q = search.toLowerCase().trim();
@@ -146,18 +173,10 @@ export default function ArchivePage() {
         p.address?.toLowerCase().includes(q)
       );
     }
-    const sorted = [...result];
-    switch (sortKey) {
-      case 'updated':
-        return sorted.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-      case 'name':
-        return sorted.sort((a, b) => a.project_name.localeCompare(b.project_name, 'cs'));
-      case 'created':
-        return sorted.sort((a, b) => b.created_at.localeCompare(a.created_at));
-      default:
-        return sorted;
-    }
-  }, [projects, search, statusFilter, sortKey]);
+    return sortItems(result, sortKey, sortDir);
+  }, [projects, search, statusFilter, sortKey, sortDir]);
+
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
 
   const completedCount = projects.filter(p => p.status === 'completed').length;
   const cancelledCount = projects.filter(p => p.status === 'cancelled').length;
@@ -181,80 +200,47 @@ export default function ArchivePage() {
         </div>
       )}
 
-      {!loading && projects.length > 0 && (
-        <div className="flex items-center gap-2 flex-wrap">
-          {([
-            { key: 'all' as StatusFilter, label: 'Vše', dot: 'bg-slate-400' },
-            { key: 'completed' as StatusFilter, label: 'Dokončené', dot: 'bg-emerald-500' },
-            { key: 'cancelled' as StatusFilter, label: 'Zrušené', dot: 'bg-red-400' },
-          ]).map(opt => {
-            const count = opt.key === 'all'
-              ? projects.length
-              : projects.filter(p => p.status === opt.key).length;
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat název, klienta nebo adresu…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+        right={(
+          <SortControl
+            options={sortOptions}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            onChange={(k, d) => {
+              // Data se nabízejí nejdřív od nejnovějšího.
+              const dir = k !== sortKey && k !== 'project_name' ? 'desc' : d;
+              list.set({ razeni: k === 'updated_at' && dir === 'desc' ? '' : formatSort(k, dir) });
+            }}
+          />
+        )}
+      >
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Stav projektu">
+          {STATUS_OPTIONS.map(opt => {
+            const active = statusFilter === opt.key;
+            const count = opt.key === '' ? projects.length : opt.key === 'completed' ? completedCount : cancelledCount;
             return (
               <button
                 key={opt.key}
-                onClick={() => setStatusFilter(opt.key)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  statusFilter === opt.key
-                    ? 'bg-slate-800 text-white '
-                    : 'bg-navy-800/60 border border-white/[0.08] text-slate-400 hover:border-white/[0.12] hover:bg-white/[0.04]'
+                type="button"
+                aria-pressed={active}
+                onClick={() => list.set({ stav: opt.key })}
+                className={`flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium rounded-xl border transition-all ${
+                  active
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'
                 }`}
               >
-                <span className={`w-2 h-2 rounded-full ${statusFilter === opt.key ? 'bg-white/[0.06]/70' : opt.dot}`} />
+                <span className={`w-2 h-2 rounded-full ${active ? 'bg-white/70' : opt.dot}`} />
                 {opt.label}
-                <span className={`text-[10px] ml-0.5 ${statusFilter === opt.key ? 'text-white/60' : 'text-slate-400'}`}>
-                  {count}
-                </span>
+                {!loading && <span className={`text-[11px] ${active ? 'text-white/70' : 'text-slate-500'}`}>{count}</span>}
               </button>
             );
           })}
         </div>
-      )}
-
-      {!loading && projects.length > 0 && (
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="relative flex-1 min-w-[200px] max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Hledat projekt..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2.5 bg-navy-800/60 border border-white/[0.08] rounded-xl text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition-all"
-            />
-          </div>
-          <div className="relative">
-            <button
-              onClick={() => setShowSortMenu(!showSortMenu)}
-              className="flex items-center gap-2 px-3 py-2.5 bg-navy-800/60 border border-white/[0.08] rounded-xl text-sm text-slate-400 hover:border-white/[0.12] transition-colors"
-            >
-              <ArrowUpDown className="w-4 h-4" />
-              <span className="hidden sm:inline">{sortOptions.find(o => o.key === sortKey)?.label}</span>
-            </button>
-            {showSortMenu && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setShowSortMenu(false)} />
-                <div className="absolute right-0 top-full mt-1 z-20 bg-navy-800/60 border border-white/[0.08] rounded-xl shadow-xl shadow-slate-200/50 py-1 min-w-[200px]">
-                  {sortOptions.map(opt => (
-                    <button
-                      key={opt.key}
-                      onClick={() => { setSortKey(opt.key); setShowSortMenu(false); }}
-                      className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
-                        sortKey === opt.key
-                          ? 'text-blue-400 bg-blue-500/10 font-medium'
-                          : 'text-slate-400 hover:bg-white/[0.04]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      </ListToolbar>
 
       {loading ? (
         <div className="space-y-3">
@@ -262,27 +248,15 @@ export default function ArchivePage() {
             <div key={i} className="h-20 bg-navy-800/60 rounded-xl border border-white/[0.08] animate-skeleton" />
           ))}
         </div>
-      ) : projects.length === 0 ? (
-        <div className="bg-gradient-to-br from-slate-50 to-slate-100 rounded-2xl border border-white/10 p-16 text-center">
-          <div className="w-20 h-20 rounded-2xl bg-white/[0.08]/50 flex items-center justify-center mx-auto mb-5">
-            <Archive className="w-10 h-10 text-slate-400" />
-          </div>
-          <p className="text-lg font-bold text-slate-300 mb-2">Archív je prázdný</p>
-          <p className="text-sm text-slate-500 max-w-md mx-auto">
-            Dokončené a zrušené projekty se zobrazí zde.
-          </p>
-        </div>
       ) : filtered.length === 0 ? (
-        <div className="bg-navy-800/60 rounded-xl border border-white/[0.08] p-12 text-center">
-          <Search className="w-10 h-10 text-slate-200 mx-auto mb-3" />
-          <p className="text-sm font-medium text-slate-500">Žádný projekt neodpovídá hledání</p>
-          <button
-            onClick={() => { setSearch(''); setStatusFilter('all'); }}
-            className="mt-4 px-4 py-2 text-sm font-medium text-blue-400 hover:text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors"
-          >
-            Vymazat filtry
-          </button>
-        </div>
+        <EmptyState
+          filtered={!!(search || statusFilter)}
+          icon={Archive}
+          emptyTitle="Archiv je prázdný"
+          emptyHint="Dokončené a zrušené projekty se zobrazí zde."
+          filteredTitle="Hledání ani filtru neodpovídá žádný projekt"
+          onReset={list.reset}
+        />
       ) : (
         <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] overflow-hidden ">
           <div className="overflow-x-auto">
@@ -298,7 +272,7 @@ export default function ArchivePage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((project) => (
+                {paged.items.map((project) => (
                   <tr
                     key={project.id}
                     onClick={() => navigate(`/projekty/${project.id}`)}
@@ -379,13 +353,10 @@ export default function ArchivePage() {
               </tbody>
             </table>
           </div>
-          <div className="px-5 py-3 border-t border-white/[0.06] bg-white/[0.04]/50">
-            <span className="text-xs text-slate-400">
-              {filtered.length} {filtered.length === 1 ? 'projekt' : filtered.length < 5 ? 'projekty' : 'projektů'}
-            </span>
-          </div>
         </div>
       )}
+
+      {!loading && <Pagination info={paged} onPage={list.setPage} unit={projectsUnit(paged.total)} />}
     </div>
   );
 }

@@ -1,7 +1,12 @@
 import EmptyState from '../../components/ui/list/EmptyState';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import { useListState } from '../../hooks/useListState';
+import { paginate, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CalendarClock, Search, CheckCircle2, AlertTriangle, Clock, CreditCard as Edit2 } from 'lucide-react';
+import { CalendarClock, CheckCircle2, AlertTriangle, Clock, CreditCard as Edit2 } from 'lucide-react';
 import { useHeader } from '../../contexts/HeaderContext';
 import { supabase } from '../../lib/supabase';
 import {
@@ -16,14 +21,23 @@ interface DueWithAsset extends DueItem {
   asset?: Asset;
 }
 
+/** Filtry seznamu uložené v adrese stránky (např. /majetek/terminy?stav=overdue&typ=stk). */
+const DUE_FILTERS = {
+  q: { type: 'string' },
+  stav: { type: 'string' },
+  typ: { type: 'string' },
+} satisfies FilterSchema;
+const PAGE_SIZE = 50;
+const SELECT_CLASS = 'px-3 py-2.5 text-sm font-medium rounded-xl border border-white/10 bg-white/[0.04] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 max-w-[14rem]';
+
 export default function DueItemsPage() {
   const { setConfig } = useHeader();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [items, setItems] = useState<DueWithAsset[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [filterStatus, setFilterStatus] = useState(searchParams.get('status') || '');
-  const [filterType, setFilterType] = useState('');
+  const list = useListState(DUE_FILTERS, { remember: 'majetek-terminy' });
+  const { q: search, stav: filterStatus, typ: filterType } = list.values;
+  const setFilterStatus = (value: string) => list.set({ stav: value });
   const [completeItem, setCompleteItem] = useState<DueWithAsset | null>(null);
   const [editItem, setEditItem] = useState<DueWithAsset | null>(null);
 
@@ -31,13 +45,28 @@ export default function DueItemsPage() {
     setConfig({ breadcrumbs: [{ label: 'Majetek', href: '/majetek' }, { label: 'Revize & Termíny' }] });
   }, [setConfig]);
 
+  // Starší odkazy z přehledu majetku používají ?status=…; převedou se na ?stav=….
+  const legacyStatus = searchParams.get('status');
+  useEffect(() => {
+    if (legacyStatus === null) return;
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('status');
+      if (legacyStatus) next.set('stav', legacyStatus);
+      return next;
+    }, { replace: true });
+  }, [legacyStatus, setSearchParams]);
+
   const loadItems = async () => {
-    const { data } = await supabase
+    // Po částech: počty podle stavu se sčítají ze všech termínů, ne z první tisícovky.
+    const { data } = await fetchAllRows<DueItem & { assets: Asset }>((from, to) => supabase
       .from('due_items')
       .select('*, assets(id, name, asset_type, code, license_plate)')
-      .order('due_date', { ascending: true });
+      .order('due_date', { ascending: true })
+      .order('id')
+      .range(from, to) as unknown as PromiseLike<{ data: (DueItem & { assets: Asset })[] | null; error: unknown }>);
 
-    const mapped = ((data || []) as unknown as (DueItem & { assets: Asset })[]).map(d => ({
+    const mapped = data.map(d => ({
       ...d,
       asset: d.assets,
     }));
@@ -71,6 +100,7 @@ export default function DueItemsPage() {
   });
 
   const countByStatus = (s: DueStatus) => items.filter(i => computeDueStatus(i) === s).length;
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
 
   if (loading) {
     return <div className="space-y-3">{[1, 2, 3, 4].map(i => <div key={i} className="h-14 bg-navy-800/60 rounded-xl border border-white/[0.08] animate-pulse" />)}</div>;
@@ -111,57 +141,49 @@ export default function DueItemsPage() {
         </button>
       </div>
 
-      <div className="flex items-center gap-3 flex-wrap">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Hledat termín nebo majetek..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          />
-        </div>
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat termín nebo majetek…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+      >
         <select
           value={filterType}
-          onChange={e => setFilterType(e.target.value)}
-          className="px-3 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+          onChange={e => list.set({ typ: e.target.value })}
+          aria-label="Typ termínu"
+          className={SELECT_CLASS}
         >
           <option value="">Všechny typy</option>
           {Object.entries(DUE_TYPE_LABELS).map(([k, v]) => (
             <option key={k} value={k}>{v}</option>
           ))}
         </select>
-        {filterStatus === 'completed' ? null : (
-          <button
-            onClick={() => setFilterStatus('completed')}
-            className="px-3 py-2.5 rounded-xl border border-white/10 text-sm text-slate-400 hover:bg-white/[0.04] transition"
-          >
-            Zobrazit splněné
-          </button>
-        )}
-        {(filterStatus || filterType || search) && (
-          <button
-            onClick={() => { setFilterStatus(''); setFilterType(''); setSearch(''); }}
-            className="px-3 py-2.5 rounded-xl text-sm text-red-400 hover:bg-red-500/10 transition"
-          >
-            Zrušit filtry
-          </button>
-        )}
-      </div>
+        <button
+          type="button"
+          aria-pressed={filterStatus === 'completed'}
+          onClick={() => setFilterStatus(filterStatus === 'completed' ? '' : 'completed')}
+          className={`px-3 py-2.5 text-sm font-medium rounded-xl border transition-all shrink-0 ${
+            filterStatus === 'completed'
+              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+              : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'
+          }`}
+        >
+          Splněné
+        </button>
+      </ListToolbar>
 
       {filtered.length === 0 ? (
         <EmptyState
           bare
-          filtered={!!(search || filterStatus || filterType)}
+          filtered={list.activeCount > 0}
           icon={CalendarClock}
           emptyTitle="Zatím tu nejsou žádné termíny"
           emptyHint="Termíny se zakládají u jednotlivého majetku."
           filteredTitle="Hledání ani filtru neodpovídá žádný termín"
-          onReset={() => { setSearch(''); setFilterStatus(''); setFilterType(''); }}
+          onReset={list.reset}
         />
       ) : (
         <div className="bg-navy-800/60 rounded-xl border border-white/[0.08] divide-y divide-white/[0.06]">
-          {filtered.map(item => {
+          {paged.items.map(item => {
             const status = computeDueStatus(item);
             return (
               <div key={item.id} className="flex items-center gap-4 px-5 py-4 hover:bg-white/[0.04]/50 transition group">
@@ -205,6 +227,8 @@ export default function DueItemsPage() {
           })}
         </div>
       )}
+
+      <Pagination info={paged} onPage={list.setPage} unit="termínů" />
 
       {completeItem && (
         <CompleteDueItemModal

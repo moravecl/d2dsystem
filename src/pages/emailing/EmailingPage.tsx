@@ -1,10 +1,15 @@
 import EmptyState from '../../components/ui/list/EmptyState';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
 import { useEffect, useState, useCallback } from 'react';
 import { sanitizeHtml } from '../../lib/sanitize';
 import {
-  Mail, Send, Search, Filter, RefreshCw, CheckCircle, XCircle, Clock,
+  Mail, Send, RefreshCw, CheckCircle, XCircle, Clock,
   Eye, Users, ArrowUpRight, Inbox,
 } from 'lucide-react';
+import { useListState } from '../../hooks/useListState';
+import { paginate, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
 import { useHeader } from '../../contexts/HeaderContext';
@@ -12,26 +17,45 @@ import Modal from '../../components/ui/Modal';
 import RecipientAutocomplete from '../../components/ui/RecipientAutocomplete';
 import EmailComposer from './EmailComposer';
 
+/** Řádek seznamu. Tělo zprávy se nenačítá – stahuje se až při otevření detailu. */
 interface EmailLogEntry {
   id: string;
-  smtp_account_id: string;
-  template_id: string | null;
   sender_user_id: string;
   project_id: string | null;
   from_email: string;
   from_name: string;
   to_emails: string[];
   cc_emails: string[];
-  bcc_emails: string[];
   subject: string;
-  body_html: string;
-  body_text: string;
   status: string;
   error_message: string | null;
   sent_at: string | null;
   is_bulk: boolean;
-  bulk_batch_id: string | null;
   created_at: string;
+}
+
+const LIST_COLUMNS = 'id, sender_user_id, project_id, from_email, from_name, to_emails, cc_emails, subject, status, error_message, sent_at, is_bulk, created_at';
+
+/** Filtry seznamu uložené v adrese stránky (např. /emailing?stav=failed&q=novak). */
+const EMAIL_FILTERS = {
+  q: { type: 'string' },
+  stav: { type: 'string' },
+  osoba: { type: 'string' },
+  projekt: { type: 'string' },
+} satisfies FilterSchema;
+const PAGE_SIZE = 50;
+
+const STATUS_OPTIONS = [
+  { key: '', label: 'Vše' },
+  { key: 'sent', label: 'Odesláno' },
+  { key: 'failed', label: 'Selhalo' },
+  { key: 'queued', label: 'Ve frontě' },
+  { key: 'bounced', label: 'Vráceno' },
+];
+
+function emailsUnit(count: number): string {
+  if (count === 1) return 'e-mail';
+  return count >= 2 && count <= 4 ? 'e-maily' : 'e-mailů';
 }
 
 interface Profile {
@@ -61,11 +85,8 @@ export default function EmailingPage() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [projectRefs, setProjectRefs] = useState<ProjectRef[]>([]);
 
-  const [search, setSearch] = useState('');
-  const [filterStatus, setFilterStatus] = useState('');
-  const [filterUser, setFilterUser] = useState('');
-  const [filterProject, setFilterProject] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
+  const list = useListState(EMAIL_FILTERS, { remember: 'emailing' });
+  const { q: search, stav: filterStatus, osoba: filterUser, projekt: filterProject } = list.values;
 
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerBulkRecipients, setComposerBulkRecipients] = useState<string[]>([]);
@@ -73,21 +94,31 @@ export default function EmailingPage() {
   const [bulkEmails, setBulkEmails] = useState<string[]>([]);
 
   const [detailEntry, setDetailEntry] = useState<EmailLogEntry | null>(null);
+  const [detailBody, setDetailBody] = useState<{ id: string; html: string } | null>(null);
 
   const [stats, setStats] = useState({ total: 0, sent: 0, failed: 0, queued: 0 });
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    // Celý deník po částech a bez těl zpráv (dřív jen posledních 500 i s těly):
+    // počty nahoře i hledání podle příjemce tak pracují se všemi e-maily.
     const [logsRes, profilesRes, projectsRes] = await Promise.all([
-      supabase.from('email_log').select('*').order('created_at', { ascending: false }).limit(500),
+      fetchAllRows<EmailLogEntry>((from, to) => supabase
+        .from('email_log')
+        .select(LIST_COLUMNS)
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to)),
       supabase.from('profiles').select('id, display_name, email'),
-      supabase.from('projects').select('id, name'),
+      fetchAllRows<ProjectRef>((from, to) => supabase.from('projects').select('id, name').order('id').range(from, to)),
     ]);
 
-    const logsData = logsRes.data || [];
+    const logsData = logsRes.data;
     setLogs(logsData);
     setProfiles(profilesRes.data || []);
-    setProjectRefs(projectsRes.data || []);
+    setProjectRefs(projectsRes.data);
+    if (logsRes.error) toast('E-maily se nepodařilo načíst celé', 'error');
+    else if (logsRes.truncated) toast(`Načteno posledních ${logsData.length.toLocaleString('cs-CZ')} e-mailů`, 'info');
 
     setStats({
       total: logsData.length,
@@ -97,9 +128,15 @@ export default function EmailingPage() {
     });
 
     setLoading(false);
-  }, []);
+  }, [toast]);
 
   useEffect(() => { loadData(); }, [loadData]);
+
+  const openDetail = async (entry: EmailLogEntry) => {
+    setDetailEntry(entry);
+    const { data } = await supabase.from('email_log').select('body_html').eq('id', entry.id).maybeSingle();
+    setDetailBody({ id: entry.id, html: (data?.body_html as string | undefined) ?? '' });
+  };
 
   useEffect(() => {
     setConfig({
@@ -154,6 +191,9 @@ export default function EmailingPage() {
     return true;
   });
 
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
+  const selectClass = 'px-3 py-2 text-sm border border-white/10 rounded-xl bg-white/[0.06] outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition';
+
   const uniqueSenders = [...new Set(logs.map(l => l.sender_user_id))];
   const uniqueProjects = [...new Set(logs.filter(l => l.project_id).map(l => l.project_id!))];
 
@@ -207,102 +247,71 @@ export default function EmailingPage() {
         ))}
       </div>
 
-      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Hledat dle předmětu, příjemce, odesílatele..."
-            className="w-full pl-10 pr-4 py-2.5 text-sm border border-white/10 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 outline-none transition"
-          />
-        </div>
-        <button
-          onClick={() => setShowFilters(!showFilters)}
-          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border rounded-xl transition ${
-            showFilters || filterStatus || filterUser || filterProject
-              ? 'bg-blue-500/10 text-blue-400 border-blue-200'
-              : 'bg-white/[0.06] text-slate-400 border-white/10 hover:bg-white/[0.04]'
-          }`}
-        >
-          <Filter className="w-4 h-4" />
-          Filtry
-          {(filterStatus || filterUser || filterProject) && (
-            <span className="w-5 h-5 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center">
-              {[filterStatus, filterUser, filterProject].filter(Boolean).length}
-            </span>
-          )}
-        </button>
-        <button
-          onClick={loadData}
-          className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-400 bg-navy-800/60 border border-white/[0.08] rounded-xl hover:bg-white/[0.04] transition"
-        >
-          <RefreshCw className="w-4 h-4" />
-          Obnovit
-        </button>
-      </div>
-
-      {showFilters && (
-        <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-4 flex flex-wrap items-end gap-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1.5">Stav</label>
-            <select
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              className="px-3 py-2 text-sm border border-white/10 rounded-xl bg-white/[0.06] outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition"
-            >
-              <option value="">Všechny</option>
-              <option value="sent">Odesláno</option>
-              <option value="failed">Selhalo</option>
-              <option value="queued">Ve frontě</option>
-              <option value="bounced">Vráceno</option>
-            </select>
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat dle předmětu, příjemce, odesílatele…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+        moreCount={(filterUser ? 1 : 0) + (filterProject ? 1 : 0)}
+        more={(
+          <div className="flex flex-wrap items-end gap-4">
+            <div>
+              <label htmlFor="emailing-osoba" className="block text-xs font-semibold text-slate-500 mb-1.5">Odeslal</label>
+              <select id="emailing-osoba" value={filterUser} onChange={(e) => list.set({ osoba: e.target.value })} className={selectClass}>
+                <option value="">Všichni</option>
+                {uniqueSenders.map(uid => (
+                  <option key={uid} value={uid}>{getProfileName(uid)}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="emailing-projekt" className="block text-xs font-semibold text-slate-500 mb-1.5">Projekt</label>
+              <select id="emailing-projekt" value={filterProject} onChange={(e) => list.set({ projekt: e.target.value })} className={selectClass}>
+                <option value="">Všechny</option>
+                {uniqueProjects.map(pid => (
+                  <option key={pid} value={pid}>{getProjectName(pid)}</option>
+                ))}
+              </select>
+            </div>
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1.5">Odeslal</label>
-            <select
-              value={filterUser}
-              onChange={(e) => setFilterUser(e.target.value)}
-              className="px-3 py-2 text-sm border border-white/10 rounded-xl bg-white/[0.06] outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition"
-            >
-              <option value="">Všichni</option>
-              {uniqueSenders.map(uid => (
-                <option key={uid} value={uid}>{getProfileName(uid)}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1.5">Projekt</label>
-            <select
-              value={filterProject}
-              onChange={(e) => setFilterProject(e.target.value)}
-              className="px-3 py-2 text-sm border border-white/10 rounded-xl bg-white/[0.06] outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition"
-            >
-              <option value="">Všechny</option>
-              {uniqueProjects.map(pid => (
-                <option key={pid} value={pid}>{getProjectName(pid)}</option>
-              ))}
-            </select>
-          </div>
-          {(filterStatus || filterUser || filterProject) && (
+        )}
+        right={(
+          <button
+            type="button"
+            onClick={loadData}
+            className="flex items-center gap-2 px-3 py-2.5 text-sm font-medium text-slate-300 bg-white/[0.07] border border-white/10 rounded-xl hover:bg-white/[0.12] transition"
+          >
+            <RefreshCw className="w-4 h-4" />
+            Obnovit
+          </button>
+        )}
+      >
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Stav e-mailu">
+          {STATUS_OPTIONS.map(option => (
             <button
-              onClick={() => { setFilterStatus(''); setFilterUser(''); setFilterProject(''); }}
-              className="px-3 py-2 text-sm font-medium text-red-400 hover:bg-red-500/10 rounded-xl transition"
+              key={option.key}
+              type="button"
+              aria-pressed={filterStatus === option.key}
+              onClick={() => list.set({ stav: option.key })}
+              className={`px-3 py-2.5 text-sm font-medium rounded-xl border transition-all whitespace-nowrap ${
+                filterStatus === option.key
+                  ? 'bg-blue-600 text-white border-blue-600'
+                  : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'
+              }`}
             >
-              Resetovat filtry
+              {option.label}
             </button>
-          )}
+          ))}
         </div>
-      )}
+      </ListToolbar>
 
       {filtered.length === 0 ? (
         <EmptyState
-          filtered={!!(search || filterStatus || filterUser || filterProject)}
+          filtered={list.activeCount > 0}
           icon={Inbox}
           emptyTitle="Zatím žádné e-maily"
-          emptyHint="E-maily odeslané ze systému se zobrazí zde."
+          emptyHint="E-maily odeslané ze systému se zobrazí zde. První napíšete tlačítkem „Nový email“ vpravo nahoře."
           filteredTitle="Hledání ani filtrům neodpovídá žádný e-mail"
-          onReset={() => { setSearch(''); setFilterStatus(''); setFilterUser(''); setFilterProject(''); }}
+          onReset={list.reset}
         />
       ) : (
         <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] overflow-hidden">
@@ -320,7 +329,7 @@ export default function EmailingPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.06]">
-                {filtered.map((log) => {
+                {paged.items.map((log) => {
                   const statusConf = STATUS_CONFIG[log.status] || STATUS_CONFIG.queued;
                   const StatusIcon = statusConf.icon;
                   return (
@@ -363,7 +372,7 @@ export default function EmailingPage() {
                       <td className="px-5 py-3">
                         <div className="flex items-center justify-end">
                           <button
-                            onClick={() => setDetailEntry(log)}
+                            onClick={() => openDetail(log)}
                             className="p-1.5 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition opacity-0 group-hover:opacity-100"
                             title="Detail"
                           >
@@ -377,11 +386,10 @@ export default function EmailingPage() {
               </tbody>
             </table>
           </div>
-          <div className="px-5 py-3 border-t border-white/[0.06] bg-white/[0.04]/50 text-xs text-slate-500">
-            Zobrazeno {filtered.length} z {logs.length} záznamů
-          </div>
         </div>
       )}
+
+      <Pagination info={paged} onPage={list.setPage} unit={emailsUnit(paged.total)} />
 
       <EmailComposer
         open={composerOpen}
@@ -484,10 +492,14 @@ export default function EmailingPage() {
               <div className="bg-white/[0.04] px-4 py-2 border-b border-white/10">
                 <span className="text-xs font-semibold text-slate-500">Obsah emailu</span>
               </div>
-              <div
-                className="p-4 prose prose-sm max-w-none max-h-[40vh] overflow-y-auto"
-                dangerouslySetInnerHTML={{ __html: sanitizeHtml(detailEntry.body_html) }}
-              />
+              {detailBody?.id === detailEntry.id ? (
+                <div
+                  className="p-4 prose prose-sm max-w-none max-h-[40vh] overflow-y-auto"
+                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(detailBody.html) }}
+                />
+              ) : (
+                <div className="p-4 text-sm text-slate-500">Načítám obsah…</div>
+              )}
             </div>
           </div>
         )}

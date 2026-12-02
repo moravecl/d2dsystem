@@ -1,12 +1,22 @@
 import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import { sanitizeHtml } from '../../lib/sanitize';
-import { FileText, Plus, CreditCard as Edit2, Trash2, Search, Copy, Code, Eye } from 'lucide-react';
+import { FileText, Plus, CreditCard as Edit2, Trash2, Copy, Code, Eye } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
 import Modal from '../../components/ui/Modal';
 import { useAuth } from '../../contexts/AuthContext';
 import { PLACEHOLDER_REGISTRY } from '../../lib/placeholderEngine';
+import { useListState } from '../../hooks/useListState';
+import type { FilterSchema } from '../../lib/listState';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import EmptyState from '../../components/ui/list/EmptyState';
+
+/** Filtry seznamu uložené v adrese stránky (např. /admin/email-sablony?kategorie=nabidka&q=upominka). */
+const TEMPLATE_FILTERS = {
+ q: { type: 'string' },
+ kategorie: { type: 'string' },
+} satisfies FilterSchema;
 
 interface EmailTemplate {
  id: string;
@@ -49,8 +59,8 @@ export default function EmailTemplatesPage() {
  const { user } = useAuth();
  const [templates, setTemplates] = useState<EmailTemplate[]>([]);
  const [loading, setLoading] = useState(true);
- const [search, setSearch] = useState('');
- const [filterCategory, setFilterCategory] = useState('');
+ const list = useListState(TEMPLATE_FILTERS, { remember: 'admin-email-sablony' });
+ const { q: search, kategorie: filterCategory } = list.values;
  const [showModal, setShowModal] = useState(false);
  const [editing, setEditing] = useState<EmailTemplate | null>(null);
  const [form, setForm] = useState(EMPTY_FORM);
@@ -190,32 +200,32 @@ export default function EmailTemplatesPage() {
  </button>
  </div>
 
- <div className="flex items-center gap-3">
- <div className="relative flex-1 max-w-sm">
- <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"/>
- <input
- value={search}
- onChange={(e) => setSearch(e.target.value)}
- placeholder="Hledat šablony..."
- className="w-full pl-10 pr-4 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 outline-none transition"
- />
- </div>
+ <ListToolbar
+ search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat název nebo předmět…' }}
+ activeCount={list.activeCount}
+ onReset={list.reset}
+ >
  <select
  value={filterCategory}
- onChange={(e) => setFilterCategory(e.target.value)}
- className="px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 outline-none transition"
+ onChange={(e) => list.set({ kategorie: e.target.value })}
+ aria-label="Kategorie"
+ className="px-3 py-2.5 text-sm font-medium rounded-xl border border-white/10 bg-white/[0.04] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
  >
  <option value="">Všechny kategorie</option>
  {CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
  </select>
- </div>
+ </ListToolbar>
 
  {filtered.length === 0 ? (
- <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-12 text-center">
- <FileText className="w-12 h-12 text-slate-400 mx-auto mb-3"/>
- <p className="text-sm font-semibold text-slate-500">Zatím žádné šablony</p>
- <p className="text-xs text-slate-500 mt-1">Vytvořte emailovou šablonu s podporou zástupných znaku</p>
- </div>
+ <EmptyState
+ filtered={templates.length > 0}
+ icon={FileText}
+ emptyTitle="Zatím tu nejsou žádné e-mailové šablony"
+ emptyHint="Šablona může obsahovat zástupné znaky, které se při odeslání doplní údaji klienta a projektu."
+ action={{ label: 'Vytvořit první šablonu', onClick: openCreate }}
+ filteredTitle="Hledání ani kategorii neodpovídá žádná šablona"
+ onReset={list.reset}
+ />
  ) : (
  <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] overflow-hidden">
  <table className="w-full">

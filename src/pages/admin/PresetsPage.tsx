@@ -1,8 +1,9 @@
 import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, X, Check } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, Check, Settings } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
+import EmptyState from '../../components/ui/list/EmptyState';
 import type { DesignPreset, DesignModule } from '../../types/database';
 
 export default function PresetsPage() {
@@ -155,9 +156,14 @@ export default function PresetsPage() {
           );
         })}
         {presets.length === 0 && (
-          <div className="text-center py-16 text-slate-500">
-            <p className="font-extrabold">Zatím žádné presety</p>
-          </div>
+          <EmptyState
+            filtered={false}
+            icon={Settings}
+            emptyTitle="Zatím tu nejsou žádné presety"
+            emptyHint="Preset je přednastavená kombinace rámečku a vložek."
+            action={showForm ? undefined : { label: 'Přidat první preset', onClick: openNew }}
+            filteredTitle="Hledání neodpovídá žádný preset"
+          />
         )}
       </div>
     </div>

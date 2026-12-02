@@ -1,13 +1,29 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, LayoutGrid, LayoutList, Package, Maximize2, Minimize2, Warehouse } from 'lucide-react';
+import { Plus, LayoutGrid, LayoutList, Package, Maximize2, Minimize2, Warehouse } from 'lucide-react';
 import { useHeader } from '../../contexts/HeaderContext';
+import ListToolbar, { FilterChips } from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { paginate, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { formatKc } from '../../lib/money';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import type { Product, Category, Subcategory } from '../../types/database';
 import ProductDetailModal from '../../components/catalog/ProductDetailModal';
-
+/** Filtry seznamu uložené v adrese stránky (např. /katalog?kategorie=…&znacka=ABB). */
+const CATALOG_FILTERS = {
+  q: { type: 'string' },
+  kategorie: { type: 'string' },
+  podkategorie: { type: 'string' },
+  znacka: { type: 'string' },
+  zobrazeni: { type: 'string', default: 'grid' },
+} satisfies FilterSchema;
+const NOT_FILTERS: (keyof typeof CATALOG_FILTERS)[] = ['zobrazeni'];
+const PAGE_SIZE = 50;
+const SELECT_CLASS = 'px-3 py-2.5 text-sm font-medium rounded-xl border border-white/10 bg-white/[0.04] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 max-w-[14rem]';
 
 export default function CatalogListPage() {
   const { setConfig } = useHeader();
@@ -18,11 +34,10 @@ export default function CatalogListPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
-  const [subcategoryFilter, setSubcategoryFilter] = useState('');
-  const [brandFilter, setBrandFilter] = useState('');
-  const [view, setView] = useState<'grid' | 'table'>('grid');
+  const list = useListState(CATALOG_FILTERS, { remember: 'katalog', notFilters: NOT_FILTERS });
+  const { q: search, kategorie: categoryFilter, podkategorie: subcategoryFilter, znacka: brandFilter } = list.values;
+  const view: 'grid' | 'table' = list.values.zobrazeni === 'table' ? 'table' : 'grid';
+  const setView = (mode: 'grid' | 'table') => list.set({ zobrazeni: mode });
   const [cardSize, setCardSize] = useState<'normal' | 'small'>(() => {
     const saved = localStorage.getItem('catalog_card_size');
     return (saved === 'small' || saved === 'normal') ? saved : 'normal';
@@ -36,16 +51,17 @@ export default function CatalogListPage() {
 
   const loadData = useCallback(async () => {
     const [productsRes, categoriesRes, subcategoriesRes, stockRes] = await Promise.all([
-      supabase.from('products').select('*').eq('is_active', true).order('sort_order'),
+      // Produkty a skladové položky po částech (rozhraní vrací nejvýš 1000 řádků na dotaz).
+      fetchAllRows<Product>((from, to) => supabase.from('products').select('*').eq('is_active', true).order('sort_order').order('id').range(from, to)),
       supabase.from('categories').select('*').order('sort_order'),
       supabase.from('subcategories').select('*').order('sort_order'),
-      supabase.from('warehouse_items').select('product_id, quantity, unit').eq('is_active', true).not('product_id', 'is', null),
+      fetchAllRows<{ product_id: string; quantity: number; unit: string }>((from, to) => supabase.from('warehouse_items').select('product_id, quantity, unit').eq('is_active', true).not('product_id', 'is', null).order('id').range(from, to)),
     ]);
-    setProducts((productsRes.data || []) as Product[]);
+    setProducts(productsRes.data);
     setCategories((categoriesRes.data || []) as Category[]);
     setSubcategories((subcategoriesRes.data || []) as Subcategory[]);
     const sm: Record<string, { qty: number; unit: string }> = {};
-    for (const item of (stockRes.data || []) as { product_id: string; quantity: number; unit: string }[]) {
+    for (const item of stockRes.data) {
       if (item.product_id) sm[item.product_id] = { qty: item.quantity, unit: item.unit };
     }
     setStockMap(sm);
@@ -83,79 +99,89 @@ export default function CatalogListPage() {
     return p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q);
   });
 
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
+
   const getCategoryName = (catId: string) => categories.find(c => c.id === catId)?.name || '';
 
   return (
     <div className="space-y-5">
-      <div data-tour="catalog-filter" className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Hledat produkty..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition"
+      <ListToolbar
+        tourId="catalog-filter"
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat název, kód nebo značku…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+        moreCount={brandFilter ? 1 : 0}
+        more={brands.length > 0 ? (
+          <FilterChips
+            label="Značka"
+            options={brands.map((b) => ({ key: b, label: b }))}
+            selected={brandFilter ? [brandFilter] : []}
+            onToggle={(key) => list.set({ znacka: brandFilter === key ? '' : key })}
           />
-        </div>
-        <div className="flex gap-2 items-center flex-wrap">
+        ) : undefined}
+        right={(
+          <>
+            <div className="flex bg-navy-900/50 rounded-lg p-0.5" role="group" aria-label="Zobrazení">
+              <button
+                type="button"
+                aria-pressed={view === 'grid'}
+                aria-label="Dlaždice"
+                title="Dlaždice"
+                onClick={() => setView('grid')}
+                className={`p-2 rounded-md transition ${view === 'grid' ? 'bg-white/[0.07] text-white' : 'text-slate-400 hover:text-slate-200'}`}
+              >
+                <LayoutGrid className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                aria-pressed={view === 'table'}
+                aria-label="Tabulka"
+                title="Tabulka"
+                onClick={() => setView('table')}
+                className={`p-2 rounded-md transition ${view === 'table' ? 'bg-white/[0.07] text-white' : 'text-slate-400 hover:text-slate-200'}`}
+              >
+                <LayoutList className="w-4 h-4" />
+              </button>
+            </div>
+            {view === 'grid' && (
+              <button
+                type="button"
+                onClick={() => setCardSize(cardSize === 'normal' ? 'small' : 'normal')}
+                className="p-2.5 bg-white/[0.07] border border-white/10 rounded-xl text-slate-400 hover:bg-white/[0.12] transition-all"
+                title={cardSize === 'normal' ? 'Zmenšit náhledy' : 'Zvětšit náhledy'}
+                aria-label={cardSize === 'normal' ? 'Zmenšit náhledy' : 'Zvětšit náhledy'}
+              >
+                {cardSize === 'normal' ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              </button>
+            )}
+          </>
+        )}
+      >
+        <select
+          value={categoryFilter}
+          onChange={(e) => list.set({ kategorie: e.target.value, podkategorie: '' })}
+          aria-label="Kategorie"
+          className={SELECT_CLASS}
+        >
+          <option value="">Všechny kategorie</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>{c.name}</option>
+          ))}
+        </select>
+        {filteredSubs.length > 0 && (
           <select
-            value={categoryFilter}
-            onChange={(e) => { setCategoryFilter(e.target.value); setSubcategoryFilter(''); }}
-            className="px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition"
+            value={subcategoryFilter}
+            onChange={(e) => list.set({ podkategorie: e.target.value })}
+            aria-label="Podkategorie"
+            className={SELECT_CLASS}
           >
-            <option value="">Vše kategorie</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>{c.name}</option>
+            <option value="">Všechny podkategorie</option>
+            {filteredSubs.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
             ))}
           </select>
-          {filteredSubs.length > 0 && (
-            <select
-              value={subcategoryFilter}
-              onChange={(e) => setSubcategoryFilter(e.target.value)}
-              className="px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition"
-            >
-              <option value="">Vše podkategorie</option>
-              {filteredSubs.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </select>
-          )}
-          <select
-            value={brandFilter}
-            onChange={(e) => setBrandFilter(e.target.value)}
-            className="px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition"
-          >
-            <option value="">Vše značky</option>
-            {brands.map((b) => (
-              <option key={b} value={b}>{b}</option>
-            ))}
-          </select>
-          <div className="flex bg-navy-800/60 border border-white/[0.08] rounded-xl overflow-hidden">
-            <button
-              onClick={() => setView('grid')}
-              className={`p-2.5 transition-all ${view === 'grid' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-white/[0.04]'}`}
-            >
-              <LayoutGrid className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setView('table')}
-              className={`p-2.5 transition-all ${view === 'table' ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-white/[0.04]'}`}
-            >
-              <LayoutList className="w-4 h-4" />
-            </button>
-          </div>
-          {view === 'grid' && (
-            <button
-              onClick={() => setCardSize(cardSize === 'normal' ? 'small' : 'normal')}
-              className="p-2.5 bg-navy-800/60 border border-white/[0.08] rounded-xl text-slate-500 hover:bg-white/[0.04] transition-all"
-              title={cardSize === 'normal' ? 'Zmenšit náhledy' : 'Zvětšit náhledy'}
-            >
-              {cardSize === 'normal' ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-            </button>
-          )}
-        </div>
-      </div>
+        )}
+      </ListToolbar>
 
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -164,17 +190,21 @@ export default function CatalogListPage() {
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="bg-navy-800/60 rounded-xl border border-white/[0.08] p-12 text-center  shadow-slate-100">
-          <Package className="w-10 h-10 text-slate-200 mx-auto mb-3" />
-          <p className="text-sm font-medium text-slate-500">Žádné produkty</p>
-        </div>
+        <EmptyState
+          filtered={list.activeCount > 0}
+          icon={Package}
+          emptyTitle="Katalog je zatím prázdný"
+          emptyHint={isAdmin ? 'První produkt založíte tlačítkem vpravo nahoře.' : 'Produkty do katalogu přidává správce.'}
+          filteredTitle="Hledání ani filtrům neodpovídá žádný produkt"
+          onReset={list.reset}
+        />
       ) : view === 'grid' ? (
         <div className={`grid gap-4 ${
           cardSize === 'small'
             ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6'
             : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
         }`}>
-          {filtered.map((product) => (
+          {paged.items.map((product) => (
             <div
               key={product.id}
               onClick={() => setSelectedProductId(product.id)}
@@ -235,7 +265,7 @@ export default function CatalogListPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.04]">
-                {filtered.map((product) => (
+                {paged.items.map((product) => (
                   <tr key={product.id} className="hover:bg-blue-500/10 transition-colors group">
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
@@ -269,6 +299,8 @@ export default function CatalogListPage() {
           </div>
         </div>
       )}
+
+      {!loading && <Pagination info={paged} onPage={list.setPage} unit="produktů" />}
 
       {selectedProductId && (
         <ProductDetailModal

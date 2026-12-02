@@ -7,6 +7,12 @@ import { useDesignElementTypes } from '../../hooks/useDesignElementTypes';
 import { disciplineOf, legendCodeOf } from '../../lib/designDisciplines';
 import { coverRoleKey } from '../../lib/designPricing';
 import type { Product } from '../../types/database';
+import { useListState } from '../../hooks/useListState';
+import type { FilterSchema } from '../../lib/listState';
+import EmptyState from '../../components/ui/list/EmptyState';
+
+/** Hledání řady uložené v adrese stránky (např. /admin/design-series-links?q=valena). */
+const SERIES_FILTERS = { q: { type: 'string' } } satisfies FilterSchema;
 
 const FRAME_ROLES = [
   { key: 'frame_1', label: 'Rámeček 1R' },
@@ -45,7 +51,8 @@ export default function DesignSeriesLinksPage() {
   );
 
   const [selectedSeriesId, setSelectedSeriesId] = useState<string | null>(null);
-  const [seriesSearch, setSeriesSearch] = useState('');
+  const list = useListState(SERIES_FILTERS, { remember: 'admin-designove-rady' });
+  const seriesSearch = list.values.q;
   const [productSearch, setProductSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -223,7 +230,7 @@ export default function DesignSeriesLinksPage() {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                 <input
                   value={seriesSearch}
-                  onChange={(e) => setSeriesSearch(e.target.value)}
+                  onChange={(e) => list.set({ q: e.target.value })}
                   placeholder="Hledat designovou řadu..."
                   className="w-full pl-10 pr-4 py-2 rounded-xl border border-white/10 bg-white/[0.06] text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/30"
                 />
@@ -231,10 +238,15 @@ export default function DesignSeriesLinksPage() {
             </div>
             <div className="max-h-[calc(100vh-280px)] overflow-y-auto">
               {filteredSeries.length === 0 ? (
-                <div className="py-12 text-center">
-                  <Layers className="w-10 h-10 text-slate-600 mx-auto mb-2" />
-                  <p className="text-slate-400 text-sm">Žádné designové řady</p>
-                </div>
+                <EmptyState
+                  bare
+                  filtered={designSeriesProducts.length > 0}
+                  icon={Layers}
+                  emptyTitle="Zatím tu nejsou žádné designové řady"
+                  emptyHint="Řadu založíte v Administraci → Položky jako položku druhu „Design řada“."
+                  filteredTitle="Hledání neodpovídá žádná designová řada"
+                  onReset={list.reset}
+                />
               ) : (
                 filteredSeries.map((series) => {
                   const isSelected = selectedSeriesId === series.id;
@@ -361,16 +373,15 @@ export default function DesignSeriesLinksPage() {
                 )}
 
                 {allRoleKeys.length === 0 ? (
-                  <div className="py-16 text-center">
-                    <Package className="w-12 h-12 text-slate-600 mx-auto mb-3" />
-                    <p className="text-slate-400 text-sm">Žádné mapování pro tuto designovou řadu</p>
-                    <button
-                      onClick={() => setShowAddModal(true)}
-                      className="mt-4 px-4 py-2 rounded-xl bg-teal-600 text-white text-sm font-bold hover:bg-teal-700 transition"
-                    >
-                      Přidat první mapování
-                    </button>
-                  </div>
+                  <EmptyState
+                    bare
+                    filtered={false}
+                    icon={Package}
+                    emptyTitle="Řada zatím nemá žádné mapování"
+                    emptyHint="Přiřaďte k ní přístroje, kryty a rámečky."
+                    action={{ label: 'Přidat první mapování', onClick: () => setShowAddModal(true) }}
+                    filteredTitle="Hledání neodpovídá žádné mapování"
+                  />
                 ) : (
                   <div className="divide-y divide-white/5">
                     {allRoleKeys.map((roleKey) => {

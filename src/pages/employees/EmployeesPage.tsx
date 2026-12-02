@@ -1,9 +1,16 @@
 import { useEffect, useState, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Plus, Users, Award, Briefcase, Calendar, CheckCircle2, XCircle, Clock,
   Shield, Palmtree,
 } from 'lucide-react';
-import SortControl, { sortItems, type SortDir } from '../../components/ui/SortControl';
+import SortControl, { sortItems } from '../../components/ui/SortControl';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { formatSort, paginate, parseSort, PAGE_PARAM, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
@@ -55,6 +62,24 @@ const VACATION_STATUS: Record<string, { label: string; color: string }> = {
   rejected: { label: 'Zamítnuto', color: 'text-red-400 bg-red-500/10' },
 };
 
+/**
+ * Filtry uložené v adrese stránky (např. /zamestnanci?tab=vacations&q=novak).
+ * Hledání je společné všem záložkám – hledá hlavně podle jména zaměstnance.
+ */
+const EMPLOYEE_FILTERS = {
+  q: { type: 'string' },
+  razeni: { type: 'string' },
+} satisfies FilterSchema;
+const NOT_FILTERS: (keyof typeof EMPLOYEE_FILTERS)[] = ['razeni'];
+const PAGE_SIZE = 50;
+
+const SEARCH_PLACEHOLDERS: Record<string, string> = {
+  overview: 'Hledat jméno, e-mail nebo roli…',
+  certifications: 'Hledat certifikaci, vydavatele nebo zaměstnance…',
+  equipment: 'Hledat vybavení, sériové číslo nebo zaměstnance…',
+  vacations: 'Hledat zaměstnance, typ nebo poznámku…',
+};
+
 export default function EmployeesPage() {
   const { setConfig } = useHeader();
   const { user } = useAuth();
@@ -64,7 +89,19 @@ export default function EmployeesPage() {
   const [equipment, setEquipment] = useState<Equipment[]>([]);
   const [vacations, setVacations] = useState<Vacation[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('overview');
+  const [params, setParams] = useSearchParams();
+  const tabParam = params.get('tab') ?? '';
+  const activeTab = tabs.some(t => t.key === tabParam) ? tabParam : 'overview';
+  // Přepnutí záložky vrací seznam na první stranu.
+  const setActiveTab = (key: string) => setParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (key === 'overview') next.delete('tab'); else next.set('tab', key);
+    next.delete(PAGE_PARAM);
+    return next;
+  }, { replace: true });
+  const list = useListState(EMPLOYEE_FILTERS, { remember: 'zamestnanci', notFilters: NOT_FILTERS });
+  const search = list.values.q;
+  const { key: sortKey, dir: sortDir } = parseSort(list.values.razeni, 'display_name', 'asc');
   const [showCertModal, setShowCertModal] = useState(false);
   const [showEquipModal, setShowEquipModal] = useState(false);
   const [showVacModal, setShowVacModal] = useState(false);
@@ -73,43 +110,68 @@ export default function EmployeesPage() {
   const [vacForm, setVacForm] = useState({ profile_id: '', start_date: '', end_date: '', type: 'vacation', note: '' });
   const [timeByUser, setTimeByUser] = useState<Record<string, number>>({});
   const [vacationUsedByUser, setVacationUsedByUser] = useState<Record<string, number>>({});
-  const [sortKey, setSortKey] = useState('display_name');
-  const [sortDir, setSortDir] = useState<SortDir>('asc');
 
+  const openCertModal = useCallback(() => {
+    setCertForm({ profile_id: '', name: '', issuer: '', valid_from: '', valid_to: '', document_url: '' });
+    setShowCertModal(true);
+  }, []);
+  const openEquipModal = useCallback(() => {
+    setEquipForm({ profile_id: '', name: '', serial_number: '', assigned_at: new Date().toISOString().split('T')[0] });
+    setShowEquipModal(true);
+  }, []);
+  const userId = user?.id ?? '';
+  const openVacModal = useCallback(() => {
+    setVacForm({ profile_id: userId, start_date: '', end_date: '', type: 'vacation', note: '' });
+    setShowVacModal(true);
+  }, [userId]);
+
+  // Hlavní akce v hlavičce patří k otevřené záložce.
   useEffect(() => {
-    setConfig({ breadcrumbs: [{ label: 'Zaměstnanci' }] });
-  }, [setConfig]);
+    const action = activeTab === 'certifications' ? { label: 'Nová certifikace', onClick: openCertModal }
+      : activeTab === 'equipment' ? { label: 'Přidat vybavení', onClick: openEquipModal }
+      : activeTab === 'vacations' ? { label: 'Nový záznam', onClick: openVacModal }
+      : null;
+    setConfig({
+      breadcrumbs: [{ label: 'Zaměstnanci' }],
+      primaryAction: action ? { ...action, icon: <Plus className="w-4 h-4" /> } : undefined,
+    });
+  }, [setConfig, activeTab, openCertModal, openEquipModal, openVacModal]);
 
   const loadData = useCallback(async () => {
     const currentYear = new Date().getFullYear();
     const yearStart = `${currentYear}-01-01`;
     const yearEnd = `${currentYear}-12-31`;
 
+    // Po částech: rozhraní vrací nejvýš 1000 řádků na dotaz, takže odpracované hodiny
+    // a čerpaná dovolená se dřív sčítaly jen z první tisícovky záznamů.
     const [profRes, certRes, equipRes, vacRes, timeRes, attendanceRes] = await Promise.all([
       supabase.from('profiles').select('*'),
-      supabase.from('employee_certifications').select('*').order('valid_to', { ascending: true }),
-      supabase.from('employee_equipment').select('*').order('assigned_at', { ascending: false }),
-      supabase.from('employee_vacations').select('*').order('start_date', { ascending: false }),
-      supabase.from('time_entries').select('user_id, duration_minutes'),
-      supabase.from('attendance_records')
+      fetchAllRows<Certification>((from, to) => supabase.from('employee_certifications').select('*').order('valid_to', { ascending: true }).order('id').range(from, to)),
+      fetchAllRows<Equipment>((from, to) => supabase.from('employee_equipment').select('*').order('assigned_at', { ascending: false }).order('id').range(from, to)),
+      fetchAllRows<Vacation>((from, to) => supabase.from('employee_vacations').select('*').order('start_date', { ascending: false }).order('id').range(from, to)),
+      fetchAllRows<{ user_id: string; duration_minutes: number }>((from, to) => supabase.from('time_entries').select('user_id, duration_minutes').order('id').range(from, to)),
+      fetchAllRows<{ employee_id: string; date: string; leave_type: string }>((from, to) => supabase.from('attendance_records')
         .select('employee_id, date, leave_type')
         .eq('leave_type', 'vacation')
         .gte('date', yearStart)
-        .lte('date', yearEnd),
+        .lte('date', yearEnd)
+        .order('date')
+        .order('id')
+        .range(from, to)),
     ]);
     setProfiles((profRes.data || []) as (Profile & { is_employee?: boolean; vacation_days_per_year?: number })[]);
-    setCertifications((certRes.data || []) as Certification[]);
-    setEquipment((equipRes.data || []) as Equipment[]);
-    setVacations((vacRes.data || []) as Vacation[]);
+    setCertifications(certRes.data);
+    setEquipment(equipRes.data);
+    setVacations(vacRes.data);
 
     const byUser: Record<string, number> = {};
-    ((timeRes.data || []) as any[]).forEach(e => {
+    timeRes.data.forEach(e => {
       byUser[e.user_id] = (byUser[e.user_id] || 0) + e.duration_minutes;
     });
     setTimeByUser(byUser);
 
     const vacUsed: Record<string, number> = {};
-    ((attendanceRes.data || []) as any[]).forEach(r => {
+    attendanceRes.data.forEach(r => {
       vacUsed[r.employee_id] = (vacUsed[r.employee_id] || 0) + 1;
     });
     setVacationUsedByUser(vacUsed);
@@ -175,6 +237,22 @@ export default function EmployeesPage() {
     return diff > 0 && diff < 30 * 24 * 60 * 60 * 1000;
   });
 
+  // Hledání a stránkování otevřené záložky.
+  const q = search.trim().toLowerCase();
+  const matches = (...parts: (string | null | undefined)[]) => !q || parts.some(part => (part || '').toLowerCase().includes(q));
+  const filteredProfiles = sortItems(
+    profiles.filter(p => matches(p.display_name, p.email, p.role)),
+    sortKey,
+    sortDir,
+  ) as (typeof profiles[0] & { vacation_days_per_year?: number })[];
+  const filteredCerts = certifications.filter(c => matches(c.name, c.issuer, getProfileName(c.profile_id)));
+  const filteredEquipment = equipment.filter(e => matches(e.name, e.serial_number, getProfileName(e.profile_id)));
+  const filteredVacations = vacations.filter(v => matches(getProfileName(v.profile_id), VACATION_TYPES[v.type] || v.type, v.note));
+  const pagedProfiles = paginate(filteredProfiles, list.page, PAGE_SIZE);
+  const pagedCerts = paginate(filteredCerts, list.page, PAGE_SIZE);
+  const pagedEquipment = paginate(filteredEquipment, list.page, PAGE_SIZE);
+  const pagedVacations = paginate(filteredVacations, list.page, PAGE_SIZE);
+
   if (loading) return <div className="space-y-4">{[1, 2].map(i => <div key={i} className="h-32 bg-navy-700/50 rounded-xl border border-white/[0.08] animate-pulse" />)}</div>;
 
   return (
@@ -207,24 +285,41 @@ export default function EmployeesPage() {
 
       <div data-tour="employees-tabs-section" className="bg-navy-800/60 backdrop-blur-sm rounded-xl border border-white/[0.08] panel-3d">
         <Tabs tabs={tabs} active={activeTab} onChange={setActiveTab} />
-        <div className="p-5">
+        <div className="p-5 space-y-4">
+          <ListToolbar
+            bare
+            search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: SEARCH_PLACEHOLDERS[activeTab] }}
+            activeCount={list.activeCount}
+            onReset={list.reset}
+            right={activeTab === 'overview' ? (
+              <SortControl
+                options={[
+                  { key: 'display_name', label: 'Jméno' },
+                  { key: 'email', label: 'Email' },
+                  { key: 'role', label: 'Role' },
+                ]}
+                sortKey={sortKey}
+                sortDir={sortDir}
+                onChange={(k, d) => list.set({ razeni: k === 'display_name' && d === 'asc' ? '' : formatSort(k, d) })}
+              />
+            ) : undefined}
+          />
+
           {activeTab === 'overview' && (
             <div className="space-y-4">
-              <div className="flex justify-end">
-                <SortControl
-                  options={[
-                    { key: 'display_name', label: 'Jméno' },
-                    { key: 'email', label: 'Email' },
-                    { key: 'role', label: 'Role' },
-                  ]}
-                  sortKey={sortKey}
-                  sortDir={sortDir}
-                  onChange={(k, d) => { setSortKey(k); setSortDir(d); }}
+              {filteredProfiles.length === 0 && (
+                <EmptyState
+                  bare
+                  filtered={list.activeCount > 0}
+                  icon={Users}
+                  emptyTitle="Zatím tu nejsou žádní zaměstnanci"
+                  filteredTitle="Hledání neodpovídá žádný zaměstnanec"
+                  onReset={list.reset}
                 />
-              </div>
-              {(sortItems(profiles, sortKey, sortDir) as (typeof profiles[0] & { vacation_days_per_year?: number })[]).map(p => {
+              )}
+              {pagedProfiles.items.map(p => {
                 const vacUsed = vacationUsedByUser[p.id] || 0;
-                const vacTotal = (p as any).vacation_days_per_year || 20;
+                const vacTotal = p.vacation_days_per_year || 20;
                 const vacRemaining = Math.max(0, vacTotal - vacUsed);
                 return (
                   <div key={p.id} className="flex items-center gap-4 p-4 rounded-xl border border-white/[0.06] hover:border-white/[0.10] hover:bg-white/[0.04] transition group">
@@ -246,97 +341,128 @@ export default function EmployeesPage() {
                   </div>
                 );
               })}
+              <Pagination info={pagedProfiles} onPage={list.setPage} unit="zaměstnanců" />
             </div>
           )}
 
           {activeTab === 'certifications' && (
             <div className="space-y-4">
-              <div className="flex justify-end">
-                <button onClick={() => { setCertForm({ profile_id: '', name: '', issuer: '', valid_from: '', valid_to: '', document_url: '' }); setShowCertModal(true); }} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition"><Plus className="w-4 h-4" /> Nová certifikace</button>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead><tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wider border-b border-white/[0.08]">
-                    <th className="pb-3 pr-4">Zaměstnanec</th><th className="pb-3 pr-4">Certifikace</th><th className="pb-3 pr-4">Vydavatel</th><th className="pb-3 pr-4">Platnost do</th><th className="pb-3">Stav</th>
-                  </tr></thead>
-                  <tbody className="divide-y divide-white/[0.06]">
-                    {certifications.map(c => {
-                      const expired = c.valid_to && new Date(c.valid_to) < new Date();
-                      const expiring = c.valid_to && !expired && (new Date(c.valid_to).getTime() - Date.now()) < 30 * 24 * 60 * 60 * 1000;
-                      return (
-                        <tr key={c.id} className="hover:bg-white/[0.04] transition">
-                          <td className="py-3 pr-4 font-semibold text-white">{getProfileName(c.profile_id)}</td>
-                          <td className="py-3 pr-4 text-slate-300">{c.name}</td>
-                          <td className="py-3 pr-4 text-slate-400">{c.issuer}</td>
-                          <td className="py-3 pr-4 text-slate-400">{c.valid_to ? new Date(c.valid_to).toLocaleDateString('cs-CZ') : 'Bezlimitní'}</td>
-                          <td className="py-3">
-                            {expired ? <span className="text-[10px] font-bold text-red-400 bg-red-500/10 px-2 py-0.5 rounded">Expirovaná</span>
-                              : expiring ? <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">Brzy expiruje</span>
-                              : <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">Platná</span>}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                {certifications.length === 0 && <div className="text-center py-12 text-sm text-slate-500">Žádné certifikace</div>}
-              </div>
+              {filteredCerts.length === 0 ? (
+                <EmptyState
+                  bare
+                  filtered={list.activeCount > 0}
+                  icon={Award}
+                  emptyTitle="Zatím tu nejsou žádné certifikace"
+                  emptyHint="Evidujte školení a oprávnění zaměstnanců včetně platnosti."
+                  action={{ label: 'Přidat certifikaci', onClick: openCertModal }}
+                  filteredTitle="Hledání neodpovídá žádná certifikace"
+                  onReset={list.reset}
+                />
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead><tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wider border-b border-white/[0.08]">
+                      <th className="pb-3 pr-4">Zaměstnanec</th><th className="pb-3 pr-4">Certifikace</th><th className="pb-3 pr-4">Vydavatel</th><th className="pb-3 pr-4">Platnost do</th><th className="pb-3">Stav</th>
+                    </tr></thead>
+                    <tbody className="divide-y divide-white/[0.06]">
+                      {pagedCerts.items.map(c => {
+                        const expired = c.valid_to && new Date(c.valid_to) < new Date();
+                        const expiring = c.valid_to && !expired && (new Date(c.valid_to).getTime() - Date.now()) < 30 * 24 * 60 * 60 * 1000;
+                        return (
+                          <tr key={c.id} className="hover:bg-white/[0.04] transition">
+                            <td className="py-3 pr-4 font-semibold text-white">{getProfileName(c.profile_id)}</td>
+                            <td className="py-3 pr-4 text-slate-300">{c.name}</td>
+                            <td className="py-3 pr-4 text-slate-400">{c.issuer}</td>
+                            <td className="py-3 pr-4 text-slate-400">{c.valid_to ? new Date(c.valid_to).toLocaleDateString('cs-CZ') : 'Bezlimitní'}</td>
+                            <td className="py-3">
+                              {expired ? <span className="text-[10px] font-bold text-red-400 bg-red-500/10 px-2 py-0.5 rounded">Expirovaná</span>
+                                : expiring ? <span className="text-[10px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">Brzy expiruje</span>
+                                : <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">Platná</span>}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <Pagination info={pagedCerts} onPage={list.setPage} unit="certifikací" />
             </div>
           )}
 
           {activeTab === 'equipment' && (
             <div className="space-y-4">
-              <div className="flex justify-end">
-                <button onClick={() => { setEquipForm({ profile_id: '', name: '', serial_number: '', assigned_at: new Date().toISOString().split('T')[0] }); setShowEquipModal(true); }} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition"><Plus className="w-4 h-4" /> Přidat vybavení</button>
-              </div>
-              <div className="space-y-2">
-                {equipment.map(e => (
-                  <div key={e.id} className="flex items-center gap-4 p-3 rounded-lg border border-white/[0.06] hover:bg-white/[0.04] transition">
-                    <Briefcase className="w-5 h-5 text-slate-500 shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-semibold text-white">{e.name}</div>
-                      <div className="text-xs text-slate-400">{e.serial_number ? `SN: ${e.serial_number} | ` : ''}{getProfileName(e.profile_id)}</div>
+              {filteredEquipment.length === 0 ? (
+                <EmptyState
+                  bare
+                  filtered={list.activeCount > 0}
+                  icon={Briefcase}
+                  emptyTitle="Zatím není přiřazené žádné vybavení"
+                  emptyHint="Zapište, komu jste svěřili nářadí, telefon nebo notebook."
+                  action={{ label: 'Přidat vybavení', onClick: openEquipModal }}
+                  filteredTitle="Hledání neodpovídá žádné vybavení"
+                  onReset={list.reset}
+                />
+              ) : (
+                <div className="space-y-2">
+                  {pagedEquipment.items.map(e => (
+                    <div key={e.id} className="flex items-center gap-4 p-3 rounded-lg border border-white/[0.06] hover:bg-white/[0.04] transition">
+                      <Briefcase className="w-5 h-5 text-slate-500 shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-semibold text-white">{e.name}</div>
+                        <div className="text-xs text-slate-400">{e.serial_number ? `SN: ${e.serial_number} | ` : ''}{getProfileName(e.profile_id)}</div>
+                      </div>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${e.returned_at ? 'text-slate-400 bg-white/[0.07]' : 'text-emerald-400 bg-emerald-500/10'}`}>
+                        {e.returned_at ? 'Vráceno' : 'Aktivní'}
+                      </span>
                     </div>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${e.returned_at ? 'text-slate-400 bg-white/[0.07]' : 'text-emerald-400 bg-emerald-500/10'}`}>
-                      {e.returned_at ? 'Vráceno' : 'Aktivní'}
-                    </span>
-                  </div>
-                ))}
-                {equipment.length === 0 && <div className="text-center py-12 text-sm text-slate-500">Žádné vybavení</div>}
-              </div>
+                  ))}
+                </div>
+              )}
+              <Pagination info={pagedEquipment} onPage={list.setPage} unit="položek" />
             </div>
           )}
 
           {activeTab === 'vacations' && (
             <div className="space-y-4">
-              <div className="flex justify-end">
-                <button onClick={() => { setVacForm({ profile_id: user!.id, start_date: '', end_date: '', type: 'vacation', note: '' }); setShowVacModal(true); }} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition"><Plus className="w-4 h-4" /> Nový záznam</button>
-              </div>
-              <div className="space-y-2">
-                {vacations.map(v => {
-                  const st = VACATION_STATUS[v.status] || VACATION_STATUS.pending;
-                  return (
-                    <div key={v.id} className="flex items-center gap-4 p-3 rounded-lg border border-white/[0.06] hover:bg-white/[0.04] transition">
-                      <Calendar className="w-5 h-5 text-slate-500 shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-semibold text-white">{getProfileName(v.profile_id)}</div>
-                        <div className="text-xs text-slate-400">
-                          {VACATION_TYPES[v.type] || v.type} | {new Date(v.start_date).toLocaleDateString('cs-CZ')} - {new Date(v.end_date).toLocaleDateString('cs-CZ')}
-                          {v.note ? ` | ${v.note}` : ''}
+              {filteredVacations.length === 0 ? (
+                <EmptyState
+                  bare
+                  filtered={list.activeCount > 0}
+                  icon={Calendar}
+                  emptyTitle="Zatím tu nejsou žádné záznamy o dovolené"
+                  emptyHint="Žádosti o dovolenou, nemoc a osobní volno se tu schvalují."
+                  action={{ label: 'Nový záznam', onClick: openVacModal }}
+                  filteredTitle="Hledání neodpovídá žádný záznam"
+                  onReset={list.reset}
+                />
+              ) : (
+                <div className="space-y-2">
+                  {pagedVacations.items.map(v => {
+                    const st = VACATION_STATUS[v.status] || VACATION_STATUS.pending;
+                    return (
+                      <div key={v.id} className="flex items-center gap-4 p-3 rounded-lg border border-white/[0.06] hover:bg-white/[0.04] transition">
+                        <Calendar className="w-5 h-5 text-slate-500 shrink-0" />
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-semibold text-white">{getProfileName(v.profile_id)}</div>
+                          <div className="text-xs text-slate-400">
+                            {VACATION_TYPES[v.type] || v.type} | {new Date(v.start_date).toLocaleDateString('cs-CZ')} - {new Date(v.end_date).toLocaleDateString('cs-CZ')}
+                            {v.note ? ` | ${v.note}` : ''}
+                          </div>
                         </div>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${st.color}`}>{st.label}</span>
+                        {v.status === 'pending' && (
+                          <div className="flex items-center gap-1">
+                            <button onClick={() => handleApproveVacation(v.id, 'approved')} className="p-1.5 rounded-lg hover:bg-emerald-500/10 text-slate-500 hover:text-emerald-500 transition"><CheckCircle2 className="w-4 h-4" /></button>
+                            <button onClick={() => handleApproveVacation(v.id, 'rejected')} className="p-1.5 rounded-lg hover:bg-red-500/10 text-slate-500 hover:text-red-400 transition"><XCircle className="w-4 h-4" /></button>
+                          </div>
+                        )}
                       </div>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${st.color}`}>{st.label}</span>
-                      {v.status === 'pending' && (
-                        <div className="flex items-center gap-1">
-                          <button onClick={() => handleApproveVacation(v.id, 'approved')} className="p-1.5 rounded-lg hover:bg-emerald-500/10 text-slate-500 hover:text-emerald-500 transition"><CheckCircle2 className="w-4 h-4" /></button>
-                          <button onClick={() => handleApproveVacation(v.id, 'rejected')} className="p-1.5 rounded-lg hover:bg-red-500/10 text-slate-500 hover:text-red-400 transition"><XCircle className="w-4 h-4" /></button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-                {vacations.length === 0 && <div className="text-center py-12 text-sm text-slate-500">Žádné záznamy</div>}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
+              <Pagination info={pagedVacations} onPage={list.setPage} unit="záznamů" />
             </div>
           )}
         </div>

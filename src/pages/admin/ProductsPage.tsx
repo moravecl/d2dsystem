@@ -1,32 +1,52 @@
 import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, Search, Eye, EyeOff, Copy, FileSpreadsheet } from 'lucide-react';
+import { Plus, Pencil, Trash2, Eye, EyeOff, Copy, FileSpreadsheet, Package } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { fetchAllRows } from '../../lib/fetchAll';
+import { useListState } from '../../hooks/useListState';
+import { paginate, type FilterSchema } from '../../lib/listState';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
 import { useToast } from '../../components/ui/Toast';
 import type { Product, Category, Subcategory } from '../../types/database';
 import ProductForm from '../../components/admin/ProductForm';
 import ProductImport from '../../components/admin/ProductImport';
+
+/** Filtry seznamu uložené v adrese stránky (např. /admin/products?q=jistic&kategorie=…). */
+const PRODUCT_FILTERS = {
+  q: { type: 'string' },
+  kategorie: { type: 'string' },
+  podkategorie: { type: 'string' },
+} satisfies FilterSchema;
+const PAGE_SIZE = 50;
+const SELECT_CLASS = 'px-3 py-2.5 text-sm font-medium rounded-xl border border-white/10 bg-white/[0.04] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 max-w-[14rem]';
+
+function productsUnit(count: number): string {
+  if (count === 1) return 'položka';
+  return count >= 2 && count <= 4 ? 'položky' : 'položek';
+}
 
 export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [catFilter, setCatFilter] = useState('');
-  const [subCatFilter, setSubCatFilter] = useState('');
+  const list = useListState(PRODUCT_FILTERS, { remember: 'admin-polozky' });
+  const { q: search, kategorie: catFilter, podkategorie: subCatFilter } = list.values;
   const [showForm, setShowForm] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [editProduct, setEditProduct] = useState<Product | null>(null);
   const { toast } = useToast();
 
   const load = async () => {
+    // Položky po částech, aby katalog nekončil na tisícím řádku.
     const [{ data: prods }, { data: cats }, { data: subs }] = await Promise.all([
-      supabase.from('products').select('*').order('sort_order'),
+      fetchAllRows<Product>((from, to) => supabase.from('products').select('*').order('sort_order').order('id').range(from, to)),
       supabase.from('categories').select('*').order('sort_order'),
       supabase.from('subcategories').select('*').order('sort_order'),
     ]);
-    setProducts(prods ?? []);
+    setProducts(prods);
     setCategories(cats ?? []);
     setSubcategories(subs ?? []);
     setLoading(false);
@@ -36,11 +56,13 @@ export default function ProductsPage() {
 
   const filtered = products.filter((p) => {
     const q = search.toLowerCase();
-    const matchesSearch = !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q);
+    const matchesSearch = !q || [p.name, p.code, p.brand].some((value) => (value ?? '').toLowerCase().includes(q));
     const matchesCat = !catFilter || p.category_id === catFilter;
     const matchesSubCat = !subCatFilter || p.subcategory_id === subCatFilter;
     return matchesSearch && matchesCat && matchesSubCat;
   });
+
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
 
   const catName = (id: string) => categories.find((c) => c.id === id)?.name ?? '—';
   const subCatName = (id: string | null) => id ? subcategories.find((s) => s.id === id)?.name ?? '' : '';
@@ -120,27 +142,39 @@ export default function ProductsPage() {
         </div>
       </div>
 
-      <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-4 mb-6 flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 font-semibold focus:outline-none focus:ring-4 focus:ring-blue-500/20 focus:border-blue-500/50"
-            placeholder="Hledat dle názvu, kódu, značky..." />
-        </div>
-        <select value={catFilter} onChange={(e) => { setCatFilter(e.target.value); setSubCatFilter(''); }}
-          className="px-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white font-extrabold focus:outline-none focus:ring-4 focus:ring-blue-500/20 focus:border-blue-500/50">
-          <option value="">Vše kategorie</option>
-          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        {filteredSubcategories.length > 0 && (
-          <select value={subCatFilter} onChange={(e) => setSubCatFilter(e.target.value)}
-            className="px-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white font-extrabold focus:outline-none focus:ring-4 focus:ring-blue-500/20 focus:border-blue-500/50">
-            <option value="">Vše podkategorie</option>
-            {filteredSubcategories.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+      <div className="mb-6">
+        <ListToolbar
+          search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat dle názvu, kódu, značky…' }}
+          activeCount={list.activeCount}
+          onReset={list.reset}
+        >
+          <select value={catFilter} onChange={(e) => list.set({ kategorie: e.target.value, podkategorie: '' })}
+            aria-label="Kategorie" className={SELECT_CLASS}>
+            <option value="">Všechny kategorie</option>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-        )}
+          {filteredSubcategories.length > 0 && (
+            <select value={subCatFilter} onChange={(e) => list.set({ podkategorie: e.target.value })}
+              aria-label="Podkategorie" className={SELECT_CLASS}>
+              <option value="">Všechny podkategorie</option>
+              {filteredSubcategories.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          )}
+        </ListToolbar>
       </div>
 
+      {filtered.length === 0 ? (
+        <EmptyState
+          filtered={list.activeCount > 0}
+          icon={Package}
+          emptyTitle="Zatím tu nejsou žádné položky"
+          emptyHint="Přidejte první položku ručně, nebo jich víc naráz nahrajte tlačítkem „Import z XLS“."
+          action={{ label: 'Přidat položku', onClick: openNew }}
+          filteredTitle="Hledání ani filtru neodpovídá žádná položka"
+          onReset={list.reset}
+        />
+      ) : (
+      <>
       <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -156,7 +190,7 @@ export default function ProductsPage() {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((p) => (
+              {paged.items.map((p) => (
                 <tr key={p.id} className="border-b border-white/[0.06] hover:bg-white/[0.04] transition">
                   <td className="p-4">
                     <div className="flex items-center gap-3">
@@ -199,17 +233,15 @@ export default function ProductsPage() {
                   </td>
                 </tr>
               ))}
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-500 font-extrabold">
-                    Žádné položky nenalezeny
-                  </td>
-                </tr>
-              )}
             </tbody>
           </table>
         </div>
       </div>
+      <div className="mt-4">
+        <Pagination info={paged} onPage={list.setPage} unit={productsUnit(paged.total)} />
+      </div>
+      </>
+      )}
     </div>
   );
 }

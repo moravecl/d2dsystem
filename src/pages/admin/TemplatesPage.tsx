@@ -1,19 +1,29 @@
 import { useState, useEffect } from 'react';
 import { sanitizeHtml } from '../../lib/sanitize';
-import { FileText, Plus, Search, Edit2, Trash2, Eye, Copy } from 'lucide-react';
+import { FileText, Plus, Edit2, Trash2, Eye, Copy } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
 import Modal from '../../components/ui/Modal';
 import TemplateEditorModal from '../../components/documents/TemplateEditorModal';
 import { TEMPLATE_TYPE_LABELS } from '../../lib/placeholderEngine';
 import type { DocumentTemplate, DocumentTemplateType } from '../../types/database';
+import { useListState } from '../../hooks/useListState';
+import type { FilterSchema } from '../../lib/listState';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import EmptyState from '../../components/ui/list/EmptyState';
+
+/** Filtry seznamu uložené v adrese stránky (např. /admin/templates?typ=checklist&q=predani). */
+const TEMPLATE_FILTERS = {
+  q: { type: 'string' },
+  typ: { type: 'string' },
+} satisfies FilterSchema;
 
 export default function TemplatesPage() {
   const { toast } = useToast();
   const [templates, setTemplates] = useState<DocumentTemplate[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [filterType, setFilterType] = useState<string>('');
+  const list = useListState(TEMPLATE_FILTERS, { remember: 'admin-sablony-dokumentu' });
+  const { q: search, typ: filterType } = list.values;
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<DocumentTemplate | null>(null);
   const [previewTemplate, setPreviewTemplate] = useState<DocumentTemplate | null>(null);
@@ -100,35 +110,34 @@ export default function TemplatesPage() {
         </button>
       </div>
 
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Hledat šablonu..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          />
-        </div>
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat šablonu…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+      >
         <select
           value={filterType}
-          onChange={e => setFilterType(e.target.value)}
-          className="px-3 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+          onChange={e => list.set({ typ: e.target.value })}
+          aria-label="Typ šablony"
+          className="px-3 py-2.5 text-sm font-medium rounded-xl border border-white/10 bg-white/[0.04] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
         >
           <option value="">Všechny typy</option>
           {Object.entries(TEMPLATE_TYPE_LABELS).map(([k, v]) => (
             <option key={k} value={k}>{v}</option>
           ))}
         </select>
-      </div>
+      </ListToolbar>
 
       {filtered.length === 0 ? (
-        <div className="text-center py-16">
-          <FileText className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <p className="text-sm text-slate-400">
-            {templates.length === 0 ? 'Zatím žádné šablony. Vytvořte první!' : 'Žádné šablony neodpovídají filtru'}
-          </p>
-        </div>
+        <EmptyState
+          filtered={templates.length > 0}
+          icon={FileText}
+          emptyTitle="Zatím tu nejsou žádné šablony dokumentů"
+          emptyHint="Ze šablon se v projektech generují zápisy, předávací a servisní protokoly."
+          action={{ label: 'Vytvořit první šablonu', onClick: () => { setEditingTemplate(null); setEditorOpen(true); } }}
+          filteredTitle="Hledání ani typu neodpovídá žádná šablona"
+          onReset={list.reset}
+        />
       ) : (
         <div className="bg-navy-800/60 rounded-xl border border-white/[0.08] divide-y divide-white/[0.06]">
           {filtered.map(tpl => (

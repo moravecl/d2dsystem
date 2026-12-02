@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, GripVertical, X, Check, Tags } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
+import EmptyState from '../../components/ui/list/EmptyState';
 
 interface ProjectType {
   id: string;
@@ -237,13 +238,14 @@ export default function ProjectTypesPage() {
           ))}
         </div>
       ) : types.length === 0 ? (
-        <div className="bg-navy-800/60 rounded-2xl border border-dashed border-slate-300 p-16 text-center">
-          <div className="w-14 h-14 rounded-2xl bg-white/[0.04] flex items-center justify-center mx-auto mb-4">
-            <Tags className="w-7 h-7 text-slate-300" />
-          </div>
-          <p className="text-sm font-medium text-slate-400">Žádné typy projektů</p>
-          <p className="text-xs text-slate-300 mt-1">Přidejte první typ tlačítkem výše</p>
-        </div>
+        <EmptyState
+          filtered={false}
+          icon={Tags}
+          emptyTitle="Zatím tu nejsou žádné typy projektů"
+          emptyHint="Typy (FVE, tepelné čerpadlo, elektroinstalace…) se vybírají u každého projektu."
+          action={showForm ? undefined : { label: 'Přidat první typ', onClick: openNew }}
+          filteredTitle="Hledání neodpovídá žádný typ projektu"
+        />
       ) : (
         <div className="bg-navy-800/60 rounded-2xl border border-white/10 overflow-hidden ">
           {types.map((pt, index) => {

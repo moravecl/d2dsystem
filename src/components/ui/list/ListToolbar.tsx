@@ -17,18 +17,20 @@ interface ListToolbarProps {
   right?: ReactNode;
   /** Atribut pro průvodce aplikací. */
   tourId?: string;
+  /** true = bez vlastního rámečku (lišta uvnitř karty, např. pod záložkami). */
+  bare?: boolean;
 }
 
 /**
  * Jednotný řádek nad seznamem: hledání, hlavní filtry, „Další filtry“, řazení.
  * Hlavní akce stránky (Nový …) sem nepatří, ta je v hlavičce.
  */
-export default function ListToolbar({ search, children, more, moreCount = 0, activeCount, onReset, right, tourId }: ListToolbarProps) {
+export default function ListToolbar({ search, children, more, moreCount = 0, activeCount, onReset, right, tourId, bare }: ListToolbarProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
 
   return (
-    <div data-tour={tourId} className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-3 sm:p-4">
+    <div data-tour={tourId} className={bare ? undefined : 'bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-3 sm:p-4'}>
       <div className="flex flex-wrap items-center gap-2">
         {search && (
           <div className="relative flex-1 min-w-[12rem]">

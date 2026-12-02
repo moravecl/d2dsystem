@@ -1,9 +1,7 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   HardHat,
-  Search,
-  ArrowUpDown,
   LayoutGrid,
   List,
   ArrowRight,
@@ -12,19 +10,30 @@ import {
   Clock,
   Banknote,
   BookOpen,
-  Filter,
 } from 'lucide-react';
+import SortControl, { sortItems } from '../components/ui/SortControl';
+import ListToolbar from '../components/ui/list/ListToolbar';
+import Pagination from '../components/ui/list/Pagination';
+import EmptyState from '../components/ui/list/EmptyState';
+import { useListState } from '../hooks/useListState';
+import { formatSort, paginate, parseSort, toggleInList, type FilterSchema } from '../lib/listState';
 import { useHeader } from '../contexts/HeaderContext';
 import { useExecutionProjects } from '../hooks/useExecutionProjects';
-import type { ExecutionProject } from '../hooks/useExecutionProjects';
 import ExecutionProjectCard from '../components/execution/ExecutionProjectCard';
 import ExecutionStatsBar from '../components/execution/ExecutionStatsBar';
 
-type SortKey = 'updated' | 'name' | 'deadline' | 'hours' | 'budget';
 type ViewMode = 'grid' | 'list';
 type JobStatus = 'ready' | 'in_progress' | 'paused';
 
-const STORAGE_KEY = 'execution_status_filters';
+/** Filtry Realizace uložené v adrese stránky (např. /realizace?stav=in_progress&zobrazeni=list). */
+const EXECUTION_FILTERS = {
+  q: { type: 'string' },
+  stav: { type: 'list' },
+  razeni: { type: 'string' },
+  zobrazeni: { type: 'string', default: 'grid' },
+} satisfies FilterSchema;
+const NOT_FILTERS: (keyof typeof EXECUTION_FILTERS)[] = ['razeni', 'zobrazeni'];
+const PAGE_SIZE = 50;
 
 const ALL_STATUSES: JobStatus[] = ['ready', 'in_progress', 'paused'];
 
@@ -34,47 +43,19 @@ const statusFilterOptions: { key: JobStatus; label: string; dot: string }[] = [
   { key: 'paused', label: 'Pozastaveno', dot: 'bg-orange-400' },
 ];
 
-function loadSavedFilters(): Set<JobStatus> {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      const arr = JSON.parse(saved) as string[];
-      const valid = arr.filter(s => ALL_STATUSES.includes(s as JobStatus)) as JobStatus[];
-      if (valid.length > 0) return new Set(valid);
-    }
-  } catch {}
-  return new Set(ALL_STATUSES);
-}
-
-const sortOptions: { key: SortKey; label: string }[] = [
-  { key: 'updated', label: 'Poslední aktivita' },
-  { key: 'name', label: 'Název A-Z' },
-  { key: 'deadline', label: 'Deadline' },
-  { key: 'hours', label: 'Odpracováno' },
-  { key: 'budget', label: 'Rozpočet' },
+const sortOptions = [
+  { key: 'updated_at', label: 'Poslední aktivita' },
+  { key: 'project_name', label: 'Název' },
+  { key: 'deadline', label: 'Termín' },
+  { key: 'total_work_minutes', label: 'Odpracováno' },
+  { key: 'approved_budget', label: 'Rozpočet' },
 ];
+/** Řazení, u kterých dává smysl začít od největší (nejnovější) hodnoty. */
+const DESC_FIRST = new Set(['updated_at', 'total_work_minutes', 'approved_budget']);
 
-function sortProjects(projects: ExecutionProject[], key: SortKey): ExecutionProject[] {
-  const sorted = [...projects];
-  switch (key) {
-    case 'updated':
-      return sorted.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-    case 'name':
-      return sorted.sort((a, b) => a.project_name.localeCompare(b.project_name, 'cs'));
-    case 'deadline':
-      return sorted.sort((a, b) => {
-        if (!a.deadline && !b.deadline) return 0;
-        if (!a.deadline) return 1;
-        if (!b.deadline) return -1;
-        return a.deadline.localeCompare(b.deadline);
-      });
-    case 'hours':
-      return sorted.sort((a, b) => b.total_work_minutes - a.total_work_minutes);
-    case 'budget':
-      return sorted.sort((a, b) => b.approved_budget - a.approved_budget);
-    default:
-      return sorted;
-  }
+function jobsUnit(count: number): string {
+  if (count === 1) return 'zakázka';
+  return count >= 2 && count <= 4 ? 'zakázky' : 'zakázek';
 }
 
 function formatHoursShort(minutes: number): string {
@@ -94,30 +75,19 @@ export default function ExecutionPage() {
   const { setConfig } = useHeader();
   const navigate = useNavigate();
   const { projects, loading } = useExecutionProjects();
-  const [search, setSearch] = useState('');
-  const [sortKey, setSortKey] = useState<SortKey>('updated');
-  const [showSortMenu, setShowSortMenu] = useState(false);
-  const [viewMode, setViewMode] = useState<ViewMode>('grid');
-  const [activeStatuses, setActiveStatuses] = useState<Set<JobStatus>>(() => loadSavedFilters());
+  const list = useListState(EXECUTION_FILTERS, { remember: 'realizace', notFilters: NOT_FILTERS });
+  const search = list.values.q;
+  const viewMode: ViewMode = list.values.zobrazeni === 'list' ? 'list' : 'grid';
+  const { key: sortKey, dir: sortDir } = parseSort(list.values.razeni, 'updated_at', 'desc');
+  // Prázdný výběr znamená všechny tři stavy.
+  const selectedStatuses = useMemo(
+    () => ALL_STATUSES.filter(status => list.values.stav.includes(status)),
+    [list.values.stav],
+  );
 
   const toggleStatus = (status: JobStatus) => {
-    setActiveStatuses(prev => {
-      const next = new Set(prev);
-      if (next.has(status)) {
-        if (next.size > 1) next.delete(status);
-      } else {
-        next.add(status);
-      }
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...next])); } catch {}
-      return next;
-    });
-  };
-
-  const toggleAll = () => {
-    const allSelected = activeStatuses.size === ALL_STATUSES.length;
-    const next = allSelected ? new Set<JobStatus>(['in_progress']) : new Set<JobStatus>(ALL_STATUSES);
-    setActiveStatuses(next);
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...next])); } catch {}
+    const next = toggleInList(selectedStatuses, status);
+    list.set({ stav: next.length === ALL_STATUSES.length ? [] : next });
   };
 
   useEffect(() => {
@@ -126,7 +96,8 @@ export default function ExecutionPage() {
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
-    let result = projects.filter(p => activeStatuses.has((p.job_status || 'ready') as JobStatus));
+    const shown: string[] = selectedStatuses.length > 0 ? selectedStatuses : ALL_STATUSES;
+    let result = projects.filter(p => shown.includes(p.job_status || 'ready'));
     if (q) {
       result = result.filter(p =>
         p.project_name.toLowerCase().includes(q) ||
@@ -134,8 +105,13 @@ export default function ExecutionPage() {
         p.address?.toLowerCase().includes(q)
       );
     }
-    return sortProjects(result, sortKey);
-  }, [projects, search, sortKey, activeStatuses]);
+    return sortItems(result, sortKey, sortDir);
+  }, [projects, search, sortKey, sortDir, selectedStatuses]);
+
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
+  const chipBase = 'flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium rounded-xl border transition-all';
+  const chipOn = 'bg-blue-600 text-white border-blue-600';
+  const chipOff = 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]';
 
   return (
     <div className="space-y-6">
@@ -143,106 +119,73 @@ export default function ExecutionPage() {
         <ExecutionStatsBar projects={projects} />
       )}
 
-      {!loading && projects.length > 0 && (
-        <div className="flex items-center gap-2 flex-wrap">
-          <Filter className="w-4 h-4 text-slate-400 shrink-0" />
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat zakázku, klienta nebo adresu…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+        right={(
+          <>
+            <SortControl
+              options={sortOptions}
+              sortKey={sortKey}
+              sortDir={sortDir}
+              onChange={(k, d) => {
+                const dir = k !== sortKey && DESC_FIRST.has(k) ? 'desc' : d;
+                list.set({ razeni: k === 'updated_at' && dir === 'desc' ? '' : formatSort(k, dir) });
+              }}
+            />
+            <div className="flex bg-navy-900/50 rounded-lg p-0.5" role="group" aria-label="Zobrazení">
+              <button
+                type="button"
+                aria-pressed={viewMode === 'grid'}
+                onClick={() => list.set({ zobrazeni: 'grid' })}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'grid' ? 'bg-white/[0.07] text-white ' : 'text-slate-400'}`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
+                Karty
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === 'list'}
+                onClick={() => list.set({ zobrazeni: 'list' })}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'list' ? 'bg-white/[0.07] text-white ' : 'text-slate-400'}`}
+              >
+                <List className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
+                Seznam
+              </button>
+            </div>
+          </>
+        )}
+      >
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Stav zakázky">
           <button
-            onClick={toggleAll}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              activeStatuses.size === ALL_STATUSES.length
-                ? 'bg-slate-800 text-white '
-                : 'bg-navy-800/60 border border-white/[0.08] text-slate-400 hover:border-white/[0.12] hover:bg-white/[0.04]'
-            }`}
+            type="button"
+            aria-pressed={selectedStatuses.length === 0}
+            onClick={() => list.set({ stav: [] })}
+            className={`${chipBase} ${selectedStatuses.length === 0 ? chipOn : chipOff}`}
           >
-            <span className={`w-2 h-2 rounded-full ${activeStatuses.size === ALL_STATUSES.length ? 'bg-white/[0.06]/70' : 'bg-slate-400'}`} />
             Vše
-            <span className={`text-[10px] ml-0.5 ${activeStatuses.size === ALL_STATUSES.length ? 'text-white/60' : 'text-slate-400'}`}>
-              {projects.length}
-            </span>
+            {!loading && <span className={`text-[11px] ${selectedStatuses.length === 0 ? 'text-white/70' : 'text-slate-500'}`}>{projects.length}</span>}
           </button>
           {statusFilterOptions.map(opt => {
-            const isActive = activeStatuses.has(opt.key);
+            const isActive = selectedStatuses.includes(opt.key);
             const count = projects.filter(p => p.job_status === opt.key).length;
             return (
               <button
                 key={opt.key}
+                type="button"
+                aria-pressed={isActive}
                 onClick={() => toggleStatus(opt.key)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  isActive
-                    ? 'bg-slate-800 text-white '
-                    : 'bg-navy-800/60 border border-white/[0.08] text-slate-500 hover:border-white/[0.12] hover:bg-white/[0.04]'
-                }`}
+                className={`${chipBase} ${isActive ? chipOn : chipOff}`}
               >
-                <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-white/[0.06]/70' : opt.dot}`} />
+                <span className={`w-2 h-2 rounded-full ${isActive ? 'bg-white/70' : opt.dot}`} />
                 {opt.label}
-                <span className={`text-[10px] ml-0.5 ${isActive ? 'text-white/60' : 'text-slate-400'}`}>
-                  {count}
-                </span>
+                {!loading && <span className={`text-[11px] ${isActive ? 'text-white/70' : 'text-slate-500'}`}>{count}</span>}
               </button>
             );
           })}
         </div>
-      )}
-
-      {!loading && projects.length > 0 && (
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="relative flex-1 min-w-[200px] max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Hledat zakázku..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2.5 bg-navy-800/60 border border-white/[0.08] rounded-xl text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-400 transition-all"
-            />
-          </div>
-
-          <div className="relative">
-            <button
-              onClick={() => setShowSortMenu(!showSortMenu)}
-              className="flex items-center gap-2 px-3 py-2.5 bg-navy-800/60 border border-white/[0.08] rounded-xl text-sm text-slate-400 hover:border-white/[0.12] transition-colors"
-            >
-              <ArrowUpDown className="w-4 h-4" />
-              <span className="hidden sm:inline">{sortOptions.find(o => o.key === sortKey)?.label}</span>
-            </button>
-            {showSortMenu && (
-              <>
-                <div className="fixed inset-0 z-10" onClick={() => setShowSortMenu(false)} />
-                <div className="absolute right-0 top-full mt-1 z-20 bg-navy-800/60 border border-white/[0.08] rounded-xl shadow-xl shadow-slate-200/50 py-1 min-w-[200px] animate-dropdown-enter">
-                  {sortOptions.map(opt => (
-                    <button
-                      key={opt.key}
-                      onClick={() => { setSortKey(opt.key); setShowSortMenu(false); }}
-                      className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
-                        sortKey === opt.key
-                          ? 'text-teal-700 bg-teal-500/10 font-medium'
-                          : 'text-slate-400 hover:bg-white/[0.04]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="flex items-center bg-navy-800/60 border border-white/[0.08] rounded-xl overflow-hidden">
-            <button
-              onClick={() => setViewMode('grid')}
-              className={`p-2.5 transition-colors ${viewMode === 'grid' ? 'bg-teal-500/10 text-teal-600' : 'text-slate-400 hover:text-slate-400'}`}
-            >
-              <LayoutGrid className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setViewMode('list')}
-              className={`p-2.5 transition-colors ${viewMode === 'list' ? 'bg-teal-500/10 text-teal-600' : 'text-slate-400 hover:text-slate-400'}`}
-            >
-              <List className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
+      </ListToolbar>
 
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -267,38 +210,19 @@ export default function ExecutionPage() {
             </div>
           ))}
         </div>
-      ) : filtered.length === 0 && projects.length > 0 ? (
-        <div className="bg-navy-800/60 rounded-xl border border-white/[0.08] p-12 text-center">
-          <Search className="w-10 h-10 text-slate-200 mx-auto mb-3" />
-          <p className="text-sm font-medium text-slate-500">Žádná zakázka neodpovídá hledání</p>
-          <p className="text-xs text-slate-400 mt-1">Zkuste změnit vyhledávací dotaz</p>
-          <button
-            onClick={() => setSearch('')}
-            className="mt-4 px-4 py-2 text-sm font-medium text-teal-600 hover:text-teal-700 hover:bg-teal-500/10 rounded-lg transition-colors"
-          >
-            Vymazat filtr
-          </button>
-        </div>
-      ) : projects.length === 0 ? (
-        <div className="bg-gradient-to-br from-slate-50 to-slate-100 rounded-2xl border border-white/10 p-16 text-center">
-          <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-teal-100 to-teal-200 flex items-center justify-center mx-auto mb-5 shadow-lg shadow-teal-100/50">
-            <HardHat className="w-10 h-10 text-teal-600" />
-          </div>
-          <p className="text-lg font-bold text-slate-300 mb-2">Žádné běžící zakázky</p>
-          <p className="text-sm text-slate-500 max-w-md mx-auto">
-            Projekty ve stavu "Realizace" se zobrazí na tomto přehledu. Přesuňte projekt do fáze realizace pro jeho zobrazení.
-          </p>
-          <button
-            onClick={() => navigate('/projekty')}
-            className="mt-6 inline-flex items-center gap-2 px-5 py-2.5 bg-teal-600 text-white rounded-xl text-sm font-medium hover:bg-teal-700 transition-colors "
-          >
-            Zobrazit všechny projekty
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          filtered={projects.length > 0 && !!(search || selectedStatuses.length > 0)}
+          icon={HardHat}
+          emptyTitle="Žádné běžící zakázky"
+          emptyHint="Zobrazují se tu projekty ve stavu „Realizace“. Přesuňte projekt do fáze realizace a objeví se zde."
+          filteredTitle="Hledání ani filtru neodpovídá žádná zakázka"
+          onReset={list.reset}
+          action={{ label: 'Zobrazit všechny projekty', onClick: () => navigate('/projekty') }}
+        />
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {filtered.map((project, i) => (
+          {paged.items.map((project, i) => (
             <ExecutionProjectCard
               key={project.id}
               project={project}
@@ -324,7 +248,7 @@ export default function ExecutionPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((project) => {
+                {paged.items.map((project) => {
                   const deadlineDate = project.deadline ? new Date(project.deadline) : null;
                   const isOverdue = deadlineDate && deadlineDate < new Date();
                   const taskPct = project.total_tasks > 0
@@ -415,11 +339,7 @@ export default function ExecutionPage() {
         </div>
       )}
 
-      {!loading && filtered.length > 0 && (
-        <p className="text-xs text-slate-400 text-center pb-2">
-          Zobrazeno {filtered.length} z {projects.length} zakázek
-        </p>
-      )}
+      {!loading && <Pagination info={paged} onPage={list.setPage} unit={jobsUnit(paged.total)} />}
     </div>
   );
 }

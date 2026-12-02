@@ -4,6 +4,7 @@ import { Mail, Plus, CreditCard as Edit2, Trash2, Check, X, Eye, EyeOff, Zap, In
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
 import Modal from '../../components/ui/Modal';
+import EmptyState from '../../components/ui/list/EmptyState';
 import { useAuth } from '../../contexts/AuthContext';
 
 interface SmtpAccount {
@@ -285,11 +286,14 @@ export default function SmtpAccountsPage() {
       </div>
 
       {accounts.length === 0 ? (
-        <div className="bg-navy-800/60 rounded-2xl border border-white/10 p-12 text-center">
-          <Mail className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <p className="text-sm font-semibold text-slate-400">Zatím žádné SMTP účty</p>
-          <p className="text-xs text-slate-400 mt-1">Přidejte SMTP server pro odesílání emailů</p>
-        </div>
+        <EmptyState
+          filtered={false}
+          icon={Mail}
+          emptyTitle="Zatím tu nejsou žádné SMTP účty"
+          emptyHint="Přidejte SMTP server, přes který bude systém odesílat e-maily."
+          action={{ label: 'Přidat SMTP', onClick: openCreate }}
+          filteredTitle="Hledání neodpovídá žádný účet"
+        />
       ) : (
         <div className="grid gap-4">
           {accounts.map((acc) => (

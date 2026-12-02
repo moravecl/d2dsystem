@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Calendar, Search, ChevronRight, AlertTriangle, CheckCircle2, Plus, Clock, CalendarCheck, X, User, RefreshCw, ClipboardList, CheckCheck, FileText, MapPin, ChevronDown, Banknote, CreditCard as Edit3, Phone, Mail, Building2, UserSearch, FileSpreadsheet, Lock, Trash2 } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Calendar, ChevronRight, AlertTriangle, CheckCircle2, Plus, Clock, CalendarCheck, X, User, RefreshCw, ClipboardList, CheckCheck, FileText, MapPin, ChevronDown, Banknote, CreditCard as Edit3, Phone, Mail, Building2, UserSearch, FileSpreadsheet, Lock, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
@@ -13,6 +13,12 @@ import ServiceCompletionModal from './ServiceCompletionModal';
 import ServiceEditModal from './ServiceEditModal';
 import ServiceReportModal from '../../components/service/ServiceReportModal';
 import ServiceWorkflowStepper, { WorkflowStatus, SERVICE_CATEGORY_LABELS } from '../../components/service/ServiceWorkflowStepper';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { paginate, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 
 interface ScheduleRow {
   id: string;
@@ -89,16 +95,37 @@ interface Protocol {
 
 type ViewTab = 'active' | 'completed';
 
-export default function ServiceSchedulesList() {
+/** Filtry plánovaných servisů v adrese stránky (např. /servis?tab=schedules&stav=completed&q=kotel). */
+const SCHEDULE_FILTERS = {
+  q: { type: 'string' },
+  stav: { type: 'string', default: 'active' },
+  termin: { type: 'string' },
+} satisfies FilterSchema;
+// Přepínač Aktivní / Hotové je pohled, ne filtr – „Zrušit filtry“ ho nechává být.
+const NOT_FILTERS: (keyof typeof SCHEDULE_FILTERS)[] = ['stav'];
+const PAGE_SIZE = 50;
+
+function schedulesUnit(count: number): string {
+  if (count === 1) return 'servis';
+  return count >= 2 && count <= 4 ? 'servisy' : 'servisů';
+}
+
+interface ServiceSchedulesListProps {
+  /** Zvýší se po kliknutí na „Naplánovat servis“ v hlavičce stránky. */
+  createSignal?: number;
+}
+
+export default function ServiceSchedulesList({ createSignal = 0 }: ServiceSchedulesListProps) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { toast } = useToast();
-  const [viewTab, setViewTab] = useState<ViewTab>('active');
+  const list = useListState(SCHEDULE_FILTERS, { remember: 'servis-plany', notFilters: NOT_FILTERS });
+  const viewTab: ViewTab = list.values.stav === 'completed' ? 'completed' : 'active';
+  const search = list.values.q;
+  const showOverdueOnly = list.values.termin === 'overdue';
   const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
   const [completedSchedules, setCompletedSchedules] = useState<ScheduleRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [showOverdueOnly, setShowOverdueOnly] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [serviceTypes, setServiceTypes] = useState<ServiceType[]>([]);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
@@ -165,22 +192,27 @@ export default function ServiceSchedulesList() {
 
   const loadSchedules = useCallback(async () => {
     const selectFields = 'id, project_id, service_type_id, next_date, last_completed_date, scheduled_date, scheduled_note, notes, is_active, is_one_time, deadline, client_name, client_address, interval_months, agreed_price, final_price, price_change_note, billing_status, workflow_status, service_category, report_required';
+    // Po částech, aby seznamy ani počty na přepínači nekončily na tisícím servisu.
     const [activeRes, completedRes] = await Promise.all([
-      supabase
+      fetchAllRows<any>((from, to) => supabase
         .from('service_schedules')
         .select(selectFields)
         .eq('is_active', true)
-        .order('next_date'),
-      supabase
+        .order('next_date')
+        .order('id')
+        .range(from, to)),
+      fetchAllRows<any>((from, to) => supabase
         .from('service_schedules')
         .select(selectFields)
         .eq('is_active', false)
-        .order('last_completed_date', { ascending: false }),
+        .order('last_completed_date', { ascending: false })
+        .order('id')
+        .range(from, to)),
     ]);
 
     const [active, completed] = await Promise.all([
-      enrichRows((activeRes.data || []) as any[]),
-      enrichRows((completedRes.data || []) as any[]),
+      enrichRows(activeRes.data),
+      enrichRows(completedRes.data),
     ]);
 
     setSchedules(active);
@@ -254,7 +286,7 @@ export default function ServiceSchedulesList() {
     await loadSchedules();
   };
 
-  const handleOpenModal = async () => {
+  const handleOpenModal = useCallback(async () => {
     const [typesRes, projectsRes] = await Promise.all([
       supabase.from('service_types').select('id, name, interval_months').eq('is_active', true).order('sort_order'),
       supabase.from('projects').select('id, project_name').order('project_name'),
@@ -270,7 +302,15 @@ export default function ServiceSchedulesList() {
     const defaultDateStr = defaultDate.toISOString().split('T')[0];
     setForm({ project_id: '', service_type_id: firstType?.id || '', installation_date: defaultDateStr, interval_value: value, interval_unit: unit, notes: '', client_name: '', client_address: '', client_phone: '', client_email: '', client_ico: '', client_dic: '', address_lat: null, address_lon: null, is_one_time: false, deadline: defaultDateStr, agreed_price: '' });
     setShowModal(true);
-  };
+  }, []);
+
+  // Formulář otevírá i tlačítko v hlavičce stránky; starý signál z dřívější návštěvy záložky se ignoruje.
+  const seenCreateSignal = useRef(createSignal);
+  useEffect(() => {
+    if (createSignal === seenCreateSignal.current) return;
+    seenCreateSignal.current = createSignal;
+    void handleOpenModal();
+  }, [createSignal, handleOpenModal]);
 
   const computeNextDate = (installDate: string, value: number, unit: 'months' | 'years') => {
     if (!installDate || !value) return '';
@@ -396,6 +436,7 @@ export default function ServiceSchedulesList() {
   });
 
   const filtered = filterRows(viewTab === 'active' ? schedules : completedSchedules);
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
 
   if (loading) {
     return <div className="space-y-2">{[1, 2, 3, 4].map(i => <div key={i} className="h-16 bg-white/[0.06] rounded-xl animate-pulse" />)}</div>;
@@ -405,10 +446,16 @@ export default function ServiceSchedulesList() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center bg-white/[0.04] rounded-xl border border-white/[0.08] p-1 gap-1">
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat typ servisu, projekt, klienta nebo adresu…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+      >
+        <div className="flex items-center bg-white/[0.04] rounded-xl border border-white/[0.08] p-1 gap-1" role="group" aria-label="Stav servisu">
           <button
-            onClick={() => setViewTab('active')}
+            type="button"
+            aria-pressed={viewTab === 'active'}
+            onClick={() => list.set({ stav: 'active' })}
             className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
               viewTab === 'active' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'
             }`}
@@ -422,7 +469,9 @@ export default function ServiceSchedulesList() {
             )}
           </button>
           <button
-            onClick={() => setViewTab('completed')}
+            type="button"
+            aria-pressed={viewTab === 'completed'}
+            onClick={() => list.set({ stav: 'completed', termin: '' })}
             className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
               viewTab === 'completed' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'
             }`}
@@ -436,44 +485,34 @@ export default function ServiceSchedulesList() {
             )}
           </button>
         </div>
-
-        <div className="relative flex-1 min-w-[180px] max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Hledat servisy..." className="w-full pl-10 pr-3 py-2 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
-        </div>
-        {viewTab === 'active' && overdueCount > 0 && (
+        {viewTab === 'active' && (overdueCount > 0 || showOverdueOnly) && (
           <button
-            onClick={() => setShowOverdueOnly(!showOverdueOnly)}
-            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border transition ${
-              showOverdueOnly ? 'bg-red-500/10 border-red-200 text-red-400' : 'bg-white/[0.06] border-white/10 text-slate-400 hover:bg-white/[0.04]'
+            type="button"
+            aria-pressed={showOverdueOnly}
+            onClick={() => list.set({ termin: showOverdueOnly ? '' : 'overdue' })}
+            className={`flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium rounded-xl border transition-all ${
+              showOverdueOnly ? 'bg-red-500/10 border-red-500/30 text-red-400' : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'
             }`}
           >
             <AlertTriangle className="w-3.5 h-3.5" />
             Po termínu ({overdueCount})
           </button>
         )}
-        <button
-          onClick={handleOpenModal}
-          className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition ml-auto"
-        >
-          <Plus className="w-3.5 h-3.5" /> Naplánovat servis
-        </button>
-      </div>
+      </ListToolbar>
 
       {filtered.length === 0 ? (
-        <div className="text-center py-16">
-          <Calendar className="w-12 h-12 text-slate-200 mx-auto mb-3" />
-          <p className="text-sm text-slate-400">
-            {search || showOverdueOnly
-              ? 'Žádné servisy odpovídající filtru'
-              : viewTab === 'completed'
-                ? 'Žádné dokončené servisy'
-                : 'Žádné plánované servisy'}
-          </p>
-        </div>
+        <EmptyState
+          filtered={!!(search || showOverdueOnly)}
+          icon={Calendar}
+          emptyTitle={viewTab === 'completed' ? 'Zatím žádné dokončené servisy' : 'Zatím žádné plánované servisy'}
+          emptyHint={viewTab === 'completed' ? 'Objeví se tu servisy po dokončení.' : 'První servis naplánujete tlačítkem „Naplánovat servis“ vpravo nahoře.'}
+          filteredTitle="Hledání ani filtru neodpovídá žádný servis"
+          onReset={list.reset}
+          action={viewTab === 'active' ? { label: 'Naplánovat první servis', onClick: () => { void handleOpenModal(); } } : undefined}
+        />
       ) : (
         <div className="bg-navy-800/60 rounded-xl border border-white/[0.08] divide-y divide-white/[0.06]">
-          {filtered.map(s => {
+          {paged.items.map(s => {
             const overdue = viewTab === 'active' && s.next_date < today;
             const daysUntil = Math.ceil((new Date(s.next_date).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
             const isCompleted = viewTab === 'completed';
@@ -605,6 +644,8 @@ export default function ServiceSchedulesList() {
           })}
         </div>
       )}
+
+      <Pagination info={paged} onPage={list.setPage} unit={schedulesUnit(paged.total)} />
 
       {detailSchedule && !detailSchedule.project_id && (
         <div className="fixed inset-0 z-40 flex" onClick={() => setDetailSchedule(null)}>

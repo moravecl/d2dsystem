@@ -7,6 +7,7 @@ import {
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../ui/Toast';
+import { confirmDialog } from '../../lib/dialogs';
 
 interface Attachment {
   id: string;
@@ -252,7 +253,17 @@ export default function ProjectRemarksTab({ projectId }: { projectId: string }) 
   };
 
   const deleteRemark = async (id: string) => {
-    await supabase.from('project_remarks').delete().eq('id', id);
+    const ok = await confirmDialog({
+      message: 'Smazat připomínku?',
+      detail: 'Smaže se i s komentáři a přílohami. Tuto akci nelze vrátit.',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    const { error } = await supabase.from('project_remarks').delete().eq('id', id);
+    if (error) {
+      toast('Připomínku se nepodařilo smazat', 'error');
+      return;
+    }
     setRemarks(prev => prev.filter(r => r.id !== id));
     const cCopy = { ...comments };
     delete cCopy[id];
@@ -262,8 +273,14 @@ export default function ProjectRemarksTab({ projectId }: { projectId: string }) 
     setAttachments(aCopy);
   };
 
-  const deleteAttachment = async (attachmentId: string, remarkId: string) => {
-    await supabase.from('project_remark_attachments').delete().eq('id', attachmentId);
+  const deleteAttachment = async (attachmentId: string, remarkId: string, fileName: string) => {
+    const ok = await confirmDialog({ message: 'Smazat přílohu?', detail: fileName, tone: 'danger' });
+    if (!ok) return;
+    const { error } = await supabase.from('project_remark_attachments').delete().eq('id', attachmentId);
+    if (error) {
+      toast('Přílohu se nepodařilo smazat', 'error');
+      return;
+    }
     setAttachments(prev => ({
       ...prev,
       [remarkId]: (prev[remarkId] || []).filter(a => a.id !== attachmentId),
@@ -479,7 +496,9 @@ export default function ProjectRemarksTab({ projectId }: { projectId: string }) 
                     </button>
                     <button
                       onClick={() => deleteRemark(remark.id)}
-                      className="p-1.5 rounded-lg text-slate-600 hover:text-red-400 hover:bg-red-500/10 transition opacity-0 group-hover:opacity-100"
+                      aria-label="Smazat připomínku"
+                      title="Smazat připomínku"
+                      className="p-1.5 rounded-lg text-slate-600 hover:text-red-400 hover:bg-red-500/10 transition opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -514,7 +533,7 @@ export default function ProjectRemarksTab({ projectId }: { projectId: string }) 
                                   <a href={att.file_url} target="_blank" rel="noopener noreferrer" className="text-xs text-slate-300 truncate flex-1 hover:text-blue-400 transition">{att.file_name}</a>
                                   <span className="text-[10px] text-slate-500 shrink-0">{formatFileSize(att.file_size)}</span>
                                   <a href={att.file_url} target="_blank" rel="noopener noreferrer" className="text-slate-500 hover:text-blue-400 transition shrink-0"><Download className="w-3.5 h-3.5" /></a>
-                                  <button onClick={() => deleteAttachment(att.id, remark.id)} className="text-slate-600 hover:text-red-400 transition shrink-0 opacity-0 group-hover/att:opacity-100"><Trash2 className="w-3 h-3" /></button>
+                                  <button onClick={() => deleteAttachment(att.id, remark.id, att.file_name)} aria-label="Smazat přílohu" title="Smazat přílohu" className="text-slate-600 hover:text-red-400 transition shrink-0 opacity-0 group-hover/att:opacity-100 focus-visible:opacity-100"><Trash2 className="w-3 h-3" /></button>
                                 </div>
                               </div>
                             );

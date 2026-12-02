@@ -1,10 +1,11 @@
 import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, Eye, EyeOff } from 'lucide-react';
+import { Plus, Pencil, Trash2, Eye, EyeOff, Lightbulb } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
 import type { Inspiration } from '../../types/database';
 import InspirationForm from '../../components/admin/InspirationForm';
+import EmptyState from '../../components/ui/list/EmptyState';
 
 export default function InspirationsPage() {
  const [items, setItems] = useState<Inspiration[]>([]);
@@ -114,9 +115,15 @@ export default function InspirationsPage() {
  ))}
 
  {items.length === 0 && (
- <div className="col-span-full bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-12 text-center">
- <div className="text-lg font-extrabold text-slate-500 mb-1">Žádné články</div>
- <div className="text-sm text-slate-500">Vytvořte první článek s inspirací z vašich realizací.</div>
+ <div className="col-span-full">
+ <EmptyState
+ filtered={false}
+ icon={Lightbulb}
+ emptyTitle="Zatím tu nejsou žádné články"
+ emptyHint="Vytvořte první článek s inspirací z vašich realizací."
+ action={{ label: 'Nový článek', onClick: openNew }}
+ filteredTitle="Hledání neodpovídá žádný článek"
+ />
  </div>
  )}
  </div>

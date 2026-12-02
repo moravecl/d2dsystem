@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { fetchAllRows, type PageResult } from '../lib/fetchAll';
 
 export interface ExecutionProject {
   id: string;
@@ -32,6 +33,11 @@ export interface ExecutionProject {
   responsible_email: string;
 }
 
+/** Všechny řádky dotazu; při chybě to, co se stihlo načíst (stejně jako dřív prázdný seznam). */
+async function allRows<T>(page: (from: number, to: number) => PromiseLike<PageResult<T>>): Promise<T[]> {
+  return (await fetchAllRows<T>(page)).data;
+}
+
 export function useExecutionProjects() {
   const [projects, setProjects] = useState<ExecutionProject[]>([]);
   const [loading, setLoading] = useState(true);
@@ -52,42 +58,26 @@ export function useExecutionProjects() {
 
       const projectIds = rawProjects.map(p => p.id);
 
-      const [
-        jobsRes,
-        defectsRes,
-        tasksRes,
-        quotesRes,
-        extrasRes,
-        profilesRes,
-      ] = await Promise.all([
-        supabase.from('jobs').select('id, project_id, status, started_at').in('project_id', projectIds),
-        supabase.from('project_defects').select('id, project_id, status').in('project_id', projectIds),
-        supabase.from('tasks').select('id, project_id, status').in('project_id', projectIds),
-        supabase.from('project_quotes').select('id, project_id, total_selling, status').in('project_id', projectIds).eq('status', 'approved'),
-        supabase.from('execution_viceprace').select('id, project_id, approved').in('project_id', projectIds),
-        supabase.from('profiles').select('id, display_name, email'),
+      // Po částech: rozhraní databáze vrací nejvýš 1000 řádků na dotaz a hodiny,
+      // materiál i počty úkolů by jinak u větších zakázek vyšly nižší.
+      const [jobs, defects, tasks, quotes, extras, profiles] = await Promise.all([
+        allRows((from, to) => supabase.from('jobs').select('id, project_id, status, started_at').in('project_id', projectIds).order('id').range(from, to)),
+        allRows((from, to) => supabase.from('project_defects').select('id, project_id, status').in('project_id', projectIds).order('id').range(from, to)),
+        allRows((from, to) => supabase.from('tasks').select('id, project_id, status').in('project_id', projectIds).order('id').range(from, to)),
+        allRows((from, to) => supabase.from('project_quotes').select('id, project_id, total_selling, status').in('project_id', projectIds).eq('status', 'approved').order('id').range(from, to)),
+        allRows((from, to) => supabase.from('execution_viceprace').select('id, project_id, approved').in('project_id', projectIds).order('id').range(from, to)),
+        allRows((from, to) => supabase.from('profiles').select('id, display_name, email').order('id').range(from, to)),
       ]);
-
-      const jobs = jobsRes.data || [];
-      const defects = defectsRes.data || [];
-      const tasks = tasksRes.data || [];
-      const quotes = quotesRes.data || [];
-      const extras = extrasRes.data || [];
-      const profiles = profilesRes.data || [];
 
       const jobIds = jobs.map(j => j.id);
 
-      const [worklogsRes, materialsRes, diaryRes] = jobIds.length > 0
+      const [worklogs, materials, diary] = jobIds.length > 0
         ? await Promise.all([
-            supabase.from('job_worklogs').select('id, job_id, duration_minutes, is_running').in('job_id', jobIds).eq('approval_status', 'approved'),
-            supabase.from('job_material_entries').select('id, job_id, planned_qty, actual_qty, unit_price, is_unplanned').in('job_id', jobIds).eq('approval_status', 'approved'),
-            supabase.from('job_diary_entries').select('id, job_id, entry_date').in('job_id', jobIds),
+            allRows((from, to) => supabase.from('job_worklogs').select('id, job_id, duration_minutes, is_running').in('job_id', jobIds).eq('approval_status', 'approved').order('id').range(from, to)),
+            allRows((from, to) => supabase.from('job_material_entries').select('id, job_id, planned_qty, actual_qty, unit_price, is_unplanned').in('job_id', jobIds).eq('approval_status', 'approved').order('id').range(from, to)),
+            allRows((from, to) => supabase.from('job_diary_entries').select('id, job_id, entry_date').in('job_id', jobIds).order('id').range(from, to)),
           ])
-        : [{ data: [] }, { data: [] }, { data: [] }];
-
-      const worklogs = worklogsRes.data || [];
-      const materials = materialsRes.data || [];
-      const diary = diaryRes.data || [];
+        : [[], [], []];
 
       const profileMap = new Map(profiles.map(p => [p.id, p]));
 

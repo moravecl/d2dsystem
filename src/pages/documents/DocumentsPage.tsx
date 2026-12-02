@@ -1,7 +1,14 @@
 import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { FolderPlus, Upload, Folder, Trash2, Download, ChevronRight, Home, MoreVertical, Eye, Loader2, FileText, CreditCard as Edit2, X, Search, Building2, Star, StarOff, Tag, FolderInput, ExternalLink, Archive } from 'lucide-react';
+import { FolderPlus, Upload, Folder, Trash2, Download, ChevronRight, Home, MoreVertical, Eye, Loader2, FileText, CreditCard as Edit2, X, Building2, Star, StarOff, Tag, FolderInput, ExternalLink, Archive } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { paginate, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
+import { useHeader } from '../../contexts/HeaderContext';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useOrganization } from '../../contexts/OrganizationContext';
@@ -83,6 +90,21 @@ function formatSize(bytes: number) {
 
 const ARCHIVED_STATUSES = ['completed', 'cancelled'];
 
+/** Hledání uložené v adrese stránky (např. /dokumenty?q=smlouva). Otevřená složka v adrese není. */
+const DOCUMENT_FILTERS = {
+  q: { type: 'string' },
+} satisfies FilterSchema;
+/** Soubory jedné složky po stranách; složky se zobrazují vždy všechny. */
+const PAGE_SIZE = 50;
+/** Hledání vrací jen nejnovější shody – strop je záměrný, při jeho dosažení se zobrazí upozornění. */
+const SEARCH_LIMIT_COMPANY = 30;
+const SEARCH_LIMIT_PROJECT = 20;
+
+function filesUnit(count: number): string {
+  if (count === 1) return 'soubor';
+  return count >= 2 && count <= 4 ? 'soubory' : 'souborů';
+}
+
 type BrowseMode = 'company' | 'projects-list' | 'archive-list' | 'project-files';
 
 export default function DocumentsPage() {
@@ -90,6 +112,10 @@ export default function DocumentsPage() {
   const { user } = useAuth();
   const { organization } = useOrganization();
   const { toast } = useToast();
+  const { setConfig } = useHeader();
+  const list = useListState(DOCUMENT_FILTERS);
+  const searchQuery = list.values.q;
+  const setSearchQuery = (value: string) => list.set({ q: value });
 
   const [folders, setFolders] = useState<CompanyFolder[]>([]);
   const [files, setFiles] = useState<CompanyFile[]>([]);
@@ -124,7 +150,6 @@ export default function DocumentsPage() {
   const [projectFolderId, setProjectFolderId] = useState<string | null>(null);
   const [projectFilesLoading, setProjectFilesLoading] = useState(false);
 
-  const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<CompanyFile[]>([]);
   const [searchProjectResults, setSearchProjectResults] = useState<(ProjectFileRow & { project_name: string })[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -145,18 +170,37 @@ export default function DocumentsPage() {
 
   const loadData = useCallback(async () => {
     if (!organization?.id) return;
+    const orgId = organization.id;
+    // Po částech: strom i počty souborů ve složkách se skládají v prohlížeči ze všech řádků,
+    // rozhraní jich na jeden dotaz vrátí nejvýš 1000.
     const [foldersRes, filesRes, projectsRes] = await Promise.all([
-      supabase.from('company_folders').select('*').eq('organization_id', organization.id).order('sort_order').order('name'),
-      supabase.from('company_files').select('*').eq('organization_id', organization.id).order('name'),
-      supabase.from('projects').select('id, name, project_name, client_name, status').eq('organization_id', organization.id).order('created_at', { ascending: false }),
+      fetchAllRows<CompanyFolder>((from, to) => supabase.from('company_folders').select('*').eq('organization_id', orgId).order('sort_order').order('name').order('id').range(from, to)),
+      fetchAllRows<CompanyFile>((from, to) => supabase.from('company_files').select('*').eq('organization_id', orgId).order('name').order('id').range(from, to)),
+      fetchAllRows<ProjectRow>((from, to) => supabase.from('projects').select('id, name, project_name, client_name, status').eq('organization_id', orgId).order('created_at', { ascending: false }).order('id').range(from, to)),
     ]);
-    setFolders((foldersRes.data || []) as CompanyFolder[]);
-    setFiles((filesRes.data || []) as CompanyFile[]);
-    setProjects((projectsRes.data || []) as ProjectRow[]);
+    setFolders(foldersRes.data);
+    setFiles(filesRes.data);
+    setProjects(projectsRes.data);
     setLoading(false);
   }, [organization?.id]);
 
   useEffect(() => { loadData(); }, [loadData]);
+
+  // Nahrávat lze jen do firemních složek; u projektových souborů hlavní akce v hlavičce není.
+  useEffect(() => {
+    setConfig({
+      breadcrumbs: [{ label: 'Dokumenty' }],
+      primaryAction: browseMode === 'company' ? {
+        label: 'Nahrát soubory',
+        icon: <Upload className="w-4 h-4" />,
+        onClick: () => {
+          setPendingFiles([]);
+          setUploadProgress({ current: 0, total: 0 });
+          setShowUploadModal(true);
+        },
+      } : undefined,
+    });
+  }, [setConfig, browseMode]);
 
   useEffect(() => {
     const handler = () => setContextMenu(null);
@@ -226,17 +270,21 @@ export default function DocumentsPage() {
 
     setProjectFilesLoading(true);
     const [filesRes, foldersRes] = await Promise.all([
-      supabase.from('project_files')
+      fetchAllRows<ProjectFileRow>((from, to) => supabase.from('project_files')
         .select('id, name, file_url, file_type, file_size, created_at, project_id, folder_id')
         .eq('project_id', project.id)
-        .order('name'),
-      supabase.from('project_folders')
+        .order('name')
+        .order('id')
+        .range(from, to)),
+      fetchAllRows<ProjectFolderRow>((from, to) => supabase.from('project_folders')
         .select('id, project_id, parent_id, name, created_at')
         .eq('project_id', project.id)
-        .order('name'),
+        .order('name')
+        .order('id')
+        .range(from, to)),
     ]);
-    setProjectFiles((filesRes.data || []) as ProjectFileRow[]);
-    setProjectFolders((foldersRes.data || []) as ProjectFolderRow[]);
+    setProjectFiles(filesRes.data);
+    setProjectFolders(foldersRes.data);
     setProjectFilesLoading(false);
   };
 
@@ -271,6 +319,7 @@ export default function DocumentsPage() {
   const currentFolders = browseMode === 'company' ? folders.filter(f => f.parent_id === currentFolderId) : [];
   const currentFiles = browseMode === 'company' ? files.filter(f => f.folder_id === currentFolderId) : [];
   const showProjectsVirtualFolder = browseMode === 'company' && currentFolderId === null;
+  const pagedFiles = paginate(currentFiles, list.page, PAGE_SIZE);
 
   const currentProjectFolders = browseMode === 'project-files'
     ? projectFolders.filter(f => f.parent_id === projectFolderId)
@@ -489,9 +538,9 @@ export default function DocumentsPage() {
     const [companyRes, projectRes] = await Promise.all([
       supabase.from('company_files').select('*').eq('organization_id', organization.id)
         .or(`name.ilike.${pattern},tags.cs.{${query.toLowerCase()}}`)
-        .order('created_at', { ascending: false }).limit(30),
+        .order('created_at', { ascending: false }).limit(SEARCH_LIMIT_COMPANY),
       supabase.from('project_files').select('id, name, file_url, file_type, file_size, created_at, project_id, folder_id')
-        .ilike('name', pattern).limit(20),
+        .ilike('name', pattern).limit(SEARCH_LIMIT_PROJECT),
     ]);
 
     setSearchResults((companyRes.data || []) as CompanyFile[]);
@@ -554,59 +603,38 @@ export default function DocumentsPage() {
         }}
       />
 
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5 text-sm overflow-x-auto">
-          {breadcrumbs.map((bc, idx) => (
-            <div key={`${bc.id ?? 'root'}-${idx}`} className="flex items-center gap-1.5 shrink-0">
-              {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-slate-300" />}
-              <button
-                onClick={() => handleBreadcrumbClick(bc, idx)}
-                className={`flex items-center gap-1 px-2 py-1 rounded-lg transition ${
-                  idx === breadcrumbs.length - 1
-                    ? 'font-bold text-white bg-white/[0.06]'
-                    : 'text-slate-500 hover:text-slate-300 hover:bg-white/[0.04]'
-                }`}
-              >
-                {idx === 0 && <Home className="w-3.5 h-3.5" />}
-                {bc.name}
-              </button>
-            </div>
-          ))}
-        </div>
+      <ListToolbar
+        search={{ value: searchQuery, onChange: setSearchQuery, placeholder: 'Hledat soubory podle názvu nebo štítku…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+        right={browseMode === 'company' ? (
+          <button
+            type="button"
+            onClick={() => openFolderModal()}
+            className="flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium text-slate-300 bg-white/[0.07] border border-white/10 hover:bg-white/[0.12] rounded-xl transition"
+          >
+            <FolderPlus className="w-3.5 h-3.5" /> Nová složka
+          </button>
+        ) : undefined}
+      />
 
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Hledat..."
-              className="w-44 lg:w-56 pl-8 pr-7 py-2 text-xs border border-white/10 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white/[0.06]"
-            />
-            {searchQuery && (
-              <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 flex items-center justify-center rounded hover:bg-white/[0.06]">
-                <X className="w-3 h-3 text-slate-400" />
-              </button>
-            )}
+      <div className="flex items-center gap-1.5 text-sm overflow-x-auto">
+        {breadcrumbs.map((bc, idx) => (
+          <div key={`${bc.id ?? 'root'}-${idx}`} className="flex items-center gap-1.5 shrink-0">
+            {idx > 0 && <ChevronRight className="w-3.5 h-3.5 text-slate-300" />}
+            <button
+              onClick={() => handleBreadcrumbClick(bc, idx)}
+              className={`flex items-center gap-1 px-2 py-1 rounded-lg transition ${
+                idx === breadcrumbs.length - 1
+                  ? 'font-bold text-white bg-white/[0.06]'
+                  : 'text-slate-500 hover:text-slate-300 hover:bg-white/[0.04]'
+              }`}
+            >
+              {idx === 0 && <Home className="w-3.5 h-3.5" />}
+              {bc.name}
+            </button>
           </div>
-          {browseMode === 'company' && (
-            <>
-              <button
-                onClick={() => openFolderModal()}
-                className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-400 bg-white/[0.06] hover:bg-white/[0.08] rounded-lg transition"
-              >
-                <FolderPlus className="w-3.5 h-3.5" /> Složka
-              </button>
-              <button
-                onClick={() => { resetUploadForm(); setShowUploadModal(true); }}
-                className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition"
-              >
-                <Upload className="w-3.5 h-3.5" /> Nahrát soubory
-              </button>
-            </>
-          )}
-        </div>
+        ))}
       </div>
 
       {isSearchActive ? (
@@ -615,6 +643,7 @@ export default function DocumentsPage() {
           companyFiles={searchResults}
           projectFiles={searchProjectResults}
           isSearching={isSearching}
+          onReset={list.reset}
           onPreviewCompany={(f) => setPreviewFile(f)}
           onPreviewProject={(f) => setPreviewFile({ id: f.id, organization_id: '', folder_id: null, name: f.name, description: '', file_url: f.file_url, file_type: f.file_type, file_size: f.file_size, tags: [], is_pinned: false, uploaded_by: null, created_at: f.created_at, updated_at: '' })}
         />
@@ -651,16 +680,14 @@ export default function DocumentsPage() {
           getFolderFileCount={getProjectFolderFileCount}
         />
       ) : currentFolders.length === 0 && currentFiles.length === 0 && !showProjectsVirtualFolder ? (
-        <button
-          onClick={() => fileInputRef.current?.click()}
-          className="w-full text-center py-16 border-2 border-dashed border-white/10 hover:border-blue-300 rounded-xl transition group cursor-pointer"
-        >
-          <Upload className="w-12 h-12 text-slate-200 group-hover:text-blue-400 mx-auto mb-3 transition" />
-          <p className="text-sm font-medium text-slate-400 group-hover:text-blue-400 mb-1 transition">
-            Přetáhněte soubory sem nebo klikněte pro výběr
-          </p>
-          <p className="text-xs text-slate-300">Můžete nahrát více souborů najednou</p>
-        </button>
+        <EmptyState
+          filtered={false}
+          icon={Upload}
+          emptyTitle="Tato složka je zatím prázdná"
+          emptyHint="Přetáhněte soubory sem, nebo je vyberte z počítače. Můžete nahrát více souborů najednou."
+          filteredTitle=""
+          action={{ label: 'Vybrat soubory', onClick: () => fileInputRef.current?.click() }}
+        />
       ) : (
         <div className="space-y-1">
           {showProjectsVirtualFolder && (
@@ -714,7 +741,7 @@ export default function DocumentsPage() {
             </div>
           ))}
 
-          {currentFiles.map(file => {
+          {pagedFiles.items.map(file => {
             const ext = file.file_type?.toLowerCase() || file.name.split('.').pop()?.toLowerCase() || '';
             const iconColor = FILE_ICONS[ext] || 'text-slate-400';
 
@@ -827,16 +854,10 @@ export default function DocumentsPage() {
             );
           })}
 
-          {currentFolders.length === 0 && currentFiles.length === 0 && !showProjectsVirtualFolder && (
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              className="w-full text-center py-16 border-2 border-dashed border-white/10 hover:border-blue-300 rounded-xl transition group cursor-pointer"
-            >
-              <Upload className="w-12 h-12 text-slate-200 group-hover:text-blue-400 mx-auto mb-3 transition" />
-              <p className="text-sm font-medium text-slate-400 group-hover:text-blue-400 mb-1 transition">
-                Přetáhněte soubory sem nebo klikněte pro výběr
-              </p>
-            </button>
+          {pagedFiles.pageCount > 1 && (
+            <div className="pt-3">
+              <Pagination info={pagedFiles} onPage={list.setPage} unit={filesUnit(pagedFiles.total)} />
+            </div>
           )}
         </div>
       )}
@@ -1072,10 +1093,13 @@ export default function DocumentsPage() {
 function ProjectsList({ projects, onSelect, emptyLabel }: { projects: ProjectRow[]; onSelect: (p: ProjectRow) => void; emptyLabel?: string }) {
   if (projects.length === 0) {
     return (
-      <div className="text-center py-16">
-        <Building2 className="w-12 h-12 text-slate-200 mx-auto mb-3" />
-        <p className="text-sm font-medium text-slate-400">{emptyLabel || 'Žádné projekty'}</p>
-      </div>
+      <EmptyState
+        filtered={false}
+        icon={Building2}
+        emptyTitle={emptyLabel || 'Zatím tu nejsou žádné projekty'}
+        emptyHint={emptyLabel ? undefined : 'Soubory projektů se tu objeví, jakmile založíte první projekt.'}
+        filteredTitle=""
+      />
     );
   }
 
@@ -1133,13 +1157,14 @@ function ProjectFilesBrowser({
       </div>
 
       {folders.length === 0 && files.length === 0 ? (
-        <div className="text-center py-16">
-          <FileText className="w-12 h-12 text-slate-200 mx-auto mb-3" />
-          <p className="text-sm font-medium text-slate-400">Tato složka je prázdná</p>
-          <button onClick={onOpenProject} className="mt-3 text-xs text-blue-400 hover:text-blue-400 font-medium">
-            Přejít na projekt
-          </button>
-        </div>
+        <EmptyState
+          filtered={false}
+          icon={FileText}
+          emptyTitle="Tato složka je prázdná"
+          emptyHint="Soubory k projektu se nahrávají v detailu projektu."
+          filteredTitle=""
+          action={{ label: 'Přejít na projekt', onClick: onOpenProject }}
+        />
       ) : (
         <div className="space-y-1">
           {folders.map(folder => (
@@ -1208,12 +1233,13 @@ function ProjectFilesBrowser({
 }
 
 function SearchResultsList({
-  query, companyFiles, projectFiles, isSearching, onPreviewCompany, onPreviewProject,
+  query, companyFiles, projectFiles, isSearching, onReset, onPreviewCompany, onPreviewProject,
 }: {
   query: string;
   companyFiles: CompanyFile[];
   projectFiles: (ProjectFileRow & { project_name: string })[];
   isSearching: boolean;
+  onReset: () => void;
   onPreviewCompany: (f: CompanyFile) => void;
   onPreviewProject: (f: ProjectFileRow & { project_name: string }) => void;
 }) {
@@ -1229,17 +1255,22 @@ function SearchResultsList({
 
   if (total === 0) {
     return (
-      <div className="text-center py-16">
-        <Search className="w-12 h-12 text-slate-200 mx-auto mb-3" />
-        <p className="text-sm font-medium text-slate-400">Žádné výsledky pro "{query}"</p>
-      </div>
+      <EmptyState
+        filtered
+        emptyTitle=""
+        filteredTitle={`Hledání „${query}“ neodpovídá žádný soubor`}
+        onReset={onReset}
+      />
     );
   }
+
+  const capped = companyFiles.length >= SEARCH_LIMIT_COMPANY || projectFiles.length >= SEARCH_LIMIT_PROJECT;
 
   return (
     <div className="space-y-4">
       <p className="text-xs text-slate-500">
-        {total} {total === 1 ? 'výsledek' : 'výsledků'} pro "{query}"
+        {total} {total === 1 ? 'výsledek' : total >= 2 && total <= 4 ? 'výsledky' : 'výsledků'} pro „{query}“
+        {capped && ' – zobrazují se jen nejnovější shody, upřesněte hledání'}
       </p>
 
       {companyFiles.length > 0 && (

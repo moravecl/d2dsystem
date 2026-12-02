@@ -1,8 +1,9 @@
 import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, X, Check, ArrowUp, ArrowDown, ChevronDown, ChevronRight } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, Check, ArrowUp, ArrowDown, ChevronDown, ChevronRight, Layers } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
+import EmptyState from '../../components/ui/list/EmptyState';
 import type { Category, Subcategory } from '../../types/database';
 
 const ICON_OPTIONS = ['cpu', 'lightbulb', 'zap', 'plug-zap', 'wind', 'layers', 'home', 'settings', 'wrench', 'cable'];
@@ -351,10 +352,14 @@ export default function CategoriesPage() {
  );
  })}
  {categories.length === 0 && (
- <div className="text-center py-16 text-slate-500">
- <p className="font-extrabold">Zatím žádné kategorie</p>
- <p className="text-sm mt-1">Přidejte první kategorii tlačítkem výše.</p>
- </div>
+ <EmptyState
+ filtered={false}
+ icon={Layers}
+ emptyTitle="Zatím tu nejsou žádné kategorie"
+ emptyHint="Do kategorií se třídí položky katalogu."
+ action={showForm ? undefined : { label: 'Přidat první kategorii', onClick: openNew }}
+ filteredTitle="Hledání neodpovídá žádná kategorie"
+ />
  )}
  </div>
  </div>
