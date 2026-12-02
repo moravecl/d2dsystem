@@ -186,15 +186,22 @@ interface LoadModalProps {
   onLoad: (selected: SelectionState, meta: ProjectMeta, floorsOrFp: Floor[] | string | null) => void;
 }
 
+/** Radek seznamu ulozenych verzi: bez navrhu a nabidky, ty se doctou az pri nacteni. */
+type LoadListRow = Pick<Project, 'id' | 'name' | 'project_name' | 'client_name' | 'version_label' | 'description' | 'status' | 'created_at'>;
+
 export function LoadModal({ open, onClose, onLoad }: LoadModalProps) {
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projects, setProjects] = useState<LoadListRow[]>([]);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
   const loadList = async () => {
     setLoading(true);
-    const { data } = await supabase.from('projects').select('*').order('created_at', { ascending: false });
-    setProjects(data ?? []);
+    // Seznam bez floorplan_url: ten nese obrazky pudorysu a u vsech projektu dohromady desitky MB.
+    const { data } = await supabase
+      .from('projects')
+      .select('id, name, project_name, client_name, version_label, description, status, created_at')
+      .order('created_at', { ascending: false });
+    setProjects((data ?? []) as LoadListRow[]);
     setLoading(false);
   };
 
@@ -204,11 +211,13 @@ export function LoadModal({ open, onClose, onLoad }: LoadModalProps) {
 
   if (!open) return null;
 
-  const handleLoad = async (proj: Project) => {
-    const [{ data: sels }, { data: pins }] = await Promise.all([
-      supabase.from('project_selections').select('*').eq('project_id', proj.id),
-      supabase.from('pin_placements').select('*').eq('project_id', proj.id).order('placed_at'),
+  const handleLoad = async (row: LoadListRow) => {
+    const [{ data: sels }, { data: pins }, { data: heavy }] = await Promise.all([
+      supabase.from('project_selections').select('*').eq('project_id', row.id),
+      supabase.from('pin_placements').select('*').eq('project_id', row.id).order('placed_at'),
+      supabase.from('projects').select('floorplan_url, quote_data').eq('id', row.id).maybeSingle(),
     ]);
+    const proj = { ...row, floorplan_url: (heavy?.floorplan_url ?? '') as string, quote_data: heavy?.quote_data ?? null };
 
     const selected: SelectionState = {};
     for (const sel of sels ?? []) {
@@ -335,7 +344,11 @@ export interface LoadedProjectDesign {
  * navrh i tam, kde uz existuje novy.
  */
 export async function loadProjectById(projectId: string, opts: { legacy?: boolean } = {}): Promise<LoadedProjectDesign | null> {
-  const { data: proj } = await supabase.from('projects').select('*').eq('id', projectId).maybeSingle();
+  const { data: proj } = await supabase
+    .from('projects')
+    .select('id, project_name, client_name, version_label, floorplan_url, selection_data, design_floors, quote_data')
+    .eq('id', projectId)
+    .maybeSingle();
   if (!proj) return null;
 
   const hasLegacy = legacyDesignHasContent(proj.floorplan_url, proj.selection_data);

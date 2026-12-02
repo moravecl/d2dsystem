@@ -42,7 +42,8 @@ export default function TemplateSelectionModal({ projectId, prefilterType, onClo
 
   useEffect(() => {
     const loadProjectContext = async () => {
-      const { data: proj } = await supabase.from('projects').select('*').eq('id', projectId).maybeSingle();
+      // Jen sloupce pro dokument; cely radek nese i obrazky puvodniho navrhu.
+      const { data: proj } = await supabase.from('projects').select('id, name, project_name, client_id, status, description, address, deadline, responsible_user_id, created_at').eq('id', projectId).maybeSingle();
       if (!proj) return;
 
       const pData: Record<string, unknown> = {

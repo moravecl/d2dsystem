@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Bell, Check, CheckCheck, Trash2, Ticket, Settings, Mail } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
+import { startVisiblePolling } from '../../lib/visiblePolling';
 import { toMainAppLink } from '../../lib/boards/paths';
 import Modal from '../ui/Modal';
 import NotificationPreferencesPanel from './NotificationPreferencesPanel';
@@ -43,29 +44,11 @@ export default function NotificationCenter() {
     if (!user) return;
     loadNotifications();
 
-    const channel = supabase
-      .channel('notifications-realtime')
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'notifications',
-          filter: `user_id=eq.${user.id}`,
-        },
-        (payload) => {
-          const newNotif = payload.new as Notification;
-          setNotifications((prev) => [newNotif, ...prev]);
-        }
-      )
-      .subscribe();
-
-    const interval = setInterval(loadNotifications, 60000);
-
-    return () => {
-      clearInterval(interval);
-      supabase.removeChannel(channel);
-    };
+    // Bez stálého spojení (realtime): jeho navázání po chvíli nečinnosti přimělo
+    // databázové API znovu načíst celé schéma, a to přesně ve chvíli, kdy se
+    // načítala otevíraná stránka. Zvonek se místo toho ptá každých 30 s,
+    // jen u viditelné karty prohlížeče a hned po návratu na ni.
+    return startVisiblePolling(loadNotifications, 30000);
   }, [user]);
 
   useEffect(() => {

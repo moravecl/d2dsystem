@@ -530,7 +530,8 @@ export default function DesignEditorPage() {
   const [draggingLabel, setDraggingLabel] = useState<{ roomId: string; startX: number; startY: number; origOffX: number; origOffY: number } | null>(null);
   const [showFvDesigner, setShowFvDesigner] = useState(false);
   const [versionDrawerOpen, setVersionDrawerOpen] = useState(false);
-  const { versions, loading: versionsLoading, createVersion } = useDesignVersions(id);
+  // Obsah verzí (snímky návrhu) se stáhne až s otevřením historie; do té doby stačí jejich seznam.
+  const { versions, loading: versionsLoading, createVersion } = useDesignVersions(id, { details: versionDrawerOpen });
 
   const imgRef = useRef<HTMLImageElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);

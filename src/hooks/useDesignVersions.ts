@@ -14,29 +14,53 @@ export interface DesignVersion {
   created_by: string | null;
 }
 
-export function useDesignVersions(projectId: string | null | undefined) {
+/** Sloupce seznamu verzi bez obsahu (snimek navrhu ma u velkych projektu jednotky MB). */
+const VERSION_LIST_COLUMNS = 'id, project_id, version_number, label, description, created_at, created_by';
+
+interface UseDesignVersionsOptions {
+  /**
+   * false = nacist jen seznam verzi bez jejich obsahu (selection_data a
+   * floorplan_data jsou pak prazdne). Obsah se docte, jakmile je poprve
+   * potreba (napr. pri otevreni historie verzi), a uz zustane nacteny.
+   */
+  details?: boolean;
+}
+
+export function useDesignVersions(projectId: string | null | undefined, options: UseDesignVersionsOptions = {}) {
   const { user } = useAuth();
+  const wantsDetails = options.details ?? true;
   const [versions, setVersions] = useState<DesignVersion[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetched, setFetched] = useState(false);
+  const [detailed, setDetailed] = useState(wantsDetails);
+  const [loadedDetailed, setLoadedDetailed] = useState(false);
+
+  useEffect(() => {
+    if (wantsDetails) setDetailed(true);
+  }, [wantsDetails]);
 
   useEffect(() => {
     if (!projectId) {
       setLoading(false);
       return;
     }
+    let cancelled = false;
     setLoading(true);
     supabase
       .from('design_versions')
-      .select('*')
+      .select(detailed ? '*' : VERSION_LIST_COLUMNS)
       .eq('project_id', projectId)
       .order('created_at', { ascending: false })
       .then(({ data }) => {
-        setVersions((data ?? []) as DesignVersion[]);
+        if (cancelled) return;
+        const rows = (data ?? []) as unknown as Partial<DesignVersion>[];
+        setVersions(rows.map((row) => ({ selection_data: {}, floorplan_data: [], ...row }) as DesignVersion));
+        setLoadedDetailed(detailed);
         setLoading(false);
         setFetched(true);
       });
-  }, [projectId]);
+    return () => { cancelled = true; };
+  }, [projectId, detailed]);
 
   const createVersion = useCallback(async (params: {
     note: string;
@@ -91,5 +115,6 @@ export function useDesignVersions(projectId: string | null | undefined) {
     return data as DesignVersion;
   }, []);
 
-  return { versions, loading, fetched, createVersion, loadVersion, updateVersion };
+  // Dokud se obsah verzi dotahuje, seznam se tvari jako nacitany (jinak by se verze ukazaly bez obsahu).
+  return { versions, loading: loading || (wantsDetails && !loadedDetailed && !!projectId), fetched, createVersion, loadVersion, updateVersion };
 }

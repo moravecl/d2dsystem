@@ -127,7 +127,7 @@ export default function DesignBoqPage() {
     data, boq, effective, loading, loadError, missingSchema, pricing, pricingSaveError,
     updatePricing, setOverride, flushPricing, setProduct,
   } = useBoq(id);
-  const { createVersion, loading: versionsLoading } = useDesignVersions(id);
+  const { createVersion, loading: versionsLoading } = useDesignVersions(id, { details: false });
 
   const [projectName, setProjectName] = useState<string>('');
   const [lastQuote, setLastQuote] = useState<LastQuote | null>(null);
