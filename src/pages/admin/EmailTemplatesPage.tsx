@@ -187,9 +187,9 @@ export default function EmailTemplatesPage() {
  <div>
  <div className="flex items-center gap-3 mb-1">
  <FileText className="w-6 h-6 text-slate-300"/>
- <h1 className="text-xl font-bold text-white">Emailové šablony</h1>
+ <h1 className="text-xl font-bold text-white">Šablony e-mailů</h1>
  </div>
- <p className="text-sm text-slate-400">Připravte si šablony emailu s podporou zástupných znaku</p>
+ <p className="text-sm text-slate-400">Připravené texty e-mailů; zástupné znaky se při odeslání nahradí údaji klienta a projektu</p>
  </div>
  <button
  onClick={openCreate}

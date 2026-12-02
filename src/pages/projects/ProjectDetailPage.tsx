@@ -8,7 +8,7 @@ import { useToast } from '../../components/ui/Toast';
 import { useProjectWorkflow, PROJECT_WORKFLOW_LABELS, type ProjectWorkflowStep } from '../../hooks/useProjectWorkflow';
 import ProjectWorkflowStepper from '../../components/projects/ProjectWorkflowStepper';
 import WorkflowSkipConfirmModal from '../../components/projects/WorkflowSkipConfirmModal';
-import ProjectTabNav from '../../components/projects/ProjectTabNav';
+import ProjectTabNav, { resolveProjectTab } from '../../components/projects/ProjectTabNav';
 import StatusBadge from '../../components/ui/StatusBadge';
 import Modal from '../../components/ui/Modal';
 import AddressAutocomplete from '../../components/ui/AddressAutocomplete';
@@ -176,12 +176,24 @@ export default function ProjectDetailPage() {
   const { setConfig } = useHeader();
   const { toast } = useToast();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [project, setProject] = useState<ProjectData | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
-  const [activeTab, setActiveTab] = useState(() => searchParams.get('tab') || 'overview');
+  // Otevrena zalozka je v adrese (?tab=...), takze prezije obnoveni stranky a da se poslat odkazem.
+  // Prepnuti zalozky adresu jen nahrazuje: tlacitko Zpet vede ven z projektu jako driv.
+  const activeTab = resolveProjectTab(searchParams.get('tab'));
+  const applyTab = (tab: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'overview') next.delete('tab');
+    else next.set('tab', tab);
+    setSearchParams(next, { replace: true });
+  };
+  // Nektere posluchace udalosti se zakladaji jen jednou; pres ref vzdy zavolaji aktualni verzi.
+  const applyTabRef = useRef(applyTab);
+  applyTabRef.current = applyTab;
+  const setActiveTab = useCallback((tab: string) => applyTabRef.current(tab), []);
 
   // Workflow projektu: odvozene stavy kroku + navigace na zalozky
   const workflow = useProjectWorkflow(id);
@@ -281,7 +293,7 @@ export default function ProjectDetailPage() {
     };
     window.addEventListener('open-document-modal', handler);
     return () => window.removeEventListener('open-document-modal', handler);
-  }, []);
+  }, [setActiveTab]);
 
   // Katalog a značky potřebuje jen Výběr produktů a sestavení nabídky. Načtou se,
   // až když je uživatel otevře (nebo přijde na záložku Nabídky), a pak už zůstanou.
@@ -440,7 +452,7 @@ export default function ProjectDetailPage() {
     } else {
       setVersionDesignData(null);
     }
-  }, [loadVersionData]);
+  }, [loadVersionData, setActiveTab]);
 
   const loadFvVersions = useCallback(async () => {
     if (!orgId || !id) return;
@@ -1080,7 +1092,8 @@ export default function ProjectDetailPage() {
       <div data-tour="project-tabs-section" className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08]">
         <ProjectTabNav active={activeTab} onChange={setActiveTab} workflowBadges={workflowBadges} />
 
-        {!workflow.loading && (
+        {/* Postup zakazky jen na Prehledu: stav projektu uz ukazuje hlavicka, dve listy nad kazdou zalozkou byly navic. */}
+        {!workflow.loading && activeTab === 'overview' && (
           <div className="px-5 pt-4 -mb-1 overflow-x-auto">
             <ProjectWorkflowStepper
               steps={workflow.steps}
@@ -1088,7 +1101,7 @@ export default function ProjectDetailPage() {
               nextStep={workflow.nextStep}
               onStepClick={handleWorkflowStepClick}
             />
-            {workflow.nextStep && activeTab === 'overview' && (
+            {workflow.nextStep && (
               <button
                 onClick={() => handleWorkflowStepClick(workflow.nextStep!)}
                 className="mt-2 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-blue-500/10 border border-blue-500/25 text-xs font-semibold text-blue-300 hover:bg-blue-500/20 transition"

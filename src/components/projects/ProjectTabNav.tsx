@@ -6,7 +6,6 @@ import {
   FileText,
   DollarSign,
   Wrench,
-  Mail,
   MessageSquare,
   ChevronDown,
   X,
@@ -31,7 +30,7 @@ export interface TabGroup {
 export const projectTabGroups: TabGroup[] = [
   {
     key: 'zaklad',
-    label: 'Základ',
+    label: 'Přehled',
     icon: <ClipboardList className="w-4 h-4" />,
     tabs: [
       { key: 'overview', label: 'Přehled' },
@@ -40,7 +39,7 @@ export const projectTabGroups: TabGroup[] = [
   },
   {
     key: 'navrh',
-    label: 'Návrh',
+    label: 'Návrh a nabídky',
     icon: <Paintbrush className="w-4 h-4" />,
     tabs: [
       { key: 'design', label: 'Návrh' },
@@ -83,16 +82,13 @@ export const projectTabGroups: TabGroup[] = [
     ],
   },
   {
-    key: 'schuzky',
-    label: 'Schůzky',
+    key: 'komunikace',
+    label: 'Komunikace',
     icon: <MessageSquare className="w-4 h-4" />,
-    tabs: [{ key: 'meetings', label: 'Schůzky' }],
-  },
-  {
-    key: 'email',
-    label: 'E-mail',
-    icon: <Mail className="w-4 h-4" />,
-    tabs: [{ key: 'email', label: 'E-mail' }],
+    tabs: [
+      { key: 'meetings', label: 'Schůzky' },
+      { key: 'email', label: 'E-mail' },
+    ],
   },
   {
     key: 'servis',
@@ -107,6 +103,17 @@ export const projectTabGroups: TabGroup[] = [
 
 function findGroupForTab(tabKey: string): TabGroup | undefined {
   return projectTabGroups.find((g) => g.tabs.some((t) => t.key === tabKey));
+}
+
+/**
+ * Zalozka z adresy (?tab=...). Neznama hodnota vede na Prehled; klic skupiny
+ * (napr. starsi odkaz ?tab=navrh) na prvni zalozku te skupiny.
+ */
+export function resolveProjectTab(raw: string | null | undefined): string {
+  if (!raw) return 'overview';
+  if (findGroupForTab(raw)) return raw;
+  const group = projectTabGroups.find((g) => g.key === raw);
+  return group ? group.tabs[0].key : 'overview';
 }
 
 function findTabLabel(tabKey: string): string {
@@ -192,8 +199,15 @@ export default function ProjectTabNav({ active, onChange, workflowBadges }: Prop
         setOpenGroup(null);
       }
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenGroup(null);
+    };
     document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', handler);
+      document.removeEventListener('keydown', onKey);
+    };
   }, []);
 
   useEffect(() => {
@@ -231,6 +245,8 @@ export default function ProjectTabNav({ active, onChange, workflowBadges }: Prop
                     }
                     setOpenGroup(isOpen ? null : group.key);
                   }}
+                  aria-haspopup={isSingleTab ? undefined : 'true'}
+                  aria-expanded={isSingleTab ? undefined : isOpen}
                   className={`relative flex items-center gap-1.5 px-3.5 py-3 text-sm font-medium whitespace-nowrap transition-colors ${
                     isActiveGroup
                       ? 'text-white'

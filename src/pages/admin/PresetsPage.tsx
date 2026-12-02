@@ -84,8 +84,8 @@ export default function PresetsPage() {
     <div className="p-8">
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-2xl font-extrabold text-white">Design presety</h1>
-          <p className="text-sm text-slate-500 mt-1">Přednast. kombinace rámečků a vložek</p>
+          <h1 className="text-2xl font-extrabold text-white">Přednastavené kombinace</h1>
+          <p className="text-sm text-slate-500 mt-1">Hotové kombinace rámečků a vložek, které se v návrhu vyberou jedním kliknutím</p>
         </div>
         <button onClick={openNew} className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-extrabold hover:bg-blue-700 transition shadow-lg flex items-center gap-2">
           <Plus className="w-4 h-4" /> Přidat preset

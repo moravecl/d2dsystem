@@ -129,7 +129,7 @@ export default function ProductsPage() {
     <div className="p-8">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-extrabold text-white">Položky</h1>
+          <h1 className="text-2xl font-extrabold text-white">Produkty</h1>
           <p className="text-sm text-slate-400 mt-1">{products.length} položek celkem</p>
         </div>
         <div className="flex items-center gap-2">

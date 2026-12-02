@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Clock, Package, BookOpen, CheckSquare, Map, BarChart3, ClipboardCheck, Wrench, FileText, Plus, BookOpen as DiaryIcon, Timer, Handshake } from 'lucide-react';
+import { Clock, Package, BookOpen, CheckSquare, BarChart3, ClipboardCheck, Wrench, FileText, Plus, BookOpen as DiaryIcon, Timer, Handshake } from 'lucide-react';
 import ProtocolFormModal from '../protocols/ProtocolFormModal';
 import DeliveryNotesModule from './DeliveryNotesModule';
 import type { ProjectProtocol } from '../protocols/protocolTypes';
@@ -47,8 +47,7 @@ const execTabs = [
   { key: 'time', label: 'Čas', icon: Clock },
   { key: 'diary', label: 'Deník', icon: BookOpen },
   { key: 'subs', label: 'Subdodavatelé', icon: Handshake },
-  { key: 'tasks', label: 'Úkoly', icon: CheckSquare },
-  { key: 'floorplan', label: 'Půdorys', icon: Map },
+  { key: 'tasks', label: 'Vady', icon: CheckSquare },
   { key: 'predani', label: 'Předání', icon: ClipboardCheck },
   { key: 'servis', label: 'Servis', icon: Wrench },
 ];
@@ -280,13 +279,6 @@ export default function ExecutionDashboard({ job, allQuotes, onStatusChange, onR
 
         {activeTab === 'tasks' && (
           <DefectsModule projectId={job.project_id} />
-        )}
-
-        {activeTab === 'floorplan' && (
-          <div className="text-center py-16">
-            <Map className="w-12 h-12 text-slate-400 mx-auto mb-3" />
-            <p className="text-sm text-slate-500 font-medium">Půdorys realizace bude brzy k dispozici</p>
-          </div>
         )}
 
         {activeTab === 'predani' && (

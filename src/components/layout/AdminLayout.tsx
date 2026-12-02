@@ -6,82 +6,79 @@ import TourManager from '../tour/TourManager';
 
 const overviewItem = { to: '/admin', icon: LayoutGrid, label: 'Přehled' };
 
-// Sbalitelné skupiny. Otevřená je vždy ta, ve které je aktivní routa;
-// ruční otevření/zavření se pamatuje v localStorage.
+// Sbalitelné skupiny podle toho, co správce nastavuje (firma, lidé, ceníky,
+// návrhář, projekty, komunikace). Otevřená je vždy ta, ve které je aktivní
+// routa; ruční otevření/zavření se pamatuje v localStorage.
+// Na id skupin ukazuje průvodce (data-tour="admin-group-<id>").
 const NAV_GROUPS = [
   {
-    id: 'katalog', label: 'Katalog',
+    id: 'firma', label: 'Firma',
     items: [
-      { to: '/admin/categories', icon: Layers, label: 'Kategorie' },
-      { to: '/admin/products', icon: Package, label: 'Položky' },
-      { to: '/admin/materials', icon: Cable, label: 'Materiály a ceny' },
-      { to: '/admin/heating', icon: Flame, label: 'Systémy vytápění' },
-      { to: '/admin/inspirations', icon: Lightbulb, label: 'Inspirace' },
+      { to: '/admin/firma', icon: Building2, label: 'Informace o firmě' },
+      { to: '/admin/licence', icon: CreditCard, label: 'Licence a limity' },
+      { to: '/admin/gdpr', icon: Shield, label: 'GDPR a export dat' },
+      { to: '/admin/import', icon: DatabaseBackup, label: 'Import dat' },
     ],
   },
   {
-    id: 'obory', label: 'Oborové katalogy',
+    id: 'lide', label: 'Lidé a oprávnění',
     items: [
-      { to: '/admin/fv-katalog', icon: Sun, label: 'FV katalog' },
-      { to: '/admin/camera-katalog', icon: Camera, label: 'Kamerový katalog' },
-      { to: '/admin/eps-katalog', icon: ShieldAlert, label: 'EPS / EZS katalog' },
+      { to: '/admin/users', icon: Users, label: 'Uživatelé a tým' },
+      { to: '/admin/resource-groups', icon: Boxes, label: 'Skupiny zdrojů' },
+    ],
+  },
+  {
+    id: 'cenik', label: 'Ceníky a katalog',
+    items: [
+      { to: '/admin/products', icon: Package, label: 'Produkty' },
+      { to: '/admin/categories', icon: Layers, label: 'Kategorie produktů' },
+      { to: '/admin/materials', icon: Cable, label: 'Materiály a ceny' },
+      { to: '/admin/heating', icon: Flame, label: 'Systémy vytápění' },
+      { to: '/admin/fv-katalog', icon: Sun, label: 'Katalog fotovoltaiky' },
+      { to: '/admin/camera-katalog', icon: Camera, label: 'Katalog kamer' },
+      { to: '/admin/eps-katalog', icon: ShieldAlert, label: 'Katalog EPS a EZS' },
+      { to: '/admin/konfigurator', icon: Calculator, label: 'Ceník konfigurátoru' },
     ],
   },
   {
     id: 'navrhar', label: 'Návrhář',
     items: [
-      { to: '/admin/design-modules', icon: Puzzle, label: 'Design moduly' },
-      { to: '/admin/presets', icon: Settings, label: 'Presety' },
       { to: '/admin/design-element-types', icon: Shapes, label: 'Schematické značky' },
       { to: '/admin/compatibility', icon: Link2, label: 'Nabízené produkty' },
       { to: '/admin/design-series-links', icon: GitMerge, label: 'Designové řady' },
       { to: '/admin/pricing-rules', icon: ListPlus, label: 'Pravidla doplňků' },
+      { to: '/admin/design-modules', icon: Puzzle, label: 'Vložky designových řad' },
+      { to: '/admin/presets', icon: Settings, label: 'Přednastavené kombinace' },
     ],
   },
   {
-    id: 'projekty', label: 'Projekty a šablony',
+    id: 'projekty', label: 'Projekty a dokumenty',
     items: [
       { to: '/admin/project-types', icon: Tags, label: 'Typy projektů' },
       { to: '/admin/custom-fields', icon: Settings2, label: 'Vlastní pole' },
       { to: '/admin/project-templates', icon: FolderOpen, label: 'Šablony projektů' },
       { to: '/admin/protocol-templates', icon: FileCheck, label: 'Šablony protokolů' },
       { to: '/admin/templates', icon: FileText, label: 'Šablony dokumentů' },
-      { to: '/admin/formulare', icon: FormInput, label: 'Formuláře' },
-      { to: '/admin/resource-groups', icon: Boxes, label: 'Skupiny zdrojů' },
+      { to: '/admin/email-sablony', icon: FileCode, label: 'Šablony e-mailů' },
     ],
   },
   {
-    id: 'tym', label: 'Tým a firma',
-    items: [
-      { to: '/admin/users', icon: Users, label: 'Uživatelé a tým' },
-      { to: '/admin/firma', icon: Building2, label: 'Informace o firmě' },
-      { to: '/admin/licence', icon: CreditCard, label: 'Licence a limity' },
-      { to: '/admin/gdpr', icon: Shield, label: 'GDPR & Export dat' },
-      { to: '/admin/import', icon: DatabaseBackup, label: 'Import dat' },
-    ],
-  },
-  {
-    id: 'fakturace', label: 'Fakturace a e-mail',
+    id: 'system', label: 'Komunikace a systém',
     items: [
       { to: '/admin/fakturace', icon: Receipt, label: 'Nastavení fakturace' },
-      { to: '/admin/konfigurator', icon: Calculator, label: 'Ceník konfigurátoru' },
-      { to: '/admin/smtp', icon: Mail, label: 'SMTP účty' },
-      { to: '/admin/email-sablony', icon: FileCode, label: 'Emailové šablony' },
-    ],
-  },
-  {
-    id: 'system', label: 'Systém',
-    items: [
-      { to: '/admin/system', icon: Sliders, label: 'Systémová nastavení' },
-      { to: '/admin/notifikace', icon: BellRing, label: 'Notifikace' },
+      { to: '/admin/smtp', icon: Mail, label: 'E-mailové účty' },
+      { to: '/admin/formulare', icon: FormInput, label: 'Formuláře na web' },
+      { to: '/admin/inspirations', icon: Lightbulb, label: 'Inspirace' },
+      { to: '/admin/notifikace', icon: BellRing, label: 'Upozornění' },
       { to: '/admin/automatizace', icon: Zap, label: 'Automatizace' },
-      { to: '/admin/sidebar', icon: PanelLeft, label: 'Nastavení sidebaru' },
-      { to: '/admin/audit', icon: ClipboardList, label: 'Audit log' },
+      { to: '/admin/sidebar', icon: PanelLeft, label: 'Hlavní menu' },
+      { to: '/admin/system', icon: Sliders, label: 'Systémová nastavení' },
+      { to: '/admin/audit', icon: ClipboardList, label: 'Historie změn' },
     ],
   },
 ];
 
-const NAV_OPEN_KEY = 'hs-admin-nav-open';
+const NAV_OPEN_KEY = 'hs-admin-nav-open-v2';
 
 function loadOpenState(): Record<string, boolean> {
   try {
@@ -140,7 +137,7 @@ function SidebarContent({ profile, onSignOut, onNavigateCatalog, onNavClick }: {
         </NavLink>
 
         {NAV_GROUPS.map((group) => {
-          const isActiveGroup = group.items.some((i) => location.pathname.startsWith(i.to));
+          const isActiveGroup = group.items.some((i) => location.pathname === i.to || location.pathname.startsWith(`${i.to}/`));
           const isOpen = openGroups[group.id] ?? isActiveGroup;
           return (
             <div key={group.id} data-tour={`admin-group-${group.id}`} className="mt-1.5">

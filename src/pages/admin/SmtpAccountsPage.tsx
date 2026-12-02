@@ -272,9 +272,9 @@ export default function SmtpAccountsPage() {
         <div>
           <div className="flex items-center gap-3 mb-1">
             <Mail className="w-6 h-6 text-slate-300" />
-            <h1 className="text-xl font-bold text-white">SMTP účty</h1>
+            <h1 className="text-xl font-bold text-white">E-mailové účty</h1>
           </div>
-          <p className="text-sm text-slate-500">Správa SMTP serverů pro odesílání emailů ze systému</p>
+          <p className="text-sm text-slate-500">Účty, ze kterých systém odesílá e-maily (odchozí server SMTP)</p>
         </div>
         <button
           onClick={openCreate}
@@ -289,7 +289,7 @@ export default function SmtpAccountsPage() {
         <EmptyState
           filtered={false}
           icon={Mail}
-          emptyTitle="Zatím tu nejsou žádné SMTP účty"
+          emptyTitle="Zatím tu nejsou žádné e-mailové účty"
           emptyHint="Přidejte SMTP server, přes který bude systém odesílat e-maily."
           action={{ label: 'Přidat SMTP', onClick: openCreate }}
           filteredTitle="Hledání neodpovídá žádný účet"
