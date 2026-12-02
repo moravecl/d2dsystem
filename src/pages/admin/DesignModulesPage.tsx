@@ -91,7 +91,7 @@ export default function DesignModulesPage() {
  <div className="p-8">
  <div className="flex items-center justify-between mb-8">
  <div>
- <h1 className="text-2xl font-extrabold text-white">Design moduly</h1>
+ <h1 className="text-2xl font-extrabold text-white">Vložky designových řad</h1>
  <p className="text-sm text-slate-400 mt-1">Typy vložek pro designové řady (zásuvka, vypínač, atd.) s cenami a ikonami</p>
  </div>
  <button onClick={openNew} className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-extrabold hover:bg-blue-500 transition flex items-center gap-2">

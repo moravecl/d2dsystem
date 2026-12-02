@@ -1,11 +1,22 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
-import { Users, Settings, LogOut, ChevronLeft, ChevronDown, X, Car, Cpu, Building2, Wrench, CalendarClock, ClipboardList, Box as BoxIcon, DollarSign, FileInput, Wallet, Repeat as RepeatIcon, TrendingUp, Landmark } from 'lucide-react';
+import { Users, Settings, LogOut, ChevronLeft, ChevronDown, X, Star, SlidersHorizontal, Car, Cpu, Building2, Wrench, CalendarClock, ClipboardList, Box as BoxIcon, DollarSign, FileInput, Wallet, Repeat as RepeatIcon, TrendingUp, Landmark } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSidebarSettings } from '../../hooks/useSidebarSettings';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useUnreadEmailCount } from '../../hooks/useUnassignedEmails';
 import type { ModuleKey } from '../../lib/permissions';
+import { ALL_SIDEBAR_ITEMS } from '../../lib/sidebarConfig';
+import {
+  FAVORITES_GROUP_ID,
+  loadSidebarPrefs,
+  matchSidebarKey,
+  recordVisit,
+  saveSidebarPrefs,
+  toggleCollapsed,
+  topFavorites,
+  type SidebarPrefs,
+} from '../../lib/sidebarPrefs';
 
 interface SidebarProps {
   collapsed: boolean;
@@ -37,12 +48,58 @@ const financeSubItems = [
 // Kolik radku kostry ukazat, nez dorazi opravneni - odpovida bezne delce menu.
 const SIDEBAR_SKELETON_ROWS = Array.from({ length: 9 });
 
-export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }: SidebarProps) {
+/** Osobni nastaveni menu patri uzivateli: po zmene uctu se menu zalozi znovu. */
+export default function Sidebar(props: SidebarProps) {
+  const { profile } = useAuth();
+  return <SidebarInner key={profile?.id ?? 'bez-uctu'} {...props} />;
+}
+
+function SidebarInner({ collapsed, onToggle, mobileOpen, onMobileClose }: SidebarProps) {
   const { profile, isAdmin, signOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const { groupedItems } = useSidebarSettings();
+  const { groupedItems, loading: settingsLoading } = useSidebarSettings();
   const { hasModule, loading: permissionsLoading } = usePermissions();
+  const userId = profile?.id ?? null;
+
+  // Osobni nastaveni menu: sbalene sekce, Oblibene a cetnost otevirani modulu.
+  const [prefs, setPrefs] = useState<SidebarPrefs>(() => loadSidebarPrefs(userId));
+  const prefsRef = useRef(prefs);
+  const updatePrefs = useCallback((change: (current: SidebarPrefs) => SidebarPrefs) => {
+    const next = change(prefsRef.current);
+    prefsRef.current = next;
+    setPrefs(next);
+    saveSidebarPrefs(userId, next);
+  }, [userId]);
+
+  // Poradi Oblibenych se pocita ze stavu pri otevreni aplikace, aby se polozky
+  // behem prace neprehazovaly pod rukou; nove poradi se projevi po obnoveni stranky.
+  const [usageSnapshot] = useState(() => ({ usage: prefs.usage, at: Date.now() }));
+
+  const lastModuleKey = useRef<string | null>(null);
+  useEffect(() => {
+    const key = matchSidebarKey(location.pathname, ALL_SIDEBAR_ITEMS);
+    if (key && key !== lastModuleKey.current && userId) {
+      updatePrefs((current) => recordVisit(current, key, Date.now()));
+    }
+    lastModuleKey.current = key;
+  }, [location.pathname, userId, updatePrefs]);
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointer = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenuOpen(false); };
+    document.addEventListener('mousedown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
   const [assetExpanded, setAssetExpanded] = useState(location.pathname.startsWith('/majetek'));
   const [financeExpanded, setFinanceExpanded] = useState(location.pathname.startsWith('/finance'));
   const unreadEmails = useUnreadEmailCount(!permissionsLoading && hasModule('posta'));
@@ -112,7 +169,25 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
     );
   };
 
-  const renderItem = (item: typeof groupedItems[number]['items'][number]) => {
+  const renderItem = (item: typeof groupedItems[number]['items'][number], plain = false) => {
+    if (plain) {
+      // V Oblibenych je kazdy modul obycejny odkaz, i ten, ktery se jinde rozbaluje.
+      return (
+        <NavLink key={`oblibene-${item.key}`} to={item.to} onClick={onMobileClose} className={({ isActive }) => linkClass(isActive)}>
+          {({ isActive }) => (
+            <>
+              <item.icon className={`w-5 h-5 shrink-0 transition-colors ${isActive ? 'text-blue-400' : ''}`} />
+              <span className="truncate flex-1">{item.label}</span>
+              {item.key === 'posta' && unreadEmails > 0 && (
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300">
+                  {unreadEmails > 99 ? '99+' : unreadEmails}
+                </span>
+              )}
+            </>
+          )}
+        </NavLink>
+      );
+    }
     if (item.key === 'majetek') {
       return renderExpandable('majetek', item.label, item.icon, '/majetek', assetExpanded, setAssetExpanded, assetSubItems);
     }
@@ -143,6 +218,51 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
     );
   };
 
+  const menuLoading = permissionsLoading || settingsLoading;
+
+  const visibleGroups = useMemo(
+    () => groupedItems
+      .map((group) => ({ ...group, items: group.items.filter((i) => i.visible && hasModule(i.key as ModuleKey)) }))
+      .filter((group) => group.items.length > 0),
+    [groupedItems, hasModule],
+  );
+
+  // Oblibene: nejpouzivanejsi moduly ze sekci (Dashboard a dalsi polozky mimo sekce uz nahore jsou).
+  const favoriteItems = useMemo(() => {
+    if (!prefs.favorites) return [];
+    const candidates = visibleGroups.filter((group) => group.id).flatMap((group) => group.items);
+    const byKey = new Map(candidates.map((item) => [item.key, item]));
+    return topFavorites(usageSnapshot.usage, usageSnapshot.at, candidates.map((item) => item.key))
+      .map((key) => byKey.get(key))
+      .filter((item): item is NonNullable<typeof item> => !!item);
+  }, [prefs.favorites, visibleGroups, usageSnapshot]);
+
+  const collapsibleIds = [
+    ...(favoriteItems.length > 0 ? [FAVORITES_GROUP_ID] : []),
+    ...visibleGroups.filter((group) => group.id && group.name).map((group) => group.id),
+  ];
+  const allCollapsed = collapsibleIds.length > 0 && collapsibleIds.every((id) => prefs.collapsed.includes(id));
+
+  const groupHeader = (id: string, label: React.ReactNode, isCollapsed: boolean, hasActive: boolean, badge: number | null) => (
+    <button
+      type="button"
+      onClick={() => updatePrefs((current) => toggleCollapsed(current, id))}
+      aria-expanded={!isCollapsed}
+      title={isCollapsed ? 'Rozbalit sekci' : 'Sbalit sekci'}
+      className="w-full flex items-center gap-2 px-3 pt-1 pb-1.5 rounded-lg text-left group/section"
+    >
+      <span className={`flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors ${
+        isCollapsed && hasActive ? 'text-blue-300' : 'text-slate-600 group-hover/section:text-slate-400'
+      }`}>
+        {label}
+      </span>
+      {isCollapsed && badge !== null && (
+        <span className="text-[10px] font-bold px-1.5 rounded-full bg-blue-500/20 text-blue-300">{badge > 99 ? '99+' : badge}</span>
+      )}
+      <ChevronDown className={`w-3.5 h-3.5 ml-auto text-slate-600 group-hover/section:text-slate-400 transition-transform duration-200 ${isCollapsed ? '-rotate-90' : ''}`} />
+    </button>
+  );
+
   const sidebarContent = (
     <div className="flex flex-col h-full glass-sidebar relative overflow-hidden">
       <div className="absolute inset-0 bg-gradient-to-b from-white/[0.03] via-transparent to-transparent pointer-events-none" />
@@ -171,7 +291,7 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
       </div>
 
       <nav className="flex-1 py-3 px-2.5 overflow-y-auto relative z-10">
-        {permissionsLoading && (
+        {menuLoading && (
           <div className="space-y-1.5" aria-hidden="true">
             {SIDEBAR_SKELETON_ROWS.map((_, i) => (
               <div key={i} className="h-[42px] rounded-xl bg-white/[0.05] animate-skeleton" />
@@ -179,39 +299,57 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
           </div>
         )}
 
-        {!permissionsLoading && groupedItems.map((group, gIdx) => {
-          const visibleInGroup = group.items.filter((i) => i.visible && hasModule(i.key as ModuleKey));
-          if (visibleInGroup.length === 0) return null;
-
-          const showLabel = group.name && !collapsed;
+        {!menuLoading && visibleGroups.map((group, gIdx) => {
+          const showLabel = !!group.name && !collapsed;
+          const isCollapsed = showLabel && prefs.collapsed.includes(group.id);
+          const hasActive = group.items.some((item) => matchSidebarKey(location.pathname, [item]) !== null);
+          const groupBadge = unreadEmails > 0 && group.items.some((item) => item.key === 'posta') ? unreadEmails : null;
+          // Oblibene patri hned pod polozky mimo sekce (Dashboard), tedy pred prvni pojmenovanou sekci.
+          const favoritesHere = !collapsed && favoriteItems.length > 0
+            && group.id === visibleGroups.find((g) => g.id)?.id;
+          const favoritesCollapsed = prefs.collapsed.includes(FAVORITES_GROUP_ID);
 
           return (
-            <div key={group.id || `ungrouped-${gIdx}`} className={gIdx > 0 ? 'mt-3' : ''}>
-              {showLabel && (
-                <div className="px-3 pt-1 pb-1.5">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
-                    {group.name}
-                  </div>
+            <div key={group.id || `ungrouped-${gIdx}`}>
+              {favoritesHere && (
+                <div className={gIdx > 0 ? 'mt-3' : ''} data-tour="sidebar-favorites">
+                  {groupHeader(
+                    FAVORITES_GROUP_ID,
+                    <><Star className="w-3 h-3" />Oblíbené</>,
+                    favoritesCollapsed,
+                    false,
+                    null,
+                  )}
+                  {!favoritesCollapsed && (
+                    <div className="space-y-0.5">
+                      {favoriteItems.map((item) => renderItem(item, true))}
+                    </div>
+                  )}
                 </div>
               )}
-              {!showLabel && gIdx > 0 && (
-                <div className="my-2 border-t border-white/[0.06]" />
-              )}
-              <div className="space-y-0.5">
-                {visibleInGroup.map((item) => renderItem(item))}
+              <div className={gIdx > 0 || favoritesHere ? 'mt-3' : ''}>
+                {showLabel && groupHeader(group.id, group.name, isCollapsed, hasActive, groupBadge)}
+                {!showLabel && gIdx > 0 && (
+                  <div className="my-2 border-t border-white/[0.06]" />
+                )}
+                {!isCollapsed && (
+                  <div className="space-y-0.5">
+                    {group.items.map((item) => renderItem(item))}
+                  </div>
+                )}
               </div>
             </div>
           );
         })}
 
-        {!permissionsLoading && (isAdmin || hasModule('admin')) && (
+        {!menuLoading && (isAdmin || hasModule('admin')) && (
           <>
             <div className="my-2 border-t border-white/[0.06]" />
             <NavLink to="/admin" onClick={onMobileClose} className={({ isActive }) => linkClass(isActive)}>
               {({ isActive }) => (
                 <>
                   <Settings className={`w-5 h-5 shrink-0 ${isActive ? 'text-blue-400' : ''}`} />
-                  {!collapsed && <span>Admin</span>}
+                  {!collapsed && <span>Administrace</span>}
                 </>
               )}
             </NavLink>
@@ -228,6 +366,60 @@ export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose
             <div className="flex-1 min-w-0">
               <div className="text-sm font-semibold text-white truncate">{profile?.display_name || 'Uživatel'}</div>
               <div className="text-[11px] text-slate-500 truncate">{profile?.email}</div>
+            </div>
+          )}
+          {!collapsed && (
+            <div className="shrink-0" ref={menuRef}>
+              <button
+                type="button"
+                onClick={() => setMenuOpen((open) => !open)}
+                aria-expanded={menuOpen}
+                aria-haspopup="true"
+                className="text-slate-500 hover:text-white hover:bg-white/[0.06] rounded-lg p-1.5 transition-all"
+                title="Upravit menu"
+                aria-label="Upravit menu"
+              >
+                <SlidersHorizontal className="w-4 h-4" />
+              </button>
+              {menuOpen && (
+                <div className="absolute bottom-full left-2.5 right-2.5 mb-1 rounded-xl border border-white/10 bg-navy-800 shadow-2xl p-2 z-20">
+                  <div className="px-2 pt-1 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-500">Moje menu</div>
+                  <label className="flex items-start gap-2.5 px-2 py-2 rounded-lg hover:bg-white/[0.05] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={prefs.favorites}
+                      onChange={(event) => updatePrefs((current) => ({ ...current, favorites: event.target.checked }))}
+                      className="mt-0.5 rounded border-white/20 bg-white/[0.06]"
+                    />
+                    <span>
+                      <span className="block text-sm font-medium text-slate-200">Oblíbené nahoře</span>
+                      <span className="block text-[11px] text-slate-500 leading-snug">Moduly, které otevíráte nejčastěji, se řadí samy.</span>
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={collapsibleIds.length === 0}
+                    onClick={() => updatePrefs((current) => ({
+                      ...current,
+                      collapsed: allCollapsed
+                        ? current.collapsed.filter((id) => !collapsibleIds.includes(id))
+                        : Array.from(new Set([...current.collapsed, ...collapsibleIds])),
+                    }))}
+                    className="w-full text-left px-2 py-2 rounded-lg text-sm font-medium text-slate-200 hover:bg-white/[0.05] disabled:opacity-40"
+                  >
+                    {allCollapsed ? 'Rozbalit všechny sekce' : 'Sbalit všechny sekce'}
+                  </button>
+                  {(isAdmin || hasModule('admin')) && (
+                    <NavLink
+                      to="/admin/sidebar"
+                      onClick={() => { setMenuOpen(false); onMobileClose(); }}
+                      className="block px-2 py-2 rounded-lg text-sm font-medium text-slate-200 hover:bg-white/[0.05]"
+                    >
+                      Pořadí a sekce pro celou firmu
+                    </NavLink>
+                  )}
+                </div>
+              )}
             </div>
           )}
           {!collapsed && (

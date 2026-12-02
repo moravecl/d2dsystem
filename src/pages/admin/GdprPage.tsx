@@ -120,7 +120,7 @@ export default function GdprPage() {
  <div>
  <h1 className="text-xl font-bold text-white flex items-center gap-2">
  <Shield className="w-5 h-5 text-slate-500"/>
- GDPR & Export dat
+ GDPR a export dat
  </h1>
  <p className="text-sm text-slate-500 mt-1">
  Správa vašich osobních údajů v souladu s GDPR (čl. 15, 17, 20 GDPR).
@@ -169,7 +169,7 @@ export default function GdprPage() {
  {[
  { label: 'Profil', desc: 'Jméno, email, role v organizaci' },
  { label: 'Projekty', desc: 'Záznamy o projektech, kde jste zodpovědnou osobou' },
- { label: 'Audit log', desc: 'Záznamy vašich akcí v systému (posledních 200)' },
+ { label: 'Historie změn', desc: 'Záznamy vašich akcí v systému (posledních 200)' },
  { label: 'Pracovní záznamy', desc: 'Odpracované hodiny přiřazené vašemu účtu' },
  ].map(({ label, desc }) => (
  <div key={label} className="flex items-start gap-2 text-sm">

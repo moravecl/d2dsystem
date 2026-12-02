@@ -11,7 +11,7 @@ export default function NotificationSettingsPage() {
       <div>
         <div className="flex items-center gap-3 mb-1">
           <BellRing className="w-6 h-6 text-slate-300" />
-          <h1 className="text-xl font-bold text-white">Notifikace</h1>
+          <h1 className="text-xl font-bold text-white">Upozornění</h1>
         </div>
         <p className="text-sm text-slate-500">
           Co vám má systém hlásit a u termínů kolik dní předem — nastavení platí pro váš účet

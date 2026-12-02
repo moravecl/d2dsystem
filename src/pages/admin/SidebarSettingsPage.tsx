@@ -254,9 +254,9 @@ export default function SidebarSettingsPage() {
   return (
     <div className="p-8 max-w-3xl">
       <div className="mb-8">
-        <h1 className="text-2xl font-extrabold text-white">Nastavení sidebaru</h1>
+        <h1 className="text-2xl font-extrabold text-white">Hlavní menu</h1>
         <p className="text-sm text-slate-500 mt-1">
-          Organizujte položky do sekcí, měňte jejich pořadí a viditelnost. Přetažením přesunete položky mezi sekcemi.
+          Pořadí, sekce a viditelnost položek hlavního menu pro celou firmu. Přetažením přesunete položky mezi sekcemi. Sbalení sekcí a Oblíbené si každý uživatel nastavuje sám přímo v menu.
         </p>
       </div>
 

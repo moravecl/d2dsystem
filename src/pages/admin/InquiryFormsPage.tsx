@@ -109,7 +109,7 @@ export default function InquiryFormsPage() {
  <div className="p-6 max-w-5xl mx-auto">
  <div className="flex items-center justify-between mb-8">
  <div>
- <h1 className="text-2xl font-extrabold text-white">Formuláře</h1>
+ <h1 className="text-2xl font-extrabold text-white">Formuláře na web</h1>
  <p className="text-sm text-slate-500 mt-1">
  Vytvářejte poptávkové a servisní formuláře a vkládejte je na své webové stránky
  </p>

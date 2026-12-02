@@ -33,8 +33,8 @@ export default function AdminDashboard() {
 
   const cards = [
     { label: 'Kategorie', count: stats.categories, icon: LayoutGrid, to: '/admin/categories', color: 'bg-emerald-500/10 text-emerald-700' },
-    { label: 'Položky', count: stats.products, icon: Package, to: '/admin/products', color: 'bg-blue-500/10 text-blue-400' },
-    { label: 'Design moduly', count: stats.designModules, icon: Puzzle, to: '/admin/design-modules', color: 'bg-amber-500/10 text-amber-700' },
+    { label: 'Produkty', count: stats.products, icon: Package, to: '/admin/products', color: 'bg-blue-500/10 text-blue-400' },
+    { label: 'Vložky designových řad', count: stats.designModules, icon: Puzzle, to: '/admin/design-modules', color: 'bg-amber-500/10 text-amber-700' },
     { label: 'Presety', count: stats.presets, icon: Settings, to: '/admin/presets', color: 'bg-cyan-50 text-cyan-700' },
   ];
 

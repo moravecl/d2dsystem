@@ -121,10 +121,10 @@ export default function AuditLogPage() {
  <div>
  <h1 className="text-xl font-bold text-white flex items-center gap-2">
  <ClipboardList className="w-5 h-5 text-slate-500"/>
- Audit log
+ Historie změn
  </h1>
  <p className="text-sm text-slate-500 mt-0.5">
- Záznamy všech akcí v systému {organization?.name ? `· ${organization.name}` : ''}
+ Kdo, kdy a co v systému změnil {organization?.name ? `· ${organization.name}` : ''}
  </p>
  </div>
  <button
