@@ -22,7 +22,7 @@ import { getPrintColor } from '../../catalog/summary/summaryUtils';
 import { calculateHeatingMaterials } from '../../../hooks/useHeatingSystems';
 import { buildSchematicSummary } from '../../../lib/schematicSummaryBuilder';
 
-export const PDF_EXPORT_VERSION = 'PDF 2026-09-02d';
+export const PDF_EXPORT_VERSION = 'PDF 2026-12-02a';
 
 /** HTML sablona je kalibrovana v px na ~794px sirky A4; 1 px = 0.75 pt. */
 const P = (px: number) => px * 0.75;
@@ -206,17 +206,54 @@ function PinTable({ pins, objects, categories, circuits, roomIdToName, products,
   );
 }
 
-function PlanImage({ plan }: { plan: ComposedPlan }) {
+function PlanImage({ plan, reserve = 0 }: { plan: ComposedPlan; reserve?: number }) {
   // stranka na sirku: obraz pres celou sirku obsahu; strop vysky nechava
-  // misto nadpisu a zacatku tabulky, jinak plan odskoci na prazdnou stranu
+  // misto nadpisu a zacatku tabulky, jinak plan odskoci na prazdnou stranu.
+  // `reserve` je vyska legendy pod planem, aby se vesla na stejnou stranu.
   const contentW = 841.89 - 2 * 26;
-  const maxH = 440;
+  const maxH = Math.max(320, Math.min(440, 495 - reserve));
   let w = contentW;
   let h = w / plan.aspect;
   if (h > maxH) { h = maxH; w = h * plan.aspect; }
   return (
     <View style={{ alignItems: 'center', marginBottom: P(6) }}>
       <Image src={plan.dataUrl} style={{ width: w, height: h, borderWidth: 0.75, borderColor: C.border }} />
+    </View>
+  );
+}
+
+/** Radek legendy znacek; obrazek znacky je predem vykresleny PNG. */
+export interface PdfMarkLegendRow {
+  typeId: string;
+  code: string;
+  name: string;
+  count: number;
+  image: string;
+}
+
+const LEGEND_COLUMNS = 4;
+const LEGEND_ROW_H = 15;
+
+/** Vyska, kterou legenda zabere pod planem (nadpis + radky). */
+function markLegendHeight(count: number): number {
+  return count > 0 ? 22 + Math.ceil(count / LEGEND_COLUMNS) * LEGEND_ROW_H : 0;
+}
+
+function MarkLegend({ rows }: { rows: PdfMarkLegendRow[] }) {
+  if (rows.length === 0) return null;
+  return (
+    <View wrap={false} style={{ marginBottom: P(8) }}>
+      <Text style={{ fontSize: P(9), fontWeight: 700, color: C.s600, marginBottom: P(4) }}>LEGENDA ZNAČEK</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+        {rows.map(row => (
+          <View key={row.typeId} style={{ width: `${100 / LEGEND_COLUMNS}%`, minHeight: LEGEND_ROW_H, flexDirection: 'row', alignItems: 'center', paddingRight: P(14) }}>
+            <Image src={row.image} style={{ width: 13, height: 13, marginRight: P(5) }} />
+            <Text style={{ fontSize: P(9), fontWeight: 700, color: C.head, width: 22 }}>{row.code}</Text>
+            <Text style={{ fontSize: P(9), color: C.s700, flex: 1 }}>{row.name}</Text>
+            <Text style={{ fontSize: P(9), fontWeight: 700, color: C.head, marginLeft: P(4) }}>{row.count}×</Text>
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -258,11 +295,13 @@ export interface SelectionPdfProps {
   options: PdfExportOptions;
   planImages: Record<string, ComposedPlan>;
   tradePlanImages: Record<string, ComposedPlan>;
+  /** Legenda znacek navrhu po patrech (klic = id patra). */
+  markLegends?: Record<string, PdfMarkLegendRow[]>;
 }
 
 const PAGE_PAD = { paddingTop: 26, paddingHorizontal: 26, paddingBottom: 48 };
 
-export default function SelectionPdfDocument({ data, options, planImages, tradePlanImages }: SelectionPdfProps) {
+export default function SelectionPdfDocument({ data, options, planImages, tradePlanImages, markLegends = {} }: SelectionPdfProps) {
   const {
     selected, products, categories, floors, heatingSystems, wastePercents, designModules, productModulesMap,
     projectName, clientName, fvSummary, cameraSummary, fvIncluded = true, cameraIncluded = true,
@@ -1075,11 +1114,13 @@ export default function SelectionPdfDocument({ data, options, planImages, tradeP
       {show('floorplans') && planFloors.map(floor => {
         const floorPins = listAllPins(selected, products, floor.id);
         const circuits = floor.circuits ?? [];
+        const legendRows = markLegends[floor.id] ?? [];
         return (
           <Page key={floor.id} size="A4" orientation="landscape" style={{ ...PAGE_PAD, fontFamily: 'Roboto', fontSize: P(10), color: C.ink }}>
             <Footer projectName={pName} />
             <Text style={{ fontSize: P(13), fontWeight: 700, color: C.head, marginBottom: P(8) }}>{floor.name} – Půdorys s piny</Text>
-            <PlanImage plan={planImages[floor.id]} />
+            <PlanImage plan={planImages[floor.id]} reserve={markLegendHeight(legendRows.length)} />
+            <MarkLegend rows={legendRows} />
             <PinTable pins={floorPins} objects={floor.objects ?? []} categories={categories} circuits={circuits} roomIdToName={D.roomIdToName} products={products} includeConfig />
           </Page>
         );

@@ -19,6 +19,7 @@ import type { ProjectDesignElement, DesignElementType, ProductAssignment, Design
 import type { MountingGroupWithSlots } from '../../hooks/useMountingGroups';
 import type { ResolvedAssignment } from '../../lib/assignmentResolver';
 import { buildSchematicSummary } from '../../lib/schematicSummaryBuilder';
+import { DESIGN_MARK_WIDTH, markDrawingOf, markInkColor, overlayMarkSvg } from '../../lib/designMarks';
 
 interface PdmEntry extends ProductDesignModule {
   module: DesignModule;
@@ -315,6 +316,8 @@ export function buildFullFloorplanOverlaySvg(
   floors: Floor[] = [],
   schematicSymbolScale = 24,
   categoryColorMap: Record<string, string> = {},
+  /** Pomer stran obrazku pudorysu (sirka / vyska); bez nej se zkusi zjistit z obrazku v pameti. */
+  planAspect?: number,
 ): string {
   const floorPins = listAllPins(selected, products, floor.id);
   const floorObjects = floor.objects ?? [];
@@ -355,27 +358,22 @@ export function buildFullFloorplanOverlaySvg(
     if (product) svgContent += buildObjectSvg(obj, product, floor.scale, canvasAR);
   }
 
+  // Stejne znacky jako v navrhari a v souhrnu na obrazovce (knihovna
+  // floorplanSymbols), ne puvodni ikony.
+  const markAspect = planAspect && planAspect > 0 ? planAspect : canvasAR;
   for (const el of floorDesignElements) {
     const elType = getTypeById(el.element_type_id);
     if (!elType) continue;
-    const svgPath = renderPinIconSvgPath(elType.icon || 'circle');
-    const baseR = 0.012;
-    const scaleFactor = schematicSymbolScale / 24;
-    const r = baseR * scaleFactor;
-    const catColor = categoryColorMap[elType.category] || '#10b981';
-    const rotation = el.rotation || 0;
-    const cx = el.x;
-    const cy = el.y;
-    if (svgPath) {
-      const rotTransform = rotation !== 0 ? ` transform="rotate(${rotation} ${cx} ${cy})"` : '';
-      svgContent += `<svg x="${el.x - r}" y="${el.y - r}" width="${r * 2}" height="${r * 2}" viewBox="0 0 24 24" fill="none" stroke="${catColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"${rotTransform}><path d="${svgPath}"/></svg>`;
-    } else {
-      const rotTransform = rotation !== 0 ? ` transform="rotate(${rotation} ${cx} ${cy})"` : '';
-      svgContent += `<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" fill="${catColor}" font-size="${r * 1.2}" font-weight="800"${rotTransform}>${elType.name.charAt(0)}</text>`;
-    }
-    if (el.quantity > 1) {
-      svgContent += `<text x="${el.x + r + 0.004}" y="${el.y - r + 0.004}" text-anchor="start" dominant-baseline="auto" fill="#2563eb" font-size="0.008" font-weight="800">x${el.quantity}</text>`;
-    }
+    svgContent += overlayMarkSvg({
+      drawing: markDrawingOf(elType, renderPinIconSvgPath(elType.icon ?? undefined)),
+      x: el.x,
+      y: el.y,
+      width: DESIGN_MARK_WIDTH * (schematicSymbolScale / 24),
+      aspect: markAspect,
+      color: markInkColor(categoryColorMap[elType.category]),
+      rotation: el.rotation || 0,
+      quantity: el.quantity,
+    });
   }
 
   for (const mg of floorMountingGroups) {
