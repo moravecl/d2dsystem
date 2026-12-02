@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Video, Sun, ShieldAlert, ArrowRight, Layers, Zap } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { hydrateFloorImages } from '../../lib/projectFloors';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import type { CameraDesignData, DesignLayer, PlacedCamera } from '../../hooks/useCameraDesign';
 import type { EpsDesignData, EpsDesignLayer, PlacedDetector, PlacedMotionSensor } from '../../hooks/useEpsDesign';
@@ -322,7 +323,9 @@ export default function DesignPreviewSection({ projectId, onNavigate }: Props) {
 
       if (designVerRes.data?.floorplan_data) {
         const v = designVerRes.data;
-        const floors = (v.floorplan_data as Floor[]).filter(f => f.floorplanImg);
+        // Verze nového návrhu nesou jen cestu k obrázku; ten se dotáhne z úložiště.
+        const floors = (await hydrateFloorImages(Array.isArray(v.floorplan_data) ? v.floorplan_data as Floor[] : []))
+          .filter(f => f.floorplanImg);
         if (floors.length > 0) {
           setFloorplanInfo({ data: floors, versionLabel: v.label ? `${v.label}` : `v${v.version_number}` });
         }

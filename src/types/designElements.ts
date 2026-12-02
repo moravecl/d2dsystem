@@ -11,6 +11,14 @@ export interface DesignElementType {
   sort_order: number;
   created_at: string;
   updated_at: string;
+  /** Obor v palete (S36). Bez hodnoty se odvodi ze znacky nebo z kategorie. */
+  discipline?: string | null;
+  /** Klic kresby v knihovne znacek, kdyz se lisi od slugu (S36). */
+  symbol_key?: string | null;
+  /** Kratky kod do legendy (S36). */
+  legend_code?: string | null;
+  /** false = znacka se v palete nenabizi (S36). */
+  is_active?: boolean | null;
 }
 
 export interface ProjectDesignElement {

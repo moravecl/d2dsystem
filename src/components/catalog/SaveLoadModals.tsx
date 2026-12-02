@@ -5,6 +5,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../ui/Toast';
 import type { Project } from '../../types/database';
 import type { SelectionState, ProjectMeta, Placement, Floor } from '../../hooks/useProjectState';
+import { createFloor, detectDesignFormat, hydrateFloorImages, legacyDesignHasContent, parseStoredFloors } from '../../lib/projectFloors';
+import type { DesignFormat } from '../../lib/projectFloors';
 
 function pinToPlacement(pin: { id: string; x: number; y: number; note: string; placed_at: string; design_config: Record<string, unknown> | null }): Placement {
   const dc = (pin.design_config ?? {}) as Record<string, unknown>;
@@ -313,13 +315,45 @@ export function LoadModal({ open, onClose, onLoad }: LoadModalProps) {
   );
 }
 
-export async function loadProjectById(projectId: string): Promise<{
+export interface LoadedProjectDesign {
   selected: SelectionState;
   meta: ProjectMeta;
   floorsOrFp: Floor[] | string | null;
-} | null> {
+  /** 'new' = patra z design_floors, 'legacy' = puvodni navrh (jen ke cteni). */
+  format: DesignFormat;
+  /** Projekt ma puvodni navrh (podklad, mistnosti nebo piny). */
+  hasLegacy: boolean;
+  /** false = vracena patra jsou jen vychozi a v databazi jeste nejsou. */
+  persisted: boolean;
+  /** Projekt uz ma novy navrh (design_floors), i kdyz se prave nacita puvodni. */
+  hasNew: boolean;
+}
+
+/**
+ * Nacte navrh projektu. Projekt s novym navrhem vraci patra z design_floors
+ * (obrazky dotazene z uloziste) a zadne piny; `legacy: true` vynuti puvodni
+ * navrh i tam, kde uz existuje novy.
+ */
+export async function loadProjectById(projectId: string, opts: { legacy?: boolean } = {}): Promise<LoadedProjectDesign | null> {
   const { data: proj } = await supabase.from('projects').select('*').eq('id', projectId).maybeSingle();
   if (!proj) return null;
+
+  const hasLegacy = legacyDesignHasContent(proj.floorplan_url, proj.selection_data);
+  const format: DesignFormat = opts.legacy ? 'legacy' : detectDesignFormat(proj);
+  const meta: ProjectMeta = { project: proj.project_name, client: proj.client_name, version: proj.version_label };
+
+  if (format === 'new') {
+    const stored = parseStoredFloors(proj.design_floors) ?? [];
+    const floors = stored.length > 0 ? await hydrateFloorImages(stored) : [createFloor('1. NP')];
+    // Piny patri puvodnimu navrhu. Vyber produktu bez umisteni (jen "vybrano") se zachova.
+    const selectedNew: SelectionState = {};
+    if (!hasLegacy && proj.selection_data && typeof proj.selection_data === 'object' && !Array.isArray(proj.selection_data)) {
+      for (const pid of Object.keys(proj.selection_data as Record<string, unknown>)) {
+        selectedNew[pid] = { placements: [] };
+      }
+    }
+    return { selected: selectedNew, meta, floorsOrFp: floors, format, hasLegacy, persisted: stored.length > 0, hasNew: Array.isArray(proj.design_floors) };
+  }
 
   const selected: SelectionState = {};
 
@@ -376,9 +410,5 @@ export async function loadProjectById(projectId: string): Promise<{
     } catch { /* ignore */ }
   }
 
-  return {
-    selected,
-    meta: { project: proj.project_name, client: proj.client_name, version: proj.version_label },
-    floorsOrFp,
-  };
+  return { selected, meta, floorsOrFp, format, hasLegacy, persisted: true, hasNew: Array.isArray(proj.design_floors) };
 }

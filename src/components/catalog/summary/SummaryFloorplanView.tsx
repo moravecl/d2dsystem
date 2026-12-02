@@ -10,6 +10,7 @@ import { polygonCentroid, distanceBetween } from '../floorplan/geometry';
 import { generateHeatingPipes, pipeSpacingToNorm } from '../floorplan/heatingPipeGenerator';
 import type { PipePattern } from '../floorplan/heatingPipeGenerator';
 import { renderPinIcon, renderPinIconSvgPath, getCustomIconLetter } from '../floorplan/iconLibrary';
+import ElementTypeGlyph from '../../editor/ElementTypeGlyph';
 import { mmToNormalized, getRotatedSvgContent } from '../floorplan/floorplanObjects';
 import { getPrintColor } from './summaryUtils';
 import type { ProjectDesignElement, DesignElementType } from '../../../types/designElements';
@@ -383,7 +384,7 @@ export default function SummaryFloorplanView({ floor, floors, floorPins, product
                           color: categoryColorMap[elType.category] ?? '#6b7280',
                         }}
                       >
-                        {renderPinIcon(elType.icon || 'dot', Math.round(symSize * 0.9), 'currentColor', categoryColorMap[elType.category] ?? '#6b7280')}
+                        <ElementTypeGlyph type={elType} size={symSize} />
                       </div>
                       {el.quantity > 1 && (
                         <div

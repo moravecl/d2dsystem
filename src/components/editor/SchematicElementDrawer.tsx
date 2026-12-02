@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Trash2, X, RotateCw, Plus, ChevronUp, ChevronDown } from 'lucide-react';
 import type { ProjectDesignElement, DesignElementType } from '../../types/designElements';
 import type { Room, Circuit } from '../../hooks/useProjectState';
-import { renderPinIcon } from '../catalog/floorplan/iconLibrary';
+import ElementTypeGlyph from './ElementTypeGlyph';
 
 interface Props {
   element: ProjectDesignElement;
@@ -82,7 +82,7 @@ export default function SchematicElementDrawer({
               className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
               style={{ backgroundColor: `${catColor}20`, border: `2px solid ${catColor}` }}
             >
-              {renderPinIcon(elementType.icon || 'dot', 16, 'text-slate-200')}
+              <ElementTypeGlyph type={elementType} size={20} className="text-slate-200" />
             </div>
             <div className="min-w-0">
               <p className="text-xs font-extrabold text-white truncate">{elementType.name}</p>

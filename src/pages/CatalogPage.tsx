@@ -124,7 +124,8 @@ export default function CatalogPage() {
   const loadParam = searchParams.get('load');
   useEffect(() => {
     if (loadParam && loadParam !== projectState.loadedProjectId) {
-      loadProjectById(loadParam).then((result) => {
+      // Katalog s piny pracuje s původním návrhem projektu (nový návrhář má vlastní patra).
+      loadProjectById(loadParam, { legacy: true }).then((result) => {
         if (result) {
           projectState.loadState(result.selected, result.meta, result.floorsOrFp, loadParam);
           toast('Projekt načten');

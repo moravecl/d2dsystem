@@ -1,6 +1,7 @@
 import { useMemo, useState, useEffect, useCallback } from 'react';
 import { Package, MapPin, Layers, DollarSign, FileDown, Loader2, GitBranch } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { fetchLegacyDesignVersions } from '../../lib/projectFloors';
 import type { Product } from '../../types/database';
 import type { SelectionState, Floor, Placement } from '../../hooks/useProjectState';
 import { useCatalogData } from '../../hooks/useCatalogData';
@@ -35,18 +36,12 @@ export default function PortalSelectionTab({ projectId }: Props) {
   const [versionLoading, setVersionLoading] = useState(false);
 
   useEffect(() => {
-    supabase
-      .from('design_versions')
-      .select('id, label, version_number, created_at')
-      .eq('project_id', projectId)
-      .order('version_number', { ascending: false })
-      .then(({ data }) => {
-        setVersions((data ?? []) as DesignVersionOption[]);
-      });
+    // Portál zatím umí zobrazit jen původní návrh, proto bez verzí nového návrháře.
+    fetchLegacyDesignVersions(projectId).then((rows) => setVersions(rows));
   }, [projectId]);
 
   useEffect(() => {
-    loadProjectById(projectId).then(async (result) => {
+    loadProjectById(projectId, { legacy: true }).then(async (result) => {
       if (result) {
         const { data: proj } = await supabase.from('projects').select('project_name, client_name').eq('id', projectId).maybeSingle();
         setDesignData({
@@ -107,7 +102,7 @@ export default function PortalSelectionTab({ projectId }: Props) {
       loadVersionData(versionId);
     } else {
       setLoading(true);
-      loadProjectById(projectId).then(async (result) => {
+      loadProjectById(projectId, { legacy: true }).then(async (result) => {
         if (result) {
           const { data: proj } = await supabase.from('projects').select('project_name, client_name').eq('id', projectId).maybeSingle();
           setDesignData({

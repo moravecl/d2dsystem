@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import { useToast } from '../ui/Toast';
 import { loadProjectById } from '../catalog/SaveLoadModals';
+import { fetchDesignSnapshot, isNewFormatVersion, restoreDesignSnapshot, snapshotElements } from '../../lib/projectFloors';
 import Modal from '../ui/Modal';
 import { plural } from '../../lib/money';
 
@@ -66,7 +67,7 @@ const features = [
   {
     icon: PenTool,
     title: 'Půdorysový editor',
-    description: 'Nahrajte půdorys, nakreslete místnosti a umístěte produkty přímo do plánu.',
+    description: 'Nahrajte půdorys z PDF nebo obrázku, naklikejte značky a vytiskněte ho s legendou.',
     bg: 'bg-teal-500/10',
     iconColor: 'text-teal-600',
   },
@@ -103,6 +104,7 @@ export default function ProjectDesignTab({ projectId, onViewVersion }: Props) {
   const [versionDesc, setVersionDesc] = useState('');
   const [editingVersion, setEditingVersion] = useState<DesignVersion | null>(null);
   const [editLabel, setEditLabel] = useState('');
+  const [restoringId, setRestoringId] = useState<string | null>(null);
   const [showFvSaveModal, setShowFvSaveModal] = useState(false);
   const [showCamSaveModal, setShowCamSaveModal] = useState(false);
   const [showEpsSaveModal, setShowEpsSaveModal] = useState(false);
@@ -193,11 +195,22 @@ export default function ProjectDesignTab({ projectId, onViewVersion }: Props) {
     if (!user) return;
     setSaving(true);
 
-    const result = await loadProjectById(projectId);
-    if (!result) {
-      toast('Žádná data návrhu k uložení', 'error');
-      setSaving(false);
-      return;
+    // Nový návrh: snímek pater a značek. Projekt jen s původním návrhem: snímek původních dat.
+    let selectionData: unknown;
+    let floorplanData: unknown[];
+    const snapshot = await fetchDesignSnapshot(projectId);
+    if (snapshot) {
+      selectionData = snapshot.selectionData;
+      floorplanData = snapshot.floorplanData;
+    } else {
+      const result = await loadProjectById(projectId, { legacy: true });
+      if (!result || !result.hasLegacy) {
+        toast('Návrh je zatím prázdný, není co uložit', 'error');
+        setSaving(false);
+        return;
+      }
+      selectionData = result.selected;
+      floorplanData = Array.isArray(result.floorsOrFp) ? result.floorsOrFp : [];
     }
 
     const nextNumber = versions.length > 0
@@ -211,8 +224,8 @@ export default function ProjectDesignTab({ projectId, onViewVersion }: Props) {
       version_number: nextNumber,
       label,
       description: versionDesc.trim(),
-      selection_data: result.selected,
-      floorplan_data: Array.isArray(result.floorsOrFp) ? result.floorsOrFp : [],
+      selection_data: selectionData,
+      floorplan_data: floorplanData,
       created_by: user.id,
     });
 
@@ -229,27 +242,25 @@ export default function ProjectDesignTab({ projectId, onViewVersion }: Props) {
     loadVersions();
   };
 
-  const handleNewVersionFromExisting = async (sourceVersion: DesignVersion) => {
-    if (!user) return;
-
-    await supabase.from('projects').update({
-      selection_data: sourceVersion.selection_data,
-      floorplan_url: JSON.stringify(sourceVersion.floorplan_data),
-      updated_at: new Date().toISOString(),
-    }).eq('id', projectId);
-
-    toast('Data verze načtena do editoru');
-    navigate(`/projekty/${projectId}/navrh`);
-  };
-
+  /**
+   * Verze nového návrhu se obnoví do pracovního stavu. Verze z původního
+   * návrháře se jen zobrazí (ke čtení) a do databáze se nic nezapisuje.
+   */
   const handleLoadVersionToEditor = async (version: DesignVersion) => {
-    await supabase.from('projects').update({
-      selection_data: version.selection_data,
-      floorplan_url: JSON.stringify(version.floorplan_data),
-      active_design_version_id: version.id,
-      updated_at: new Date().toISOString(),
-    }).eq('id', projectId);
-
+    if (!isNewFormatVersion(version.selection_data)) {
+      navigate(`/projekty/${projectId}/navrh?puvodni=1&verze=${version.id}`);
+      return;
+    }
+    if (restoringId) return;
+    if (!confirm(`Obnovit návrh do stavu verze „${version.label}"? Současný stav návrhu se přepíše. Chcete-li si ho ponechat, uložte ho nejdřív jako verzi.`)) return;
+    setRestoringId(version.id);
+    const { error } = await restoreDesignSnapshot(projectId, version.selection_data, version.floorplan_data);
+    setRestoringId(null);
+    if (error) {
+      toast(error, 'error');
+      return;
+    }
+    toast(`Verze „${version.label}" je obnovená`);
     navigate(`/projekty/${projectId}/navrh`);
   };
 
@@ -453,6 +464,23 @@ export default function ProjectDesignTab({ projectId, onViewVersion }: Props) {
     return count;
   };
 
+  /** Popis obsahu verze: u nového návrhu značky a patra, u původního produkty a piny. */
+  const versionSummary = (version: DesignVersion): { primary: string; secondary: string } => {
+    if (isNewFormatVersion(version.selection_data)) {
+      const marks = snapshotElements(version.selection_data)
+        .reduce((sum, el) => sum + (Number(el.quantity) > 0 ? Number(el.quantity) : 1), 0);
+      const floorCount = Array.isArray(version.floorplan_data) ? version.floorplan_data.length : 0;
+      return {
+        primary: plural(marks, 'značka', 'značky', 'značek'),
+        secondary: plural(floorCount, 'patro', 'patra', 'pater'),
+      };
+    }
+    return {
+      primary: plural(productCount(version), 'produkt', 'produkty', 'produktů'),
+      secondary: `${plural(placementCount(version), 'pin', 'piny', 'pinů')} · původní návrhář`,
+    };
+  };
+
   const inputClasses = 'w-full px-3.5 py-2.5 text-sm border border-white/[0.08] rounded-xl bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition';
 
   return (
@@ -479,11 +507,11 @@ export default function ProjectDesignTab({ projectId, onViewVersion }: Props) {
               onCancelEdit={() => setEditingVersion(null)}
               onSaveEdit={handleRenameVersion}
               onLoadToEditor={handleLoadVersionToEditor}
-              onNewFromExisting={handleNewVersionFromExisting}
               onDelete={handleDeleteVersion}
               onViewVersion={onViewVersion}
-              productCount={productCount(version)}
-              placementCount={placementCount(version)}
+              isNewFormat={isNewFormatVersion(version.selection_data)}
+              busy={restoringId === version.id}
+              summary={versionSummary(version)}
             />
           );
         }}
@@ -995,11 +1023,12 @@ interface DesignVersionRowProps {
   onCancelEdit: () => void;
   onSaveEdit: () => void;
   onLoadToEditor: (v: DesignVersion) => void;
-  onNewFromExisting: (v: DesignVersion) => void;
   onDelete: (id: string) => void;
   onViewVersion?: (id: string | null) => void;
-  productCount: number;
-  placementCount: number;
+  /** Verze nového návrhu (značky na patrech); jinak verze z původního návrháře. */
+  isNewFormat: boolean;
+  busy: boolean;
+  summary: { primary: string; secondary: string };
 }
 
 function DesignVersionRow({
@@ -1011,11 +1040,11 @@ function DesignVersionRow({
   onCancelEdit,
   onSaveEdit,
   onLoadToEditor,
-  onNewFromExisting,
   onDelete,
   onViewVersion,
-  productCount,
-  placementCount,
+  isNewFormat,
+  busy,
+  summary,
 }: DesignVersionRowProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -1051,8 +1080,8 @@ function DesignVersionRow({
           <div className="text-xs font-bold text-white truncate group-hover:text-blue-400 transition-colors">{version.label}</div>
         )}
         <div className="flex items-center gap-2 mt-0.5">
-          <span className="text-[9px] font-bold text-blue-400">{productCount} produktů</span>
-          <span className="text-[9px] font-bold text-slate-400">{placementCount} pinů</span>
+          <span className="text-[9px] font-bold text-blue-400">{busy ? 'Obnovuji…' : summary.primary}</span>
+          <span className="text-[9px] font-bold text-slate-400">{summary.secondary}</span>
         </div>
         <div className="text-[9px] text-slate-400 mt-0.5">
           {new Date(version.created_at).toLocaleString('cs-CZ', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
@@ -1063,7 +1092,7 @@ function DesignVersionRow({
       </div>
 
       <div className="flex items-center gap-1 shrink-0">
-        {onViewVersion && (
+        {onViewVersion && !isNewFormat && (
           <button
             onClick={(e) => { e.stopPropagation(); onViewVersion(version.id); }}
             className="p-1.5 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition"
@@ -1082,10 +1111,9 @@ function DesignVersionRow({
           {menuOpen && (
             <div className="absolute right-0 top-full mt-1 bg-white/[0.06] rounded-xl shadow-xl border border-white/[0.08] w-44 z-40 overflow-hidden">
               <button onClick={() => { setMenuOpen(false); onLoadToEditor(version); }} className="flex items-center gap-2 w-full px-3 py-2 text-[11px] font-bold text-slate-300 hover:bg-white/[0.04] transition text-left">
-                <Pencil className="w-3 h-3 text-slate-400" /> Otevřít v editoru
-              </button>
-              <button onClick={() => { setMenuOpen(false); onNewFromExisting(version); }} className="flex items-center gap-2 w-full px-3 py-2 text-[11px] font-bold text-slate-300 hover:bg-white/[0.04] transition text-left">
-                <Copy className="w-3 h-3 text-slate-400" /> Nová verze z této
+                {isNewFormat
+                  ? <><Copy className="w-3 h-3 text-slate-400" /> Obnovit do návrhu</>
+                  : <><Eye className="w-3 h-3 text-slate-400" /> Zobrazit (jen ke čtení)</>}
               </button>
               <button onClick={() => { setMenuOpen(false); onStartEdit(version); }} className="flex items-center gap-2 w-full px-3 py-2 text-[11px] font-bold text-slate-300 hover:bg-white/[0.04] transition text-left">
                 <Pencil className="w-3 h-3 text-slate-400" /> Přejmenovat

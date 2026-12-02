@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback, Component, type ReactNode } from 'react';
 import { Map as MapIcon, Loader2, GitBranch, AlertTriangle, RefreshCw } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { fetchLegacyDesignVersions } from '../../lib/projectFloors';
 import { useCatalogData } from '../../hooks/useCatalogData';
 import { useMaterials } from '../../hooks/useMaterials';
 import { useHeatingSystems } from '../../hooks/useHeatingSystems';
@@ -94,14 +95,8 @@ export default function PortalFloorplanTab({ projectId }: { projectId: string })
   const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
-    supabase
-      .from('design_versions')
-      .select('id, label, version_number, created_at')
-      .eq('project_id', projectId)
-      .order('version_number', { ascending: false })
-      .then(({ data }) => {
-        setVersions((data ?? []) as DesignVersionOption[]);
-      });
+    // Portál zatím umí zobrazit jen původní návrh, proto bez verzí nového návrháře.
+    fetchLegacyDesignVersions(projectId).then((rows) => setVersions(rows));
   }, [projectId]);
 
   const loadProjectData = useCallback(async () => {

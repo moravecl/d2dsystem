@@ -5,7 +5,7 @@ import { useToast } from '../../components/ui/Toast';
 import { useDesignElementTypes } from '../../hooks/useDesignElementTypes';
 import { useCatalogData } from '../../hooks/useCatalogData';
 import { getCategoryColor } from '../../types/designElements';
-import { renderPinIcon } from '../../components/catalog/floorplan/iconLibrary';
+import ElementTypeGlyph from '../../components/editor/ElementTypeGlyph';
 import type { Product } from '../../types/database';
 
 interface CompatibilityRecord {
@@ -228,7 +228,7 @@ export default function CompatibilityPage() {
                       className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
                       style={{ backgroundColor: catColor }}
                     >
-                      {renderPinIcon(type.icon || 'dot', 18, 'text-white')}
+                      <ElementTypeGlyph type={type} size={20} className="text-white" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="font-bold text-white text-sm truncate">{type.name}</div>
@@ -269,7 +269,7 @@ export default function CompatibilityPage() {
                     className="w-11 h-11 rounded-xl flex items-center justify-center"
                     style={{ backgroundColor: getCategoryColor(selectedType.category) }}
                   >
-                    {renderPinIcon(selectedType.icon || 'dot', 22, 'text-white')}
+                    <ElementTypeGlyph type={selectedType} size={24} className="text-white" />
                   </div>
                   <div>
                     <h2 className="text-lg font-bold text-white">{selectedType.name}</h2>

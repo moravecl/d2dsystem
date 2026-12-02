@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { MousePointer2, MapPin, Ruler, Square, Cable, Move3d as Move3D, Grid3x3 as Grid3X3, Minus, Plus, Flame, Lightbulb, Wind, Layers, ChevronUp, PanelLeftOpen, PanelLeftClose, Eye, EyeOff } from 'lucide-react';
+import { MousePointer2, MapPin, Ruler, Square, Cable, Move3d as Move3D, Grid3x3 as Grid3X3, Minus, Plus, Flame, Lightbulb, Wind, Layers, ChevronUp, PanelLeftOpen, PanelLeftClose, Eye, EyeOff, Wrench } from 'lucide-react';
 
 import type { CircuitType } from '../../../hooks/useProjectState';
 import { CIRCUIT_TYPE_LABELS, ALL_TRADES } from './materialLibrary';
@@ -22,10 +22,21 @@ interface Props {
   schematicSymbolScale?: number;
   onSchematicSymbolScaleChange?: (size: number) => void;
   isSchematicMode?: boolean;
+  /** Nastroje presunute z hlavni listy do nabidky "Dalsi nastroje". */
+  secondaryTools?: ToolMode[];
+  /** Nastroje, ktere se nenabizeji vubec. */
+  hiddenTools?: ToolMode[];
+  /** Meritko neni podminkou: bez nej jsou vypnute jen vypocty, ktere ho potrebuji. */
+  scaleOptional?: boolean;
+  /** Jen prohlizeni: zadne nastroje, zustanou vrstvy, mrizka a velikosti. */
+  readOnly?: boolean;
 }
 
+/** Vypocty nad plochou mistnosti, ktere bez meritka nedavaji vysledek. */
+const SCALE_DEPENDENT: ToolMode[] = ['heating', 'lighting', 'ventilation'];
+
 const TOOLS: { mode: ToolMode; icon: typeof MousePointer2; label: string; hint: string }[] = [
-  { mode: 'pointer', icon: MousePointer2, label: 'Vybrat', hint: 'Táhej piny, klikej pro výběr' },
+  { mode: 'pointer', icon: MousePointer2, label: 'Vybrat', hint: 'Přesouvej tažením, klikni pro výběr' },
   { mode: 'place', icon: MapPin, label: 'Umístit', hint: 'Klikni na půdorys pro umístění' },
   { mode: 'scale', icon: Ruler, label: 'Měřítko', hint: 'Klikni 2 body a zadej vzdálenost' },
   { mode: 'room', icon: Square, label: 'Místnost', hint: 'Klikej rohy stěny, uzavři polygon' },
@@ -49,10 +60,31 @@ function Tooltip({ children, text }: { children: React.ReactNode; text: string }
   );
 }
 
-export default function FloorplanToolbar({ mode, onModeChange, hasScale, hasImage, visibleLayers, onToggleLayer, showGrid, onToggleGrid, showHeatingPipes, onToggleHeatingPipes, pinSize, onPinSizeChange, schematicSymbolScale = 24, onSchematicSymbolScaleChange, isSchematicMode = false }: Props) {
+export default function FloorplanToolbar({ mode, onModeChange, hasScale, hasImage, visibleLayers, onToggleLayer, showGrid, onToggleGrid, showHeatingPipes, onToggleHeatingPipes, pinSize, onPinSizeChange, schematicSymbolScale = 24, onSchematicSymbolScaleChange, isSchematicMode = false, secondaryTools, hiddenTools, scaleOptional = false, readOnly = false }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
   const layersRef = useRef<HTMLDivElement>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+
+  const hidden = new Set<ToolMode>(hiddenTools ?? []);
+  const secondary = new Set<ToolMode>(secondaryTools ?? []);
+  const mainTools = readOnly ? [] : TOOLS.filter((t) => !hidden.has(t.mode) && !secondary.has(t.mode));
+  const moreTools = readOnly ? [] : TOOLS.filter((t) => !hidden.has(t.mode) && secondary.has(t.mode));
+  const activeMoreTool = moreTools.find((t) => t.mode === mode);
+  const isDisabled = (toolMode: ToolMode) => {
+    if (!hasImage || hasScale || toolMode === 'scale') return false;
+    return scaleOptional ? SCALE_DEPENDENT.includes(toolMode) : true;
+  };
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const handler = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [moreOpen]);
 
   useEffect(() => {
     if (!layersOpen) return;
@@ -73,10 +105,10 @@ export default function FloorplanToolbar({ mode, onModeChange, hasScale, hasImag
       </button>
 
       <div className="flex flex-col gap-0.5">
-        {TOOLS.map((tool) => {
+        {mainTools.map((tool) => {
           const Icon = tool.icon;
           const isActive = mode === tool.mode;
-          const needsScale = hasImage && !hasScale && tool.mode !== 'scale';
+          const needsScale = isDisabled(tool.mode);
 
           const btn = (
             <button
@@ -104,6 +136,68 @@ export default function FloorplanToolbar({ mode, onModeChange, hasScale, hasImag
           if (expanded) return <div key={tool.mode}>{btn}</div>;
           return <Tooltip key={tool.mode} text={`${tool.label}: ${tool.hint}`}>{btn}</Tooltip>;
         })}
+
+        {moreTools.length > 0 && (
+          <div className={`relative ${expanded ? '' : 'self-center'}`} ref={moreRef}>
+            <button
+              onClick={() => setMoreOpen((v) => !v)}
+              title="Další nástroje"
+              aria-expanded={moreOpen}
+              className={`${expanded ? 'w-full px-3 py-2 rounded-xl flex items-center gap-2.5' : 'w-10 h-10 rounded-xl flex items-center justify-center'} transition ${
+                activeMoreTool
+                  ? 'bg-slate-900 text-white shadow-md'
+                  : moreOpen
+                  ? 'bg-white/[0.08] text-slate-200'
+                  : 'text-slate-500 hover:bg-white/[0.06] hover:text-slate-300'
+              }`}
+            >
+              {activeMoreTool ? <activeMoreTool.icon className="w-[18px] h-[18px] shrink-0" /> : <Wrench className="w-[18px] h-[18px] shrink-0" />}
+              {expanded && (
+                <div className="min-w-0 text-left">
+                  <div className={`text-xs font-extrabold leading-tight ${activeMoreTool ? 'text-white' : 'text-slate-300'}`}>Další nástroje</div>
+                  <div className={`text-[10px] leading-tight truncate ${activeMoreTool ? 'text-white/60' : 'text-slate-400'}`}>{activeMoreTool ? activeMoreTool.label : 'Trasy, kóty, výpočty'}</div>
+                </div>
+              )}
+            </button>
+            {moreOpen && (
+              <div className="absolute left-full top-0 ml-2 z-50 w-64 bg-slate-900 border border-white/10 rounded-2xl shadow-2xl p-2">
+                <div className="px-2 pt-1 pb-2 text-[10px] font-extrabold uppercase tracking-widest text-slate-500">Další nástroje</div>
+                {moreTools.map((tool) => {
+                  const Icon = tool.icon;
+                  const isActive = mode === tool.mode;
+                  const disabled = isDisabled(tool.mode);
+                  return (
+                    <button
+                      key={tool.mode}
+                      onClick={() => { onModeChange(isActive ? 'pointer' : tool.mode); setMoreOpen(false); }}
+                      disabled={disabled}
+                      className={`w-full px-2.5 py-2 rounded-xl flex items-center gap-2.5 text-left transition ${
+                        isActive ? 'bg-blue-600 text-white' : disabled ? 'text-slate-600 cursor-not-allowed' : 'text-slate-300 hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="min-w-0">
+                        <span className="block text-xs font-extrabold leading-tight">{tool.label}</span>
+                        <span className={`block text-[10px] leading-tight ${isActive ? 'text-white/70' : 'text-slate-500'}`}>
+                          {disabled ? 'Nejdřív nastavte měřítko' : tool.hint}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+                {secondary.has('heating') && (
+                  <button
+                    onClick={onToggleHeatingPipes}
+                    className="w-full mt-1 px-2.5 py-2 rounded-xl flex items-center gap-2.5 text-left text-slate-300 hover:bg-white/[0.06] transition border-t border-white/[0.06]"
+                  >
+                    {showHeatingPipes ? <Eye className="w-4 h-4 shrink-0" /> : <EyeOff className="w-4 h-4 shrink-0 text-slate-500" />}
+                    <span className="text-xs font-extrabold">{showHeatingPipes ? 'Skrýt trubky topení' : 'Zobrazit trubky topení'}</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className={`h-px bg-white/[0.08] my-2 ${expanded ? 'mx-2' : 'w-6 self-center'}`} />
@@ -120,15 +214,17 @@ export default function FloorplanToolbar({ mode, onModeChange, hasScale, hasImag
               <Grid3X3 className="w-[18px] h-[18px] shrink-0" />
               <span className="text-xs font-extrabold">{showGrid ? 'Skrýt mřížku' : 'Mřížka'}</span>
             </button>
-            <button
-              onClick={onToggleHeatingPipes}
-              className={`w-full px-3 py-2 rounded-xl flex items-center gap-2.5 transition ${
-                showHeatingPipes ? 'bg-red-500/10 text-red-400' : 'text-slate-500 hover:bg-white/[0.06]'
-              }`}
-            >
-              <Flame className="w-[18px] h-[18px] shrink-0" />
-              <span className="text-xs font-extrabold">{showHeatingPipes ? 'Skrýt topení' : 'Topení'}</span>
-            </button>
+            {!secondary.has('heating') && (
+              <button
+                onClick={onToggleHeatingPipes}
+                className={`w-full px-3 py-2 rounded-xl flex items-center gap-2.5 transition ${
+                  showHeatingPipes ? 'bg-red-500/10 text-red-400' : 'text-slate-500 hover:bg-white/[0.06]'
+                }`}
+              >
+                <Flame className="w-[18px] h-[18px] shrink-0" />
+                <span className="text-xs font-extrabold">{showHeatingPipes ? 'Skrýt topení' : 'Topení'}</span>
+              </button>
+            )}
           </>
         ) : (
           <>
@@ -142,16 +238,18 @@ export default function FloorplanToolbar({ mode, onModeChange, hasScale, hasImag
                 <Grid3X3 className="w-[18px] h-[18px]" />
               </button>
             </Tooltip>
-            <Tooltip text={showHeatingPipes ? 'Skrýt trubky topení' : 'Zobrazit trubky topení'}>
-              <button
-                onClick={onToggleHeatingPipes}
-                className={`w-10 h-10 rounded-xl flex items-center justify-center transition self-center ${
-                  showHeatingPipes ? 'bg-red-500/20 text-red-400' : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-400'
-                }`}
-              >
-                <Flame className="w-[18px] h-[18px]" />
-              </button>
-            </Tooltip>
+            {!secondary.has('heating') && (
+              <Tooltip text={showHeatingPipes ? 'Skrýt trubky topení' : 'Zobrazit trubky topení'}>
+                <button
+                  onClick={onToggleHeatingPipes}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition self-center ${
+                    showHeatingPipes ? 'bg-red-500/20 text-red-400' : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-400'
+                  }`}
+                >
+                  <Flame className="w-[18px] h-[18px]" />
+                </button>
+              </Tooltip>
+            )}
           </>
         )}
       </div>
