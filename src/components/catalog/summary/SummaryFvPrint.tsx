@@ -216,7 +216,7 @@ export default function SummaryFvPrint({ projectId }: Props) {
           </div>
           <div className="bg-emerald-500/10 rounded-xl p-3 print:p-2 print:rounded-lg">
             <div className="text-[9px] font-extrabold uppercase tracking-widest text-emerald-400">Roční úspory</div>
-            <div className="text-xl font-extrabold text-emerald-400 print:text-base">{annualSavings.toLocaleString('cs-CZ')} Kc</div>
+            <div className="text-xl font-extrabold text-emerald-400 print:text-base">{annualSavings.toLocaleString('cs-CZ')} Kč</div>
           </div>
           <div className="bg-blue-500/10 rounded-xl p-3 print:p-2 print:rounded-lg">
             <div className="text-[9px] font-extrabold uppercase tracking-widest text-blue-400">Úspora CO2</div>
@@ -248,13 +248,13 @@ export default function SummaryFvPrint({ projectId }: Props) {
               {inputParams.electricityPriceCzkPerKwh != null && (
                 <>
                   <div className="text-slate-500">Cena el.:</div>
-                  <div className="font-extrabold text-slate-300">{inputParams.electricityPriceCzkPerKwh} Kc/kWh</div>
+                  <div className="font-extrabold text-slate-300">{inputParams.electricityPriceCzkPerKwh} Kč/kWh</div>
                 </>
               )}
               {inputParams.gridFeedInPriceCzkPerKwh != null && (
                 <>
                   <div className="text-slate-500">Výkup do sítě:</div>
-                  <div className="font-extrabold text-slate-300">{inputParams.gridFeedInPriceCzkPerKwh} Kc/kWh</div>
+                  <div className="font-extrabold text-slate-300">{inputParams.gridFeedInPriceCzkPerKwh} Kč/kWh</div>
                 </>
               )}
               {inputParams.heatingSource && (
@@ -296,13 +296,13 @@ export default function SummaryFvPrint({ projectId }: Props) {
               {annualFeedIn > 0 && (
                 <>
                   <div className="text-slate-500">Příjem za přebytek:</div>
-                  <div className="font-extrabold text-emerald-400">{annualFeedIn.toLocaleString('cs-CZ')} Kc/rok</div>
+                  <div className="font-extrabold text-emerald-400">{annualFeedIn.toLocaleString('cs-CZ')} Kč/rok</div>
                 </>
               )}
               {totalBenefit > 0 && (
                 <>
                   <div className="text-slate-500">Celkový roční přínos:</div>
-                  <div className="font-extrabold text-emerald-400">{totalBenefit.toLocaleString('cs-CZ')} Kc</div>
+                  <div className="font-extrabold text-emerald-400">{totalBenefit.toLocaleString('cs-CZ')} Kč</div>
                 </>
               )}
             </div>
@@ -448,7 +448,7 @@ export default function SummaryFvPrint({ projectId }: Props) {
               <div className="font-extrabold text-slate-300">{masterCount}x ({masterBat.capacity_kwh} kWh/ks)</div>
               <div className="text-slate-500">Chemie:</div>
               <div className="font-extrabold text-slate-300">{CHEM_MAP[masterBat.chemistry] ?? masterBat.chemistry}</div>
-              <div className="text-slate-500">Cyklu:</div>
+              <div className="text-slate-500">Cyklů:</div>
               <div className="font-extrabold text-slate-300">{masterBat.cycles.toLocaleString('cs-CZ')}</div>
               <div className="text-slate-500">Výkon:</div>
               <div className="font-extrabold text-slate-300">{masterBat.power_kw} kW</div>
@@ -468,7 +468,7 @@ export default function SummaryFvPrint({ projectId }: Props) {
                   <div className="font-extrabold text-slate-300">{slaveCount}x ({slaveBat.capacity_kwh} kWh/ks)</div>
                   <div className="text-slate-500">Chemie:</div>
                   <div className="font-extrabold text-slate-300">{CHEM_MAP[slaveBat.chemistry] ?? slaveBat.chemistry}</div>
-                  <div className="text-slate-500">Cyklu:</div>
+                  <div className="text-slate-500">Cyklů:</div>
                   <div className="font-extrabold text-slate-300">{slaveBat.cycles.toLocaleString('cs-CZ')}</div>
                   <div className="text-slate-500">Výkon:</div>
                   <div className="font-extrabold text-slate-300">{slaveBat.power_kw} kW</div>

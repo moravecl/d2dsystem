@@ -147,8 +147,8 @@ export default function PresetsPage() {
                 <div className="text-xs text-slate-500">{mods.join(' + ')}</div>
               </div>
               <div className="flex items-center gap-1">
-                <button onClick={() => openEdit(pr)} className="p-2 rounded-lg hover:bg-blue-500/100/10 transition"><Pencil className="w-4 h-4 text-blue-400" /></button>
-                <button onClick={() => handleDelete(pr.id)} className="p-2 rounded-lg hover:bg-red-500/100/10 transition"><Trash2 className="w-4 h-4 text-red-500" /></button>
+                <button onClick={() => openEdit(pr)} className="p-2 rounded-lg hover:bg-blue-500/10 transition"><Pencil className="w-4 h-4 text-blue-400" /></button>
+                <button onClick={() => handleDelete(pr.id)} className="p-2 rounded-lg hover:bg-red-500/10 transition"><Trash2 className="w-4 h-4 text-red-500" /></button>
               </div>
             </div>
           );

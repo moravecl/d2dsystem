@@ -240,7 +240,7 @@ export default function SummaryCameraPrint({ projectId }: Props) {
     <div className="page-break-before mt-10 print:mt-0">
       <div className="flex items-center gap-2 mb-4 border-b-2 border-blue-400 pb-2 print:mb-2">
         <Camera className="w-5 h-5 text-blue-500" />
-        <h2 className="text-lg font-extrabold text-white">Kamerový system</h2>
+        <h2 className="text-lg font-extrabold text-white">Kamerový systém</h2>
       </div>
 
       <div className="grid grid-cols-4 gap-3 mb-5 print:gap-2 print:mb-3">
@@ -259,7 +259,7 @@ export default function SummaryCameraPrint({ projectId }: Props) {
         </div>
         <div className="bg-white/[0.04] rounded-xl p-3 print:p-2 print:rounded-lg">
           <div className="text-[9px] font-extrabold uppercase tracking-widest text-slate-500">Retence</div>
-          <div className="text-xl font-extrabold text-slate-300 print:text-base">{designData.storageConfig.retentionDays} dni</div>
+          <div className="text-xl font-extrabold text-slate-300 print:text-base">{designData.storageConfig.retentionDays} dní</div>
           <div className="text-[10px] text-slate-400">{designData.storageConfig.codec.toUpperCase()}</div>
         </div>
       </div>
@@ -368,7 +368,7 @@ export default function SummaryCameraPrint({ projectId }: Props) {
             <div className="text-slate-500">Nahrávání:</div>
             <div className="font-extrabold text-slate-300">{designData.storageConfig.recordingHoursPerDay}h / den</div>
             <div className="text-slate-500">Retence:</div>
-            <div className="font-extrabold text-slate-300">{designData.storageConfig.retentionDays} dni</div>
+            <div className="font-extrabold text-slate-300">{designData.storageConfig.retentionDays} dní</div>
             <div className="text-slate-500">Detekce pohybu:</div>
             <div className="font-extrabold text-slate-300">{designData.storageConfig.motionOnlyPct}%</div>
             <div className="text-slate-500">Denní objem:</div>

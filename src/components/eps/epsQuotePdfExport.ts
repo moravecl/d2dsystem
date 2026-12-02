@@ -117,8 +117,8 @@ export async function exportEpsQuotePdf({ projectName, designData, catalog, quot
   const makeRow = (name: string, qty: string, unit: string, unitPrice: number, total: number) =>
     `<tr><td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;font-size:11px;">${esc(name)}</td>
      <td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;text-align:center;font-size:11px;">${qty} ${unit}</td>
-     <td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;text-align:right;font-size:11px;">${fmtNum(unitPrice)} Kc</td>
-     <td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;text-align:right;font-size:11px;font-weight:700;">${fmtNum(total)} Kc</td></tr>`;
+     <td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;text-align:right;font-size:11px;">${fmtNum(unitPrice)} Kč</td>
+     <td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;text-align:right;font-size:11px;font-weight:700;">${fmtNum(total)} Kč</td></tr>`;
 
   let tableRows = '';
   const sectionHeader = (title: string) =>

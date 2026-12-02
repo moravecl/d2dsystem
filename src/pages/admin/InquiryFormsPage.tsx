@@ -184,7 +184,7 @@ export default function InquiryFormsPage() {
  <div className="flex items-center gap-1 shrink-0">
  <button
  onClick={() => setEmbedForm(form)}
- className="p-2 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/100/10 transition"
+ className="p-2 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition"
  title="Kód pro vložení"
  >
  <Code className="w-4 h-4"/>
@@ -205,7 +205,7 @@ export default function InquiryFormsPage() {
  </button>
  <button
  onClick={() => deleteForm(form.id)}
- className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/100/10 transition"
+ className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition"
  title="Smazat"
  >
  <Trash2 className="w-4 h-4"/>

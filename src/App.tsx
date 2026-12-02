@@ -287,6 +287,7 @@ export default function App() {
               <Route path="/majetek/vozidla" element={<AssetListPage assetType="vehicle" />} />
               <Route path="/majetek/zarizeni" element={<AssetListPage assetType="appliance" />} />
               <Route path="/majetek/budovy" element={<AssetListPage assetType="building" />} />
+              <Route path="/majetek/naradi" element={<AssetListPage assetType="tool" />} />
               <Route path="/majetek/terminy" element={<DueItemsPage />} />
               <Route path="/majetek/historie" element={<ServiceHistoryPage />} />
               <Route path="/majetek/:id" element={<AssetDetailPage />} />

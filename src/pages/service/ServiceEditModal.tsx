@@ -501,7 +501,7 @@ export default function ServiceEditModal({ open, scheduleId, onClose, onSaved, o
                     {form.client_dic && (
                       <div className="flex items-center gap-1.5">
                         <Building2 className="w-3 h-3 text-slate-500" />
-                        DIC: {form.client_dic}
+                        DIČ: {form.client_dic}
                       </div>
                     )}
                   </div>
@@ -519,7 +519,7 @@ export default function ServiceEditModal({ open, scheduleId, onClose, onSaved, o
                     type="text"
                     value={form.client_name}
                     onChange={e => setForm({ ...form, client_name: e.target.value })}
-                    placeholder="Jan Novak / Firma s.r.o."
+                    placeholder="Jan Novák / Firma s.r.o."
                     className="w-full px-3 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   />
                 </div>
@@ -578,7 +578,7 @@ export default function ServiceEditModal({ open, scheduleId, onClose, onSaved, o
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 mb-1.5 flex items-center gap-1.5">
-                    <Building2 className="w-3 h-3" /> DIC
+                    <Building2 className="w-3 h-3" /> DIČ
                   </label>
                   <input
                     type="text"

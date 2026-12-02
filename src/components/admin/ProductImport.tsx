@@ -37,11 +37,11 @@ interface ImportResult {
 }
 
 const EXPECTED_HEADERS = [
-  'Číslo', 'Nazev', 'MJ', 'Typ zbozi/sluzba',
-  'Prodejni cena (bez DPH)', 'Prodejni cena (s DPH)',
-  'Nakupni cena (bez DPH)', 'Nakupni cena (s DPH)',
-  'Vyse DPH (%)', 'Obchodní přirážka (%)', 'Mena',
-  'Doplnujici text na fakturu', 'Vyrobce', 'Kategorie', 'Podkategorie',
+  'Číslo', 'Název', 'MJ', 'Typ zbozi/sluzba',
+  'Prodejní cena (bez DPH)', 'Prodejní cena (s DPH)',
+  'Nákupní cena (bez DPH)', 'Nákupní cena (s DPH)',
+  'Výše DPH (%)', 'Obchodní přirážka (%)', 'Měna',
+  'Doplňující text na fakturu', 'Výrobce', 'Kategorie', 'Podkategorie',
 ];
 
 const HEADER_ALIASES: Record<string, string> = {

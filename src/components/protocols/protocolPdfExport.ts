@@ -105,13 +105,13 @@ export function exportProtocolPdf(params: ExportParams) {
   html += `</div>`;
 
   if (protocol.description) {
-    html += `<h2>Popis predmetu kontroly</h2>`;
+    html += `<h2>Popis předmětu kontroly</h2>`;
     html += `<div class="text-block">${esc(protocol.description)}</div>`;
   }
 
   if (checklist.length > 0) {
-    html += `<h2>Kontrolni body (${checkedCount}/${checklist.length})</h2>`;
-    html += `<table><tr><th style="width:30px">#</th><th>Kontrolni bod</th><th style="width:40px;text-align:center">Stav</th><th>Poznamka</th></tr>`;
+    html += `<h2>Kontrolní body (${checkedCount}/${checklist.length})</h2>`;
+    html += `<table><tr><th style="width:30px">#</th><th>Kontrolní bod</th><th style="width:40px;text-align:center">Stav</th><th>Poznámka</th></tr>`;
     checklist.forEach((c, i) => {
       const rowClass = c.checked ? ' class="check-row-ok"' : '';
       const icon = c.checked ? '<span class="check-icon" style="color:#059669">&#10003;</span>' : '<span class="check-icon" style="color:#dc2626">&#10007;</span>';
@@ -122,7 +122,7 @@ export function exportProtocolPdf(params: ExportParams) {
 
   const filledMv = mvTemplate.filter(mv => protocol.measured_values[mv.key]);
   if (filledMv.length > 0) {
-    html += `<h2>Namerene hodnoty</h2>`;
+    html += `<h2>Naměřené hodnoty</h2>`;
     html += `<div class="mv-grid">`;
     filledMv.forEach(mv => {
       html += `<div class="mv-item"><span class="mv-label">${esc(mv.label)}</span><span><span class="mv-value">${esc(protocol.measured_values[mv.key])}</span><span class="mv-unit">${esc(mv.unit)}</span></span></div>`;
@@ -131,17 +131,17 @@ export function exportProtocolPdf(params: ExportParams) {
   }
 
   if (protocol.findings) {
-    html += `<h2>Zjisteni</h2>`;
+    html += `<h2>Zjištění</h2>`;
     html += `<div class="text-block">${esc(protocol.findings)}</div>`;
   }
 
   if (protocol.recommendations) {
-    html += `<h2>Doporuceni</h2>`;
+    html += `<h2>Doporučení</h2>`;
     html += `<div class="text-block">${esc(protocol.recommendations)}</div>`;
   }
 
   if (protocol.notes) {
-    html += `<h2>Poznamky</h2>`;
+    html += `<h2>Poznámky</h2>`;
     html += `<div class="text-block">${esc(protocol.notes)}</div>`;
   }
 
@@ -151,12 +151,12 @@ export function exportProtocolPdf(params: ExportParams) {
       html += `<div class="sig-box"><img src="${esc(protocol.inspector_signature)}" /><div class="sig-label">Podpis technika</div></div>`;
     }
     if (protocol.client_signature) {
-      html += `<div class="sig-box"><img src="${esc(protocol.client_signature)}" /><div class="sig-label">Podpis zakaznika</div></div>`;
+      html += `<div class="sig-box"><img src="${esc(protocol.client_signature)}" /><div class="sig-label">Podpis zákazníka</div></div>`;
     }
     html += `</div>`;
   }
 
-  html += `<div class="footer">Vygenerovano ${new Date().toLocaleString('cs-CZ')} &bull; HouseSmart</div>`;
+  html += `<div class="footer">Vygenerováno ${new Date().toLocaleString('cs-CZ')} &bull; HouseSmart</div>`;
   html += `</body></html>`;
 
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });

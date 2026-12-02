@@ -121,7 +121,7 @@ export default function OnboardingPage() {
     return (
       <div className="min-h-screen deep-bg flex items-center justify-center p-6">
         <div className="max-w-md w-full text-center">
-          <div className="w-20 h-20 rounded-full bg-emerald-500/100/10 border-4 border-green-500/20 flex items-center justify-center mx-auto mb-6">
+          <div className="w-20 h-20 rounded-full bg-emerald-500/10 border-4 border-green-500/20 flex items-center justify-center mx-auto mb-6">
             <CheckCircle2 className="w-10 h-10 text-green-500" />
           </div>
           <h1 className="text-2xl font-extrabold text-white mb-3">Firma vytvořena!</h1>
@@ -245,7 +245,7 @@ export default function OnboardingPage() {
                         {tier === 'free' ? 'Free' : tier === 'pro' ? 'Pro' : 'Business'}
                       </span>
                       <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition ${
-                        plan === tier ? 'border-blue-500 bg-blue-500/100' : 'border-slate-300'
+                        plan === tier ? 'border-blue-500 bg-blue-500' : 'border-slate-300'
                       }`}>
                         {plan === tier && <div className="w-1.5 h-1.5 rounded-full bg-white/[0.06]" />}
                       </div>

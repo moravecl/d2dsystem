@@ -241,7 +241,7 @@ export function exportCameraProposalPdf(p: ExportParams): void {
       <td>${model.resolution_label}</td>
       <td>${model.h_fov_deg}&deg;</td>
       <td>${model.ir_range_m} m</td>
-      <td class="text-right text-bold">${fmtNum(model.price)} Kc</td>
+      <td class="text-right text-bold">${fmtNum(model.price)} Kč</td>
     </tr>`;
   }).join('');
 
@@ -254,8 +254,8 @@ export function exportCameraProposalPdf(p: ExportParams): void {
       <td>${esc(route.label || '-')}</td>
       <td>${esc(cable.name)}</td>
       <td class="text-right">${len.toFixed(1)} m</td>
-      <td class="text-right">${fmtNum(cable.price_per_m)} Kc/m</td>
-      <td class="text-right text-bold">${fmtNum(Math.round(price))} Kc</td>
+      <td class="text-right">${fmtNum(cable.price_per_m)} Kč/m</td>
+      <td class="text-right text-bold">${fmtNum(Math.round(price))} Kč</td>
     </tr>`;
   }).join('');
 
@@ -311,10 +311,10 @@ export function exportCameraProposalPdf(p: ExportParams): void {
     if (!model) return '';
     return `<tr>
       <td>${esc(model.name)}</td>
-      <td>${model.channels} kanalu</td>
-      <td>${model.poe_ports} PoE portu</td>
-      <td>${model.hdd_bays} HDD slotu</td>
-      <td class="text-right text-bold">${fmtNum(model.price)} Kc</td>
+      <td>${model.channels} kanálů</td>
+      <td>${model.poe_ports} PoE portů</td>
+      <td>${model.hdd_bays} HDD slotů</td>
+      <td class="text-right text-bold">${fmtNum(model.price)} Kč</td>
     </tr>`;
   }).join('');
 
@@ -323,17 +323,17 @@ export function exportCameraProposalPdf(p: ExportParams): void {
     if (!model) return '';
     return `<tr>
       <td>${esc(model.name)}</td>
-      <td>${model.poe_ports} PoE portu</td>
+      <td>${model.poe_ports} PoE portů</td>
       <td>${model.poe_budget_w} W budget</td>
-      <td class="text-right text-bold">${fmtNum(model.price)} Kc</td>
+      <td class="text-right text-bold">${fmtNum(model.price)} Kč</td>
     </tr>`;
   }).join('');
 
   const html = `<!DOCTYPE html>
-<html lang="cs"><head><meta charset="utf-8"><title>Kamerovy system - ${esc(p.projectName)}</title>
+<html lang="cs"><head><meta charset="utf-8"><title>Kamerový systém - ${esc(p.projectName)}</title>
 <style>${buildStyles()}</style></head><body>
 <div class="brand-bar"></div>
-<h1>Nabidka kameroveho systemu</h1>
+<h1>Nabídka kamerového systému</h1>
 <div class="subtitle">${esc(p.projectName)} &bull; ${now}</div>
 
 <div class="stat-grid">
@@ -342,20 +342,20 @@ export function exportCameraProposalPdf(p: ExportParams): void {
     <div class="stat-value">${designData.cameras.length}</div>
   </div>
   <div class="stat-card green">
-    <div class="stat-label">Kabelaz</div>
+    <div class="stat-label">Kabeláž</div>
     <div class="stat-value">${fmtNum(Math.round(totalCableM))} m</div>
   </div>
   <div class="stat-card amber">
-    <div class="stat-label">PoE prikon</div>
+    <div class="stat-label">PoE příkon</div>
     <div class="stat-value">${fmtNum(Math.round(totalPoe))} W</div>
   </div>
   <div class="stat-card">
-    <div class="stat-label">Uloziste</div>
+    <div class="stat-label">Úložiště</div>
     <div class="stat-value">${storage.recommendedHddCount}x${storage.recommendedHddSizeTb}TB</div>
   </div>
 </div>
 
-<h2>Nahled rozmisteni</h2>
+<h2>Náhled rozmístění</h2>
 <div class="preview-container">
   ${layerPreviewSvg}
 </div>
@@ -364,26 +364,26 @@ export function exportCameraProposalPdf(p: ExportParams): void {
 <h2>Seznam kamer</h2>
 <table>
   <thead>
-    <tr><th>Oznaceni</th><th>Model</th><th>Typ</th><th>Rozliseni</th><th>FOV</th><th>IR</th><th class="text-right">Cena</th></tr>
+    <tr><th>Označení</th><th>Model</th><th>Typ</th><th>Rozlišení</th><th>FOV</th><th>IR</th><th class="text-right">Cena</th></tr>
   </thead>
   <tbody>${cameraRows}</tbody>
 </table>
 
 ${cableRows ? `
-<h2>Kabelaz</h2>
+<h2>Kabeláž</h2>
 <table>
   <thead>
-    <tr><th>Trasa</th><th>Typ kabelu</th><th class="text-right">Delka</th><th class="text-right">Cena/m</th><th class="text-right">Celkem</th></tr>
+    <tr><th>Trasa</th><th>Typ kabelu</th><th class="text-right">Délka</th><th class="text-right">Cena/m</th><th class="text-right">Celkem</th></tr>
   </thead>
   <tbody>${cableRows}</tbody>
 </table>
 ` : ''}
 
 ${nvrRows ? `
-<h2>NVR zaznamniky</h2>
+<h2>NVR záznamníky</h2>
 <table>
   <thead>
-    <tr><th>Model</th><th>Kanaly</th><th>PoE</th><th>HDD</th><th class="text-right">Cena</th></tr>
+    <tr><th>Model</th><th>Kanály</th><th>PoE</th><th>HDD</th><th class="text-right">Cena</th></tr>
   </thead>
   <tbody>${nvrRows}</tbody>
 </table>
@@ -399,32 +399,32 @@ ${switchRows ? `
 </table>
 ` : ''}
 
-<h2>Uloziste a nahravani</h2>
+<h2>Úložiště a nahrávání</h2>
 <div class="section-box">
   <div class="info-grid">
     <div><span class="info-label">Kodek:</span></div>
     <div><span class="info-value">${designData.storageConfig.codec.toUpperCase()}</span></div>
-    <div><span class="info-label">Nahravani:</span></div>
+    <div><span class="info-label">Nahrávání:</span></div>
     <div><span class="info-value">${designData.storageConfig.recordingHoursPerDay}h/den</span></div>
     <div><span class="info-label">Retence:</span></div>
-    <div><span class="info-value">${designData.storageConfig.retentionDays} dni</span></div>
+    <div><span class="info-value">${designData.storageConfig.retentionDays} dní</span></div>
     <div><span class="info-label">Detekce pohybu:</span></div>
     <div><span class="info-value">${designData.storageConfig.motionOnlyPct}%</span></div>
-    <div><span class="info-label">Denni objem:</span></div>
+    <div><span class="info-label">Denní objem:</span></div>
     <div><span class="info-value">${fmtNum(storage.dailyStorageGb)} GB</span></div>
-    <div><span class="info-label">Celkovy objem:</span></div>
+    <div><span class="info-label">Celkový objem:</span></div>
     <div><span class="info-value">${fmtNum(storage.totalStorageTb)} TB</span></div>
-    <div><span class="info-label">Doporuceny HDD:</span></div>
+    <div><span class="info-label">Doporučený HDD:</span></div>
     <div><span class="info-value" style="color:#2563eb;font-size:12px;">${storage.recommendedHddCount}x ${storage.recommendedHddSizeTb} TB</span></div>
   </div>
 </div>
 
 <div class="page-break"></div>
-<h2>Cenova kalkulace</h2>
-${priceLines.map(l => `<div class="price-row"><span>${esc(l.label)}</span><span class="text-bold">${fmtNum(Math.round(l.value))} Kc</span></div>`).join('')}
-<div class="price-row total"><span>Celkem</span><span>${fmtNum(Math.round(total))} Kc</span></div>
+<h2>Cenová kalkulace</h2>
+${priceLines.map(l => `<div class="price-row"><span>${esc(l.label)}</span><span class="text-bold">${fmtNum(Math.round(l.value))} Kč</span></div>`).join('')}
+<div class="price-row total"><span>Celkem</span><span>${fmtNum(Math.round(total))} Kč</span></div>
 
-<div class="footer">HouseSmart Kamerovy system &bull; Vygenerovano: ${now}</div>
+<div class="footer">HouseSmart Kamerový systém &bull; Vygenerováno: ${now}</div>
 </body></html>`;
 
   const wrapper = document.createElement('div');

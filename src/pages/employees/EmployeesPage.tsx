@@ -165,7 +165,7 @@ export default function EmployeesPage() {
 
   const handleApproveVacation = async (id: string, status: string) => {
     await supabase.from('employee_vacations').update({ status, approved_by: user!.id, updated_at: new Date().toISOString() }).eq('id', id);
-    toast(status === 'approved' ? 'Schvaleno' : 'Zamitnuto');
+    toast(status === 'approved' ? 'Schváleno' : 'Zamítnuto');
     loadData();
   };
 
@@ -264,7 +264,7 @@ export default function EmployeesPage() {
                       const expired = c.valid_to && new Date(c.valid_to) < new Date();
                       const expiring = c.valid_to && !expired && (new Date(c.valid_to).getTime() - Date.now()) < 30 * 24 * 60 * 60 * 1000;
                       return (
-                        <tr key={c.id} className="hover:bg-white/[0.06]/[0.04] transition">
+                        <tr key={c.id} className="hover:bg-white/[0.04] transition">
                           <td className="py-3 pr-4 font-semibold text-white">{getProfileName(c.profile_id)}</td>
                           <td className="py-3 pr-4 text-slate-300">{c.name}</td>
                           <td className="py-3 pr-4 text-slate-400">{c.issuer}</td>
@@ -291,13 +291,13 @@ export default function EmployeesPage() {
               </div>
               <div className="space-y-2">
                 {equipment.map(e => (
-                  <div key={e.id} className="flex items-center gap-4 p-3 rounded-lg border border-white/[0.06] hover:bg-white/[0.06]/[0.04] transition">
+                  <div key={e.id} className="flex items-center gap-4 p-3 rounded-lg border border-white/[0.06] hover:bg-white/[0.04] transition">
                     <Briefcase className="w-5 h-5 text-slate-500 shrink-0" />
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-semibold text-white">{e.name}</div>
                       <div className="text-xs text-slate-400">{e.serial_number ? `SN: ${e.serial_number} | ` : ''}{getProfileName(e.profile_id)}</div>
                     </div>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${e.returned_at ? 'text-slate-400 bg-white/[0.06]/[0.07]' : 'text-emerald-400 bg-emerald-500/10'}`}>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${e.returned_at ? 'text-slate-400 bg-white/[0.07]' : 'text-emerald-400 bg-emerald-500/10'}`}>
                       {e.returned_at ? 'Vráceno' : 'Aktivní'}
                     </span>
                   </div>
@@ -316,7 +316,7 @@ export default function EmployeesPage() {
                 {vacations.map(v => {
                   const st = VACATION_STATUS[v.status] || VACATION_STATUS.pending;
                   return (
-                    <div key={v.id} className="flex items-center gap-4 p-3 rounded-lg border border-white/[0.06] hover:bg-white/[0.06]/[0.04] transition">
+                    <div key={v.id} className="flex items-center gap-4 p-3 rounded-lg border border-white/[0.06] hover:bg-white/[0.04] transition">
                       <Calendar className="w-5 h-5 text-slate-500 shrink-0" />
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-semibold text-white">{getProfileName(v.profile_id)}</div>
@@ -328,8 +328,8 @@ export default function EmployeesPage() {
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${st.color}`}>{st.label}</span>
                       {v.status === 'pending' && (
                         <div className="flex items-center gap-1">
-                          <button onClick={() => handleApproveVacation(v.id, 'approved')} className="p-1.5 rounded-lg hover:bg-emerald-500/100/10 text-slate-500 hover:text-emerald-500 transition"><CheckCircle2 className="w-4 h-4" /></button>
-                          <button onClick={() => handleApproveVacation(v.id, 'rejected')} className="p-1.5 rounded-lg hover:bg-red-500/100/100/10 text-slate-500 hover:text-red-400 transition"><XCircle className="w-4 h-4" /></button>
+                          <button onClick={() => handleApproveVacation(v.id, 'approved')} className="p-1.5 rounded-lg hover:bg-emerald-500/10 text-slate-500 hover:text-emerald-500 transition"><CheckCircle2 className="w-4 h-4" /></button>
+                          <button onClick={() => handleApproveVacation(v.id, 'rejected')} className="p-1.5 rounded-lg hover:bg-red-500/10 text-slate-500 hover:text-red-400 transition"><XCircle className="w-4 h-4" /></button>
                         </div>
                       )}
                     </div>
@@ -343,25 +343,25 @@ export default function EmployeesPage() {
       </div>
 
       <Modal open={showCertModal} onClose={() => setShowCertModal(false)} title="Nová certifikace" size="md" footer={
-        <><button onClick={() => setShowCertModal(false)} className="px-4 py-2 text-sm font-medium text-slate-300 hover:bg-white/[0.06]/[0.04] rounded-lg transition">Zrušit</button>
+        <><button onClick={() => setShowCertModal(false)} className="px-4 py-2 text-sm font-medium text-slate-300 hover:bg-white/[0.04] rounded-lg transition">Zrušit</button>
         <button onClick={handleAddCert} disabled={!certForm.profile_id || !certForm.name} className="px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition disabled:opacity-50">Přidat</button></>
       }><div className="space-y-4">
-        <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Zaměstnanec *</label><select value={certForm.profile_id} onChange={e => setCertForm({ ...certForm, profile_id: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40"><option value="">Vyberte...</option>{profiles.map(p => <option key={p.id} value={p.id}>{p.display_name || p.email}</option>)}</select></div>
-        <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Název certifikace *</label><input value={certForm.name} onChange={e => setCertForm({ ...certForm, name: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
-        <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Vydavatel</label><input value={certForm.issuer} onChange={e => setCertForm({ ...certForm, issuer: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
+        <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Zaměstnanec *</label><select value={certForm.profile_id} onChange={e => setCertForm({ ...certForm, profile_id: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40"><option value="">Vyberte...</option>{profiles.map(p => <option key={p.id} value={p.id}>{p.display_name || p.email}</option>)}</select></div>
+        <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Název certifikace *</label><input value={certForm.name} onChange={e => setCertForm({ ...certForm, name: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
+        <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Vydavatel</label><input value={certForm.issuer} onChange={e => setCertForm({ ...certForm, issuer: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
         <div className="grid grid-cols-2 gap-4">
-          <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Platnost od</label><input type="date" value={certForm.valid_from} onChange={e => setCertForm({ ...certForm, valid_from: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
-          <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Platnost do</label><input type="date" value={certForm.valid_to} onChange={e => setCertForm({ ...certForm, valid_to: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
+          <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Platnost od</label><input type="date" value={certForm.valid_from} onChange={e => setCertForm({ ...certForm, valid_from: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
+          <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Platnost do</label><input type="date" value={certForm.valid_to} onChange={e => setCertForm({ ...certForm, valid_to: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
         </div>
       </div></Modal>
 
       <Modal open={showEquipModal} onClose={() => setShowEquipModal(false)} title="Přidat vybavení" size="md" footer={
-        <><button onClick={() => setShowEquipModal(false)} className="px-4 py-2 text-sm font-medium text-slate-300 hover:bg-white/[0.06]/[0.04] rounded-lg transition">Zrušit</button>
+        <><button onClick={() => setShowEquipModal(false)} className="px-4 py-2 text-sm font-medium text-slate-300 hover:bg-white/[0.04] rounded-lg transition">Zrušit</button>
         <button onClick={handleAddEquip} disabled={!equipForm.profile_id || !equipForm.name} className="px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition disabled:opacity-50">Přidat</button></>
       }><div className="space-y-4">
-        <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Zaměstnanec *</label><select value={equipForm.profile_id} onChange={e => setEquipForm({ ...equipForm, profile_id: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40"><option value="">Vyberte...</option>{profiles.map(p => <option key={p.id} value={p.id}>{p.display_name || p.email}</option>)}</select></div>
-        <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Název *</label><input value={equipForm.name} onChange={e => setEquipForm({ ...equipForm, name: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
-        <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Sériové číslo</label><input value={equipForm.serial_number} onChange={e => setEquipForm({ ...equipForm, serial_number: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
+        <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Zaměstnanec *</label><select value={equipForm.profile_id} onChange={e => setEquipForm({ ...equipForm, profile_id: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40"><option value="">Vyberte...</option>{profiles.map(p => <option key={p.id} value={p.id}>{p.display_name || p.email}</option>)}</select></div>
+        <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Název *</label><input value={equipForm.name} onChange={e => setEquipForm({ ...equipForm, name: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
+        <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Sériové číslo</label><input value={equipForm.serial_number} onChange={e => setEquipForm({ ...equipForm, serial_number: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
       </div></Modal>
 
       <Modal open={showVacModal} onClose={() => setShowVacModal(false)} title="Nový záznam dovolené" size="md" footer={

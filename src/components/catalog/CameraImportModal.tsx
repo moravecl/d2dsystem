@@ -8,6 +8,7 @@ import type {
 } from '../../hooks/useCameraCatalog';
 import type { CameraDesignData } from '../../hooks/useCameraDesign';
 import Modal from '../ui/Modal';
+import { plural } from '../../lib/money';
 
 interface CameraVersionRow {
   id: string;
@@ -338,7 +339,7 @@ export default function CameraImportModal({ open, onClose, projectId, onImport }
               </div>
               <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-3 flex-wrap">
                 <span className="flex items-center gap-1">
-                  <Layers className="w-3 h-3" /> {currentCameraCount} kamer
+                  <Layers className="w-3 h-3" /> {plural(currentCameraCount, 'kamera', 'kamery', 'kamer')}
                 </span>
               </div>
             </div>
@@ -366,7 +367,7 @@ export default function CameraImportModal({ open, onClose, projectId, onImport }
                       </div>
                       <div className="text-[10px] text-slate-400 mt-0.5 flex items-center gap-3 flex-wrap">
                         <span className="flex items-center gap-1">
-                          <Layers className="w-2.5 h-2.5" /> {v.summary_camera_count} kamer
+                          <Layers className="w-2.5 h-2.5" /> {plural(v.summary_camera_count, 'kamera', 'kamery', 'kamer')}
                         </span>
                         {v.summary_total_price > 0 && (
                           <span className="flex items-center gap-1">

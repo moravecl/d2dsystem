@@ -6,6 +6,7 @@ import type { CameraDesignData, DesignLayer, PlacedCamera } from '../../hooks/us
 import type { EpsDesignData, EpsDesignLayer, PlacedDetector, PlacedMotionSensor } from '../../hooks/useEpsDesign';
 import type { RoofSurface } from '../../lib/fvCalculations';
 import type { Floor } from '../../hooks/useProjectState';
+import { plural } from '../../lib/money';
 
 interface Props {
   projectId: string;
@@ -73,7 +74,7 @@ export function CameraLayerPreview({ layer, cameras, layerIndex }: {
       })}
       {layerCams.length > 0 && (
         <text x={8} y={clampedH - 8} fill="white" fontSize="10" fontWeight="bold" opacity={0.85}>
-          {`${layerCams.length} kamer`}
+          {plural(layerCams.length, 'kamera', 'kamery', 'kamer')}
         </text>
       )}
     </svg>
@@ -185,7 +186,7 @@ export function EpsLayerPreview({ layer, detectors, motionSensors, layerIndex }:
       })}
       {(layerDets.length + layerMotion.length) > 0 && (
         <text x={8} y={H - 8} fill="white" fontSize="10" fontWeight="bold" opacity={0.85}>
-          {`${layerDets.length + layerMotion.length} čidel`}
+          {plural(layerDets.length + layerMotion.length, 'čidlo', 'čidla', 'čidel')}
         </text>
       )}
     </svg>
@@ -392,7 +393,7 @@ export default function DesignPreviewSection({ projectId, onNavigate }: Props) {
         {hasCamera && (
           <DesignCard
             title="Kamerový systém"
-            subtitle={`${totalCameras} kamer · ${camLayers.length} vrstev`}
+            subtitle={`${plural(totalCameras, 'kamera', 'kamery', 'kamer')} · ${plural(camLayers.length, 'vrstva', 'vrstvy', 'vrstev')}`}
             icon={<Video className="w-4 h-4 text-blue-400" />}
             accentColor="bg-blue-500/15"
             onOpen={() => onNavigate('design')}
@@ -415,7 +416,7 @@ export default function DesignPreviewSection({ projectId, onNavigate }: Props) {
               })}
               {camLayers.length > 2 && (
                 <div className="px-3 py-2 text-center text-xs text-slate-500 border-t border-white/[0.06]">
-                  + {camLayers.length - 2} dalších vrstev
+                  + {plural(camLayers.length - 2, 'další vrstva', 'další vrstvy', 'dalších vrstev')}
                 </div>
               )}
             </div>
@@ -457,7 +458,7 @@ export default function DesignPreviewSection({ projectId, onNavigate }: Props) {
         {hasEps && (
           <DesignCard
             title="Alarm / EZS"
-            subtitle={`${totalEpsSensors} čidel · ${epsLayers.length} vrstev`}
+            subtitle={`${plural(totalEpsSensors, 'čidlo', 'čidla', 'čidel')} · ${plural(epsLayers.length, 'vrstva', 'vrstvy', 'vrstev')}`}
             icon={<ShieldAlert className="w-4 h-4 text-red-400" />}
             accentColor="bg-red-500/15"
             onOpen={() => onNavigate('design')}
@@ -480,7 +481,7 @@ export default function DesignPreviewSection({ projectId, onNavigate }: Props) {
               })}
               {epsLayers.length > 2 && (
                 <div className="px-3 py-2 text-center text-xs text-slate-500 border-t border-white/[0.06]">
-                  + {epsLayers.length - 2} dalších vrstev
+                  + {plural(epsLayers.length - 2, 'další vrstva', 'další vrstvy', 'dalších vrstev')}
                 </div>
               )}
             </div>

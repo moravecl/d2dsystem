@@ -77,8 +77,11 @@ export default function QuickMovementModal({
     loadData();
   }, [qrCode]);
 
+  // Výdej nad stav se nepovolí – dřív se zásoba tiše srovnala na nulu.
+  const overStock = !!item && type === 'out' && quantity > item.quantity;
+
   const handleSave = async () => {
-    if (!item || !user || quantity <= 0) return;
+    if (!item || !user || quantity <= 0 || overStock) return;
 
     setSaving(true);
 
@@ -87,7 +90,7 @@ export default function QuickMovementModal({
       project_id: projectId || null,
       type,
       quantity,
-      note: note || (type === 'in' ? 'QR naskladneni' : 'QR vyskladneni'),
+      note: note || (type === 'in' ? 'QR naskladnění' : 'QR vyskladnění'),
       created_by: user.id,
     });
 
@@ -99,7 +102,7 @@ export default function QuickMovementModal({
     const newQty =
       type === 'in'
         ? item.quantity + quantity
-        : Math.max(0, item.quantity - quantity);
+        : item.quantity - quantity;
 
     await supabase
       .from('warehouse_items')
@@ -132,7 +135,7 @@ export default function QuickMovementModal({
           </button>
           <button
             onClick={handleSave}
-            disabled={saving || !item || quantity <= 0}
+            disabled={saving || !item || quantity <= 0 || overStock}
             className="px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition disabled:opacity-50 flex items-center gap-2"
           >
             {saving && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -232,6 +235,11 @@ export default function QuickMovementModal({
             <div className="text-xs text-slate-500 mt-1 text-center">
               {item.unit}
             </div>
+            {overStock && (
+              <div className="text-xs text-red-400 mt-2 text-center">
+                Na skladě je jen {item.quantity} {item.unit}. Vydat lze nejvýš tolik.
+              </div>
+            )}
           </div>
 
           <div>

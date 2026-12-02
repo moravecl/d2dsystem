@@ -599,7 +599,7 @@ export default function FvCatalogPage() {
  <div className="flex justify-end mb-4">
  <button
  onClick={startAdd}
- className="flex items-center gap-2 px-4 py-2 bg-orange-500/100 text-white rounded-xl font-extrabold text-sm hover:bg-orange-600 transition"
+ className="flex items-center gap-2 px-4 py-2 bg-orange-500 text-white rounded-xl font-extrabold text-sm hover:bg-orange-600 transition"
  >
  <Plus className="w-4 h-4"/> Přidat
  </button>
@@ -615,7 +615,7 @@ export default function FvCatalogPage() {
  <button
  onClick={() => handleSave(null, addData)}
  disabled={saving}
- className="flex items-center gap-1.5 px-4 py-2 bg-orange-500/100 text-white rounded-xl font-extrabold text-sm hover:bg-orange-600 transition disabled:opacity-50"
+ className="flex items-center gap-1.5 px-4 py-2 bg-orange-500 text-white rounded-xl font-extrabold text-sm hover:bg-orange-600 transition disabled:opacity-50"
  >
  {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin"/> : <Save className="w-3.5 h-3.5"/>}
  Přidat
@@ -650,7 +650,7 @@ export default function FvCatalogPage() {
  <button
  onClick={() => handleSave(item.id, editData)}
  disabled={saving}
- className="flex items-center gap-1.5 px-4 py-2 bg-orange-500/100 text-white rounded-xl font-extrabold text-sm hover:bg-orange-600 transition disabled:opacity-50"
+ className="flex items-center gap-1.5 px-4 py-2 bg-orange-500 text-white rounded-xl font-extrabold text-sm hover:bg-orange-600 transition disabled:opacity-50"
  >
  {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin"/> : <Save className="w-3.5 h-3.5"/>}
  Uložit
@@ -676,7 +676,7 @@ export default function FvCatalogPage() {
  <button onClick={() => startEdit(item)} className="p-1.5 rounded-lg text-slate-400 hover:text-orange-600 hover:bg-orange-500/10 transition">
  <Pencil className="w-3.5 h-3.5"/>
  </button>
- <button onClick={() => handleDelete(item.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/100/10 transition">
+ <button onClick={() => handleDelete(item.id)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/10 transition">
  <Trash2 className="w-3.5 h-3.5"/>
  </button>
  </div>

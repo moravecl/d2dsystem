@@ -145,7 +145,7 @@ export default function RoleAssignmentSection({ roles }: Props) {
         <div className="text-xs text-blue-400 leading-relaxed">
           <strong>Jak to funguje:</strong> Každému členu týmu můžete přiřadit jednu roli z vašich vlastních rolí.
           Role určuje, ke kterým modulům a datům má uživatel přístup.
-          Uživatele s organizační rolí Admin/Majitel mají vždy plný přístup bez ohledu na přiřazenou roli.
+          Uživatelé s organizační rolí Admin/Majitel mají vždy plný přístup bez ohledu na přiřazenou roli.
         </div>
       </div>
 
@@ -187,7 +187,7 @@ export default function RoleAssignmentSection({ roles }: Props) {
               const isMe = m.userId === user?.id;
               const isAdminOrOwner = m.orgRole === 'owner' || m.orgRole === 'admin';
               return (
-                <div key={m.userId} className={`flex items-center gap-4 px-5 py-3.5 ${isMe ? 'bg-blue-500/10/30' : 'hover:bg-white/[0.04]'} transition`}>
+                <div key={m.userId} className={`flex items-center gap-4 px-5 py-3.5 ${isMe ? 'bg-blue-500/10' : 'hover:bg-white/[0.04]'} transition`}>
                   <div className="w-9 h-9 rounded-full bg-white/[0.06] border border-white/10 flex items-center justify-center text-sm font-bold text-slate-400 shrink-0">
                     {(m.displayName || m.email || '?')[0].toUpperCase()}
                   </div>

@@ -284,7 +284,7 @@ export default function DocumentEditorPage() {
                     <button onClick={handleLock} className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:bg-white/[0.04]"><Lock className="w-3.5 h-3.5" />Uzamknout (FINAL)</button>
                   )}
                   {!isFinal && (
-                    <button onClick={handleDelete} className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-400 hover:bg-red-500/100/10"><Trash2 className="w-3.5 h-3.5" />Smazat</button>
+                    <button onClick={handleDelete} className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-400 hover:bg-red-500/10"><Trash2 className="w-3.5 h-3.5" />Smazat</button>
                   )}
                 </div>
               </>
@@ -302,7 +302,7 @@ export default function DocumentEditorPage() {
           <div className="px-4 py-2 border-b border-white/10 bg-white/[0.06] flex items-center gap-2">
             <Edit3 className="w-3.5 h-3.5 text-slate-400" />
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-              {isFinal ? 'Obsah (pouze pro cteni)' : 'Editor obsahu'}
+              {isFinal ? 'Obsah (pouze pro čtení)' : 'Editor obsahu'}
             </span>
           </div>
           <div className="flex-1 overflow-auto p-4">

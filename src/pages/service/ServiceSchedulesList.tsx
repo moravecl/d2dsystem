@@ -560,7 +560,7 @@ export default function ServiceSchedulesList() {
                       <button
                         onClick={(e) => openDateEdit(s, e)}
                         className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-cyan-500/10 border border-cyan-100 hover:bg-cyan-500/20 transition"
-                        title="Naplánováný termín - klikněte pro úpravu"
+                        title="Naplánovaný termín - klikněte pro úpravu"
                       >
                         <CalendarCheck className="w-3.5 h-3.5 text-cyan-600" />
                         <span className="text-xs font-semibold text-cyan-700">
@@ -594,7 +594,7 @@ export default function ServiceSchedulesList() {
                         {new Date(s.next_date).toLocaleDateString('cs-CZ')}
                       </div>
                       <div className={`text-[10px] font-bold ${overdue ? 'text-red-500' : daysUntil <= 7 ? 'text-amber-400' : 'text-slate-400'}`}>
-                        {overdue ? `${Math.abs(daysUntil)} dni po terminu` : `za ${daysUntil} dní`}
+                        {overdue ? `${Math.abs(daysUntil)} dní po termínu` : `za ${daysUntil} dní`}
                       </div>
                     </>
                   )}
@@ -1039,7 +1039,7 @@ export default function ServiceSchedulesList() {
                     {form.client_dic && (
                       <div className="flex items-center gap-1.5">
                         <Building2 className="w-3 h-3 text-slate-500" />
-                        DIC: {form.client_dic}
+                        DIČ: {form.client_dic}
                       </div>
                     )}
                   </div>
@@ -1057,7 +1057,7 @@ export default function ServiceSchedulesList() {
                     type="text"
                     value={form.client_name}
                     onChange={e => setForm({ ...form, client_name: e.target.value })}
-                    placeholder="Jan Novak / Firma s.r.o."
+                    placeholder="Jan Novák / Firma s.r.o."
                     className="w-full px-3 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20"
                   />
                 </div>
@@ -1114,7 +1114,7 @@ export default function ServiceSchedulesList() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 mb-1.5 flex items-center gap-1">
-                    <Building2 className="w-3 h-3" /> DIC
+                    <Building2 className="w-3 h-3" /> DIČ
                   </label>
                   <input
                     type="text"
@@ -1164,7 +1164,7 @@ export default function ServiceSchedulesList() {
                 onChange={e => setForm({ ...form, deadline: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/20"
               />
-              <span className="text-[10px] text-slate-500 mt-1 block">Datum, do kdy má byt servis proveden</span>
+              <span className="text-[10px] text-slate-500 mt-1 block">Datum, do kdy má být servis proveden</span>
             </div>
           ) : (
             <>

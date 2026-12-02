@@ -56,7 +56,7 @@ function findDuplicates(items: WarehouseItem[]): DuplicateGroup[] {
     if (group.length < 2) continue;
     groups.push({
       key: `name:${key}`,
-      reason: 'Shodny nazev',
+      reason: 'Shodný název',
       items: group,
     });
     group.forEach(i => used.add(i.id));
@@ -75,7 +75,7 @@ function findDuplicates(items: WarehouseItem[]): DuplicateGroup[] {
     if (groups.some(g => g.items.map(i => i.id).sort().join(',') === ids)) continue;
     groups.push({
       key: `camera:${key}`,
-      reason: 'Stejna kamera',
+      reason: 'Stejná kamera',
       items: group,
     });
   }
@@ -93,7 +93,7 @@ function findDuplicates(items: WarehouseItem[]): DuplicateGroup[] {
     if (groups.some(g => g.items.map(i => i.id).sort().join(',') === ids)) continue;
     groups.push({
       key: `eps:${key}`,
-      reason: 'Stejny EPS prvek',
+      reason: 'Stejný EPS prvek',
       items: group,
     });
   }
@@ -111,7 +111,7 @@ function findDuplicates(items: WarehouseItem[]): DuplicateGroup[] {
     if (groups.some(g => g.items.map(i => i.id).sort().join(',') === ids)) continue;
     groups.push({
       key: `product:${key}`,
-      reason: 'Stejny katalogovy produkt',
+      reason: 'Stejný katalogový produkt',
       items: group,
     });
   }
@@ -311,7 +311,7 @@ export default function DuplicateMergeModal({ open, onClose, items, onRefresh }:
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
                           Celkem: {group.items.reduce((s, i) => s + i.quantity, 0)} {group.items[0].unit}
-                          {' | '}Hodnota: {fmt(group.items.reduce((s, i) => s + i.quantity * i.price_per_unit, 0))} Kc
+                          {' | '}Hodnota: {fmt(group.items.reduce((s, i) => s + i.quantity * i.price_per_unit, 0))} Kč
                         </div>
                       </div>
                     </button>
@@ -346,12 +346,12 @@ export default function DuplicateMergeModal({ open, onClose, items, onRefresh }:
                                 </div>
                                 <div className="flex items-center gap-3 mt-0.5 text-[11px] text-slate-500">
                                   <span>Množství: <span className="text-slate-300 font-medium">{item.quantity} {item.unit}</span></span>
-                                  <span>Cena: <span className="text-slate-300 font-medium">{fmt(item.price_per_unit)} Kc</span></span>
+                                  <span>Cena: <span className="text-slate-300 font-medium">{fmt(item.price_per_unit)} Kč</span></span>
                                   {item.sku && <span>SKU: <span className="text-slate-300">{item.sku}</span></span>}
                                   {item.location && <span>Umístění: <span className="text-slate-300">{item.location}</span></span>}
                                   {item.catalog_source && (
                                     <span className="text-[10px] font-medium text-slate-400 bg-white/[0.06] px-1 py-0.5 rounded">
-                                      {item.catalog_source === 'products' ? 'Katalog' : item.catalog_source === 'camera' ? 'Kamera' : item.catalog_source === 'eps' ? 'EPS' : 'Rucni'}
+                                      {item.catalog_source === 'products' ? 'Katalog' : item.catalog_source === 'camera' ? 'Kamera' : item.catalog_source === 'eps' ? 'EPS' : 'Ruční'}
                                     </span>
                                   )}
                                 </div>

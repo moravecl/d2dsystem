@@ -61,7 +61,7 @@ export default function AirStep({ data, setData, prices, showPrices }: StepProps
               </p>
               {showPrices && (
                 <div className="text-xs font-bold text-blue-600 mt-2">
-                  {coolingPrice ? `+ ${coolingPrice.toLocaleString('cs-CZ')} Kc` : ''}
+                  {coolingPrice ? `+ ${coolingPrice.toLocaleString('cs-CZ')} Kč` : ''}
                 </div>
               )}
             </div>

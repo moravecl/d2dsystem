@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { useHeader } from '../../contexts/HeaderContext';
 import { supabase } from '../../lib/supabase';
 import type { CalendarEvent, SpanningEvent, ViewMode } from './calendarTypes';
@@ -32,7 +32,7 @@ export default function CalendarPage() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [spanningEvents, setSpanningEvents] = useState<SpanningEvent[]>([]);
-  const [_loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<ViewMode>('month');
   const [modal, setModal] = useState<ModalState | null>(null);
   const [detailEvent, setDetailEvent] = useState<CalendarEvent | null>(null);
@@ -45,6 +45,7 @@ export default function CalendarPage() {
   }, [setConfig]);
 
   useEffect(() => {
+    setLoading(true);
     (async () => {
       let firstDay: string;
       let lastDay: string;
@@ -117,8 +118,8 @@ export default function CalendarPage() {
             assignee: assigneeName,
             project: taskProjectName,
             meta: {
-              Stav: t.status === 'done' ? 'Hotovo' : t.status === 'in_progress' ? 'Rozpracovano' : 'K vyrizeni',
-              ...(assigneeName ? { Prirazeno: assigneeName } : {}),
+              Stav: t.status === 'done' ? 'Hotovo' : t.status === 'in_progress' ? 'Rozpracováno' : 'K vyřízení',
+              ...(assigneeName ? { Přiřazeno: assigneeName } : {}),
               ...(taskProjectName ? { Projekt: taskProjectName } : {}),
             },
           });
@@ -158,7 +159,7 @@ export default function CalendarPage() {
         if (p.deadline) evts.push({
           id: `proj-${p.id}`, date: p.deadline, title: p.project_name, type: 'deadline',
           color: 'bg-red-100 text-red-700', link: `/projekty/${p.id}`,
-          meta: { Termin: new Date(p.deadline).toLocaleDateString('cs-CZ') },
+          meta: { Termín: new Date(p.deadline).toLocaleDateString('cs-CZ') },
         });
       });
 
@@ -177,7 +178,7 @@ export default function CalendarPage() {
           if (ds >= firstDay && ds <= lastDay) {
             evts.push({
               id: `vac-${v.id}-${ds}`, date: ds,
-              title: v.type === 'vacation' ? 'Dovolena' : v.type === 'sick' ? 'Nemoc' : 'Osobni',
+              title: v.type === 'vacation' ? 'Dovolená' : v.type === 'sick' ? 'Nemoc' : 'Osobní',
               type: 'vacation', color: 'bg-teal-100 text-teal-700',
             });
           }
@@ -208,7 +209,7 @@ export default function CalendarPage() {
             meta: {
               Projekt: projName,
               Typ: typeName,
-              ...(s.scheduled_note ? { Poznamka: s.scheduled_note } : {}),
+              ...(s.scheduled_note ? { Poznámka: s.scheduled_note } : {}),
             },
           });
         });
@@ -217,7 +218,7 @@ export default function CalendarPage() {
       eventData.forEach((ev: any) => {
         const start = new Date(ev.start_date);
         const end = ev.end_date ? new Date(ev.end_date) : start;
-        const timeLabel = ev.all_day ? 'Cely den' : ev.start_time ? ev.start_time.slice(0, 5) : '';
+        const timeLabel = ev.all_day ? 'Celý den' : ev.start_time ? ev.start_time.slice(0, 5) : '';
         let sHour: number | undefined;
         let eHour: number | undefined;
         if (!ev.all_day && ev.start_time) {
@@ -243,9 +244,9 @@ export default function CalendarPage() {
               assignee: attendeeNames.length > 0 ? attendeeNames.join(', ') : undefined,
               project: evProjectName,
               meta: {
-                ...(timeLabel ? { Cas: timeLabel } : {}),
-                ...(ev.location ? { Misto: ev.location } : {}),
-                ...(attendeeNames.length > 0 ? { Ucastnici: attendeeNames.join(', ') } : {}),
+                ...(timeLabel ? { Čas: timeLabel } : {}),
+                ...(ev.location ? { Místo: ev.location } : {}),
+                ...(attendeeNames.length > 0 ? { Účastníci: attendeeNames.join(', ') } : {}),
                 ...(evProjectName ? { Projekt: evProjectName } : {}),
               },
             });
@@ -274,9 +275,9 @@ export default function CalendarPage() {
           endHour: eHour,
           project: mProjectName,
           meta: {
-            Typ: m.type === 'schuzka' ? 'Schuzka' : 'Porada',
-            ...(m.start_time ? { Cas: `${m.start_time.slice(0, 5)}${m.end_time ? ' - ' + m.end_time.slice(0, 5) : ''}` } : {}),
-            ...(m.location ? { Misto: m.location } : {}),
+            Typ: m.type === 'schuzka' ? 'Schůzka' : 'Porada',
+            ...(m.start_time ? { Čas: `${m.start_time.slice(0, 5)}${m.end_time ? ' - ' + m.end_time.slice(0, 5) : ''}` } : {}),
+            ...(m.location ? { Místo: m.location } : {}),
             ...(mProjectName ? { Projekt: mProjectName } : {}),
           },
         });
@@ -403,6 +404,12 @@ export default function CalendarPage() {
               <ChevronRight className="w-5 h-5" />
             </button>
             <button onClick={goToday} className="text-xs font-semibold text-slate-300 bg-white/[0.07] border border-white/10 hover:bg-white/[0.12] px-3 py-1.5 rounded-lg ml-2 transition">Dnes</button>
+            {/* Dokud se události načítají, je kalendář prázdný – ať je vidět, že se na něčem pracuje. */}
+            {loading && (
+              <span className="flex items-center gap-1.5 text-xs text-slate-400" role="status">
+                <Loader2 className="w-4 h-4 animate-spin" /> Načítám…
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">

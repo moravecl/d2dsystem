@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { LayoutGrid, Package, Puzzle, Settings, ArrowLeft, LogOut, Users, Lightbulb, Cable, Flame, Menu, X, FileText, Building2, Sliders, Receipt, Mail, FileCode, CreditCard, Shield, ClipboardList, Tags, Sun, Zap, Settings2, FolderOpen, PanelLeft, Camera, FileCheck, ShieldAlert, Shapes, PenTool, Link2, GitMerge, ChevronDown, Layers, FormInput, Boxes, BellRing, Calculator, DatabaseBackup } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import TourManager from '../tour/TourManager';
 
 const overviewItem = { to: '/admin', icon: LayoutGrid, label: 'Přehled' };
 
@@ -31,7 +32,7 @@ const NAV_GROUPS = [
     items: [
       { to: '/admin/design-modules', icon: Puzzle, label: 'Design moduly' },
       { to: '/admin/presets', icon: Settings, label: 'Presety' },
-      { to: '/admin/design-element-types', icon: Shapes, label: 'Schématické značky' },
+      { to: '/admin/design-element-types', icon: Shapes, label: 'Schematické značky' },
       { to: '/admin/compatibility', icon: Link2, label: 'Kompatibilita prvků' },
       { to: '/admin/design-series-links', icon: GitMerge, label: 'Mapování des. řad' },
       { to: '/admin/designer-config', icon: PenTool, label: 'Konfigurace návrháře' },
@@ -142,7 +143,7 @@ function SidebarContent({ profile, onSignOut, onNavigateCatalog, onNavClick }: {
           const isActiveGroup = group.items.some((i) => location.pathname.startsWith(i.to));
           const isOpen = openGroups[group.id] ?? isActiveGroup;
           return (
-            <div key={group.id} className="mt-1.5">
+            <div key={group.id} data-tour={`admin-group-${group.id}`} className="mt-1.5">
               <button
                 onClick={() => toggleGroup(group.id, !isOpen)}
                 className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest text-slate-500 hover:text-slate-300 transition-colors"
@@ -206,6 +207,11 @@ export default function AdminLayout() {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  // Titulek karty prohlizece - jinak by zustal z naposledy otevrene stranky aplikace.
+  useEffect(() => {
+    document.title = 'Administrace · HouseSmart';
+  }, []);
+
   const handleSignOut = async () => {
     await signOut();
     navigate('/admin/login');
@@ -252,6 +258,9 @@ export default function AdminLayout() {
       <main className="flex-1 overflow-auto lg:pt-0 pt-14 bg-navy-950">
         <Outlet />
       </main>
+
+      {/* Průvodce se dřív spouštěl jen v hlavní aplikaci, v administraci nikdy. */}
+      <TourManager />
     </div>
   );
 }

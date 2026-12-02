@@ -177,7 +177,7 @@ export default function QuickJobCompletionModal({ open, job, onClose, onComplete
 
     const { error: workError } = await supabase.from('quick_job_work_entries').insert(workInserts);
     if (workError) {
-      toast('Chyba při ukládání pracovních zaznamu', 'error');
+      toast('Chyba při ukládání pracovních záznamů', 'error');
       setSaving(false);
       return;
     }
@@ -185,7 +185,7 @@ export default function QuickJobCompletionModal({ open, job, onClose, onComplete
     if (materialInserts.length > 0) {
       const { error: matError } = await supabase.from('quick_job_material_entries').insert(materialInserts);
       if (matError) {
-        toast('Chyba při ukládání materialu', 'error');
+        toast('Chyba při ukládání materiálu', 'error');
         setSaving(false);
         return;
       }
@@ -222,7 +222,7 @@ export default function QuickJobCompletionModal({ open, job, onClose, onComplete
         project_id: job.project_id!,
         task_id: null,
         worker_name: w.worker_name,
-        description: w.description || `Rychla zakazka: ${job.title}`,
+        description: w.description || `Rychlá zakázka: ${job.title}`,
         hours: w.hours,
         date: w.work_date,
         recorded_by: user?.id,
@@ -268,14 +268,14 @@ export default function QuickJobCompletionModal({ open, job, onClose, onComplete
         <div className="flex-1 text-left">
           <div className="text-xs text-slate-400">
             <span className="font-bold text-white">{totalWorkHours}h</span> práce
-            {totalWorkCost > 0 && <span className="ml-2 font-bold text-blue-400">{totalWorkCost.toLocaleString('cs-CZ')} Kc</span>}
-            {totalMaterialCost > 0 && <span className="ml-2 font-bold text-amber-400">+ {totalMaterialCost.toLocaleString('cs-CZ')} Kc materiál</span>}
+            {totalWorkCost > 0 && <span className="ml-2 font-bold text-blue-400">{totalWorkCost.toLocaleString('cs-CZ')} Kč</span>}
+            {totalMaterialCost > 0 && <span className="ml-2 font-bold text-amber-400">+ {totalMaterialCost.toLocaleString('cs-CZ')} Kč materiál</span>}
           </div>
         </div>
         <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-slate-300 hover:bg-white/[0.06] rounded-lg transition">Zrušit</button>
         <button onClick={handleSubmit} disabled={saving} className="px-5 py-2 text-sm font-bold text-white bg-gradient-to-r from-emerald-600 to-green-500 hover:from-emerald-500 hover:to-green-400 rounded-xl shadow-sm shadow-emerald-500/20 transition disabled:opacity-50 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4" />
-          {saving ? 'Ukladam...' : 'Dokoncit zakazku'}
+          {saving ? 'Ukládám...' : 'Dokončit zakázku'}
         </button>
       </>
     }>
@@ -331,7 +331,7 @@ export default function QuickJobCompletionModal({ open, job, onClose, onComplete
                           onClick={() => { setOpenEmpDropdown(openEmpDropdown === idx ? null : idx); setEmpSearch(''); }}
                           className={`${inputCls} text-left flex items-center justify-between gap-2`}
                         >
-                          <span className={row.worker_name ? 'text-white' : 'text-slate-500'}>{row.worker_name || 'Vybrat zamestance...'}</span>
+                          <span className={row.worker_name ? 'text-white' : 'text-slate-500'}>{row.worker_name || 'Vybrat zaměstnance...'}</span>
                           <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         </button>
                         {openEmpDropdown === idx && (
@@ -355,7 +355,7 @@ export default function QuickJobCompletionModal({ open, job, onClose, onComplete
                                   <div>
                                     <div className="text-sm font-medium text-white">{emp.name}</div>
                                   </div>
-                                  {emp.hourly_rate > 0 && <span className="text-[10px] text-slate-400">{emp.hourly_rate} Kc/h</span>}
+                                  {emp.hourly_rate > 0 && <span className="text-[10px] text-slate-400">{emp.hourly_rate} Kč/h</span>}
                                 </button>
                               ))}
                               {employees.filter(e => !empSearch || e.name.toLowerCase().includes(empSearch.toLowerCase())).length === 0 && (
@@ -382,7 +382,7 @@ export default function QuickJobCompletionModal({ open, job, onClose, onComplete
                   </div>
                   <div className="flex items-end">
                     <div className="text-sm font-bold text-blue-400 pb-2">
-                      {((parseFloat(row.hours) || 0) * (parseFloat(row.hourly_rate) || 0)).toLocaleString('cs-CZ')} Kc
+                      {((parseFloat(row.hours) || 0) * (parseFloat(row.hourly_rate) || 0)).toLocaleString('cs-CZ')} Kč
                     </div>
                   </div>
                 </div>
@@ -424,7 +424,7 @@ export default function QuickJobCompletionModal({ open, job, onClose, onComplete
                         setActiveProductRow(null);
                       }
                     }}
-                    placeholder="Název materialu nebo hledat v katalogu..."
+                    placeholder="Název materiálu nebo hledat v katalogu..."
                     className={inputCls}
                   />
                   {activeProductRow === idx && productResults.length > 0 && (
@@ -432,7 +432,7 @@ export default function QuickJobCompletionModal({ open, job, onClose, onComplete
                       {productResults.map(p => (
                         <button key={p.id} onClick={() => selectProduct(idx, p)} className="w-full text-left px-3 py-2 hover:bg-white/[0.06] transition">
                           <div className="text-sm font-medium text-white">{p.name}</div>
-                          <div className="text-[11px] text-slate-400">{p.code} | {p.price} Kc</div>
+                          <div className="text-[11px] text-slate-400">{p.code} | {p.price} Kč</div>
                         </button>
                       ))}
                     </div>
@@ -459,7 +459,7 @@ export default function QuickJobCompletionModal({ open, job, onClose, onComplete
                   </div>
                   <div className="flex items-end">
                     <div className="text-sm font-bold text-amber-400 pb-2">
-                      {((parseFloat(row.quantity) || 0) * (parseFloat(row.unit_price) || 0)).toLocaleString('cs-CZ')} Kc
+                      {((parseFloat(row.quantity) || 0) * (parseFloat(row.unit_price) || 0)).toLocaleString('cs-CZ')} Kč
                     </div>
                   </div>
                 </div>
@@ -477,30 +477,30 @@ export default function QuickJobCompletionModal({ open, job, onClose, onComplete
             <div className="grid grid-cols-3 gap-3 text-xs">
               <div>
                 <div className="text-slate-400">Práce</div>
-                <div className="font-bold text-white">{totalWorkCost.toLocaleString('cs-CZ')} Kc</div>
+                <div className="font-bold text-white">{totalWorkCost.toLocaleString('cs-CZ')} Kč</div>
               </div>
               <div>
                 <div className="text-slate-400">Materiál (prodejní)</div>
-                <div className="font-bold text-white">{totalMaterialCost.toLocaleString('cs-CZ')} Kc</div>
+                <div className="font-bold text-white">{totalMaterialCost.toLocaleString('cs-CZ')} Kč</div>
               </div>
               <div>
                 <div className="text-slate-400">Celkem</div>
-                <div className="font-extrabold text-emerald-400">{(totalWorkCost + totalMaterialCost).toLocaleString('cs-CZ')} Kc</div>
+                <div className="font-extrabold text-emerald-400">{(totalWorkCost + totalMaterialCost).toLocaleString('cs-CZ')} Kč</div>
               </div>
             </div>
             {totalMaterialPurchase > 0 && (
               <div className="text-[10px] text-slate-500 mt-1.5">
-                Nákupní cena materialu: {totalMaterialPurchase.toLocaleString('cs-CZ')} Kc | Marže: {(totalMaterialCost - totalMaterialPurchase).toLocaleString('cs-CZ')} Kc
+                Nákupní cena materiálu: {totalMaterialPurchase.toLocaleString('cs-CZ')} Kč | Marže: {(totalMaterialCost - totalMaterialPurchase).toLocaleString('cs-CZ')} Kč
               </div>
             )}
             {job.project_id && (
               <div className="text-[10px] text-blue-400 mt-1.5 font-semibold">
-                Hodiny budou propsany do nadřazeného projektu a docházky
+                Hodiny budou propsány do nadřazeného projektu a docházky
               </div>
             )}
             {!job.project_id && (
               <div className="text-[10px] text-cyan-400 mt-1.5 font-semibold">
-                Hodiny budou propsany do docházky
+                Hodiny budou propsány do docházky
               </div>
             )}
           </div>

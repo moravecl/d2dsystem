@@ -60,7 +60,7 @@ export async function saveQuoteDirectly(params: SaveQuoteParams): Promise<{ erro
   if (overwriteQuoteId) {
     const { error } = await supabase
       .from('project_quotes')
-      .update({ ...payload, changelog: 'Aktualizace stavajici verze' })
+      .update({ ...payload, changelog: 'Aktualizace stávající verze' })
       .eq('id', overwriteQuoteId);
     if (error) return { error: error.message };
     return { error: null };
@@ -92,7 +92,7 @@ export async function saveQuoteDirectly(params: SaveQuoteParams): Promise<{ erro
     project_id: projectId,
     version: nextVersion,
     quote_number: quoteNumber,
-    changelog: nextVersion === 1 ? 'Prvni verze nabidky' : `Verze ${nextVersion}`,
+    changelog: nextVersion === 1 ? 'První verze nabídky' : `Verze ${nextVersion}`,
     created_by: userId,
   });
 

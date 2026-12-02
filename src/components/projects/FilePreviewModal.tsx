@@ -119,7 +119,7 @@ export default function FilePreviewModal({ file, files = [], onClose, onNavigate
               <button
                 onClick={() => setZoom(z => Math.max(0.25, z - 0.25))}
                 className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition"
-                title="Oddalit"
+                title="Oddálit"
               >
                 <ZoomOut className="w-4 h-4" />
               </button>

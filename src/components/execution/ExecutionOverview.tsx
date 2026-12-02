@@ -477,7 +477,7 @@ export default function ExecutionOverview({
                 </span>
                 <span className="text-xs text-slate-500">v{q.version}</span>
                 <QuoteStatusBadge status={q.status} />
-                <span className="text-xs font-semibold text-slate-300">{fmt(q.total_selling)} Kc</span>
+                <span className="text-xs font-semibold text-slate-300">{fmt(q.total_selling)} Kč</span>
                 {q.id === mainQuoteId && (
                   <span className="text-[9px] font-extrabold text-slate-400 uppercase bg-white/[0.06] px-1.5 py-0.5 rounded">hlavní</span>
                 )}
@@ -509,7 +509,7 @@ export default function ExecutionOverview({
                     <span className="text-xs font-semibold text-slate-400">{q.quote_number}</span>
                     <span className="text-xs text-slate-400">v{q.version}</span>
                     <QuoteStatusBadge status={q.status} />
-                    <span className="text-xs font-semibold text-slate-300">{fmt(q.total_selling)} Kc</span>
+                    <span className="text-xs font-semibold text-slate-300">{fmt(q.total_selling)} Kč</span>
                   </div>
                   <button
                     onClick={() => onIncludeQuote(q.id)}

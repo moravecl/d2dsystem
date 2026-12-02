@@ -92,39 +92,39 @@ export default function ServiceProtocolDetail({ open, onClose, protocolId, proje
         <td>${esc(i.description)}</td>
         <td class="num">${i.quantity}</td>
         <td style="text-align:center">${esc(i.unit)}</td>
-        <td class="num">${fmt(Number(i.unit_price))} Kc</td>
-        <td class="num">${fmt(Number(i.total_price))} Kc</td>
+        <td class="num">${fmt(Number(i.unit_price))} Kč</td>
+        <td class="num">${fmt(Number(i.total_price))} Kč</td>
       </tr>`).join('');
 
     const laborSection = laborItems.length > 0 ? `
-      <h2>Vykaz prace</h2>
+      <h2>Výkaz práce</h2>
       <table>
-        <thead><tr><th>Popis</th><th style="text-align:right;width:70px">Mnozstvi</th><th style="text-align:center;width:60px">Jedn.</th><th style="text-align:right;width:90px">Cena/j.</th><th style="text-align:right;width:90px">Celkem</th></tr></thead>
+        <thead><tr><th>Popis</th><th style="text-align:right;width:70px">Množství</th><th style="text-align:center;width:60px">Jedn.</th><th style="text-align:right;width:90px">Cena/j.</th><th style="text-align:right;width:90px">Celkem</th></tr></thead>
         <tbody>${workTableRows(laborItems)}</tbody>
-        <tfoot><tr class="total-row"><td colspan="4" style="text-align:right">Prace celkem:</td><td class="num">${fmt(laborTotal)} Kc</td></tr></tfoot>
+        <tfoot><tr class="total-row"><td colspan="4" style="text-align:right">Práce celkem:</td><td class="num">${fmt(laborTotal)} Kč</td></tr></tfoot>
       </table>` : '';
 
     const materialSection = materialItems.length > 0 ? `
-      <h2>Vykaz materialu</h2>
+      <h2>Výkaz materiálu</h2>
       <table>
-        <thead><tr><th>Popis</th><th style="text-align:right;width:70px">Mnozstvi</th><th style="text-align:center;width:60px">Jedn.</th><th style="text-align:right;width:90px">Cena/j.</th><th style="text-align:right;width:90px">Celkem</th></tr></thead>
+        <thead><tr><th>Popis</th><th style="text-align:right;width:70px">Množství</th><th style="text-align:center;width:60px">Jedn.</th><th style="text-align:right;width:90px">Cena/j.</th><th style="text-align:right;width:90px">Celkem</th></tr></thead>
         <tbody>${workTableRows(materialItems)}</tbody>
-        <tfoot><tr class="total-row"><td colspan="4" style="text-align:right">Material celkem:</td><td class="num">${fmt(materialTotal)} Kc</td></tr></tfoot>
+        <tfoot><tr class="total-row"><td colspan="4" style="text-align:right">Materiál celkem:</td><td class="num">${fmt(materialTotal)} Kč</td></tr></tfoot>
       </table>` : '';
 
     const grandTotalSection = grandTotal > 0 ? `
       <div class="grand-total">
-        <span class="label">Celkova castka</span>
+        <span class="label">Celková částka</span>
         <div style="display:flex;gap:24px;align-items:center">
-          ${laborTotal > 0 ? `<span style="font-size:11px;color:#64748b">Prace: ${fmt(laborTotal)} Kc</span>` : ''}
-          ${materialTotal > 0 ? `<span style="font-size:11px;color:#64748b">Material: ${fmt(materialTotal)} Kc</span>` : ''}
-          <span class="value">${fmt(grandTotal)} Kc</span>
+          ${laborTotal > 0 ? `<span style="font-size:11px;color:#64748b">Práce: ${fmt(laborTotal)} Kč</span>` : ''}
+          ${materialTotal > 0 ? `<span style="font-size:11px;color:#64748b">Materiál: ${fmt(materialTotal)} Kč</span>` : ''}
+          <span class="value">${fmt(grandTotal)} Kč</span>
         </div>
       </div>` : '';
 
     const html = `<!DOCTYPE html><html><head>
       <meta charset="UTF-8">
-      <title>Servisni protokol ${esc(protocol.protocol_number)}</title>
+      <title>Servisní protokol ${esc(protocol.protocol_number)}</title>
       <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 12px; color: #1e293b; padding: 32px; max-width: 800px; }
@@ -148,7 +148,7 @@ export default function ServiceProtocolDetail({ open, onClose, protocolId, proje
         @media print { body { padding: 16px; } }
       </style>
     </head><body>
-      <h1>Servisni protokol</h1>
+      <h1>Servisní protokol</h1>
       <div class="subtitle">${esc(protocol.protocol_number)} &bull; ${fmtDate(protocol.service_date)}</div>
       <div class="meta-grid">
         <div class="meta-item"><label>Datum servisu</label><span>${fmtDate(protocol.service_date)}</span></div>
@@ -157,11 +157,11 @@ export default function ServiceProtocolDetail({ open, onClose, protocolId, proje
         <div class="meta-item"><label>Adresa</label><span>${esc(protocol.address || '-')}</span></div>
       </div>
       <div class="section">
-        <div class="section-title">Popis provedenych praci</div>
+        <div class="section-title">Popis provedených prací</div>
         <div class="section-body">${esc(protocol.description)}</div>
       </div>
-      ${protocol.findings ? `<div class="section"><div class="section-title">Zjisteni pri kontrole</div><div class="section-body">${esc(protocol.findings)}</div></div>` : ''}
-      ${protocol.recommendations ? `<div class="section"><div class="section-title">Doporuceni</div><div class="section-body">${esc(protocol.recommendations)}</div></div>` : ''}
+      ${protocol.findings ? `<div class="section"><div class="section-title">Zjištění při kontrole</div><div class="section-body">${esc(protocol.findings)}</div></div>` : ''}
+      ${protocol.recommendations ? `<div class="section"><div class="section-title">Doporučení</div><div class="section-body">${esc(protocol.recommendations)}</div></div>` : ''}
       ${laborSection}
       ${materialSection}
       ${grandTotalSection}
@@ -321,15 +321,15 @@ export default function ServiceProtocolDetail({ open, onClose, protocolId, proje
                           <td className="py-2 pr-2 text-slate-300">{i.description}</td>
                           <td className="py-2 px-2 text-right text-slate-400">{i.quantity}</td>
                           <td className="py-2 px-2 text-center text-slate-500">{i.unit}</td>
-                          <td className="py-2 px-2 text-right text-slate-400">{Number(i.unit_price).toLocaleString('cs-CZ')} Kc</td>
-                          <td className="py-2 pl-2 text-right font-semibold text-white">{Number(i.total_price).toLocaleString('cs-CZ')} Kc</td>
+                          <td className="py-2 px-2 text-right text-slate-400">{Number(i.unit_price).toLocaleString('cs-CZ')} Kč</td>
+                          <td className="py-2 pl-2 text-right font-semibold text-white">{Number(i.total_price).toLocaleString('cs-CZ')} Kč</td>
                         </tr>
                       ))}
                     </tbody>
                     <tfoot>
                       <tr className="border-t-2 border-white/[0.08]">
                         <td colSpan={4} className="py-2 pr-2 text-right text-xs font-bold text-slate-500">Práce celkem:</td>
-                        <td className="py-2 pl-2 text-right font-bold text-white">{laborTotal.toLocaleString('cs-CZ')} Kc</td>
+                        <td className="py-2 pl-2 text-right font-bold text-white">{laborTotal.toLocaleString('cs-CZ')} Kč</td>
                       </tr>
                     </tfoot>
                   </table>
@@ -357,15 +357,15 @@ export default function ServiceProtocolDetail({ open, onClose, protocolId, proje
                           <td className="py-2 pr-2 text-slate-300">{i.description}</td>
                           <td className="py-2 px-2 text-right text-slate-400">{i.quantity}</td>
                           <td className="py-2 px-2 text-center text-slate-500">{i.unit}</td>
-                          <td className="py-2 px-2 text-right text-slate-400">{Number(i.unit_price).toLocaleString('cs-CZ')} Kc</td>
-                          <td className="py-2 pl-2 text-right font-semibold text-white">{Number(i.total_price).toLocaleString('cs-CZ')} Kc</td>
+                          <td className="py-2 px-2 text-right text-slate-400">{Number(i.unit_price).toLocaleString('cs-CZ')} Kč</td>
+                          <td className="py-2 pl-2 text-right font-semibold text-white">{Number(i.total_price).toLocaleString('cs-CZ')} Kč</td>
                         </tr>
                       ))}
                     </tbody>
                     <tfoot>
                       <tr className="border-t-2 border-white/[0.08]">
                         <td colSpan={4} className="py-2 pr-2 text-right text-xs font-bold text-slate-500">Materiál celkem:</td>
-                        <td className="py-2 pl-2 text-right font-bold text-white">{materialTotal.toLocaleString('cs-CZ')} Kc</td>
+                        <td className="py-2 pl-2 text-right font-bold text-white">{materialTotal.toLocaleString('cs-CZ')} Kč</td>
                       </tr>
                     </tfoot>
                   </table>
@@ -376,9 +376,9 @@ export default function ServiceProtocolDetail({ open, onClose, protocolId, proje
                 <div className="grand-total flex items-center justify-between p-4 rounded-xl bg-white/[0.04] border border-white/[0.08]">
                   <span className="text-sm text-slate-500">Celková částka</span>
                   <div className="flex items-center gap-4">
-                    {laborTotal > 0 && <span className="text-xs text-slate-400">Práce: {laborTotal.toLocaleString('cs-CZ')} Kc</span>}
-                    {materialTotal > 0 && <span className="text-xs text-slate-400">Materiál: {materialTotal.toLocaleString('cs-CZ')} Kc</span>}
-                    <span className="text-lg font-extrabold text-white">{grandTotal.toLocaleString('cs-CZ')} Kc</span>
+                    {laborTotal > 0 && <span className="text-xs text-slate-400">Práce: {laborTotal.toLocaleString('cs-CZ')} Kč</span>}
+                    {materialTotal > 0 && <span className="text-xs text-slate-400">Materiál: {materialTotal.toLocaleString('cs-CZ')} Kč</span>}
+                    <span className="text-lg font-extrabold text-white">{grandTotal.toLocaleString('cs-CZ')} Kč</span>
                   </div>
                 </div>
               )}

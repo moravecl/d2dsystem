@@ -33,7 +33,7 @@ export function buildConstructionItems(
       items.push({
         id: crypto.randomUUID(),
         code: '',
-        name: `Hak ${selHook.name} - ${roof.name}`,
+        name: `Hák ${selHook.name} - ${roof.name}`,
         unit: 'ks',
         quantity: totalHooks,
         sellingPrice: selHook.price,
@@ -59,7 +59,7 @@ export function buildConstructionItems(
       items.push({
         id: crypto.randomUUID(),
         code: '',
-        name: `Stredova prichytka ${selMidClamp.name} - ${roof.name}`,
+        name: `Středová příchytka ${selMidClamp.name} - ${roof.name}`,
         unit: 'ks',
         quantity: midClampCount,
         sellingPrice: selMidClamp.price,
@@ -72,7 +72,7 @@ export function buildConstructionItems(
       items.push({
         id: crypto.randomUUID(),
         code: '',
-        name: `Krajova prichytka ${selEndClamp.name} - ${roof.name}`,
+        name: `Krajová příchytka ${selEndClamp.name} - ${roof.name}`,
         unit: 'ks',
         quantity: endClampCount,
         sellingPrice: selEndClamp.price,

@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Search, LayoutGrid, LayoutList, Package, Maximize2, Minimize2, Warehouse } from 'lucide-react';
 import { useHeader } from '../../contexts/HeaderContext';
+import { formatKc } from '../../lib/money';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import type { Product, Category, Subcategory } from '../../types/database';
@@ -86,7 +87,7 @@ export default function CatalogListPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row gap-3">
+      <div data-tour="catalog-filter" className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
@@ -202,7 +203,7 @@ export default function CatalogListPage() {
                 <div className={`${cardSize === 'small' ? 'text-xs' : 'text-sm'} font-semibold text-white line-clamp-2 mb-2`}>{product.name}</div>
                 <div className="flex items-center justify-between">
                   <span className={`${cardSize === 'small' ? 'text-[10px]' : 'text-xs'} text-slate-500 font-medium truncate`}>{getCategoryName(product.category_id)}</span>
-                  <span className={`${cardSize === 'small' ? 'text-xs' : 'text-sm'} font-bold text-white`}>{product.price.toLocaleString('cs-CZ')} Kč</span>
+                  <span className={`${cardSize === 'small' ? 'text-xs' : 'text-sm'} font-bold text-white`}>{formatKc(product.price)}</span>
                 </div>
                 {stockMap[product.id] !== undefined && (
                   <div className={`mt-2 flex items-center gap-1.5 ${cardSize === 'small' ? 'text-[9px]' : 'text-[10px]'}`}>
@@ -235,7 +236,7 @@ export default function CatalogListPage() {
               </thead>
               <tbody className="divide-y divide-white/[0.04]">
                 {filtered.map((product) => (
-                  <tr key={product.id} className="hover:bg-blue-500/100/10/30 transition-colors group">
+                  <tr key={product.id} className="hover:bg-blue-500/10 transition-colors group">
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl bg-white/[0.04] flex items-center justify-center shrink-0 overflow-hidden border border-white/[0.06]">
@@ -260,7 +261,7 @@ export default function CatalogListPage() {
                         <span className="text-slate-300">-</span>
                       )}
                     </td>
-                    <td className="px-5 py-3.5 text-sm font-semibold text-white text-right">{product.price.toLocaleString('cs-CZ')} Kč</td>
+                    <td className="px-5 py-3.5 text-sm font-semibold text-white text-right">{formatKc(product.price)}</td>
                   </tr>
                 ))}
               </tbody>

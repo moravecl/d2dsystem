@@ -71,7 +71,7 @@ export default function CalendarEventTooltip({ event, anchorRect }: Props) {
             </div>
           )}
           {event.meta && Object.entries(event.meta)
-            .filter(([k]) => k !== 'Prirazeno' && k !== 'Ucastnici' && k !== 'Projekt')
+            .filter(([k]) => k !== 'Přiřazeno' && k !== 'Účastníci' && k !== 'Projekt')
             .map(([k, v]) => (
             <p key={k} className="text-xs text-slate-500 mt-0.5">
               <span className="font-semibold">{k}:</span> {v}

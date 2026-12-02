@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { usePermissions } from '../../hooks/usePermissions';
 import type { DataPermissionKey, ModuleKey } from '../../lib/permissions';
 import { Lock } from 'lucide-react';
+import { formatKc } from '../../lib/money';
 
 interface Props {
   permission?: DataPermissionKey;
@@ -42,14 +43,14 @@ export function PriceDisplay({ value, className = '' }: { value: number; classNa
   const { hasPermission, loading } = usePermissions();
   if (loading) return <ValueSkeleton />;
   if (!hasPermission('view_prices')) return <span className="text-slate-400 text-xs">---</span>;
-  return <span className={className}>{value.toLocaleString('cs-CZ')} Kc</span>;
+  return <span className={className}>{formatKc(value)}</span>;
 }
 
 export function PurchasePriceDisplay({ value, className = '' }: { value: number; className?: string }) {
   const { hasPermission, loading } = usePermissions();
   if (loading) return <ValueSkeleton />;
   if (!hasPermission('view_purchase_prices')) return <span className="text-slate-400 text-xs">---</span>;
-  return <span className={className}>{value.toLocaleString('cs-CZ')} Kc</span>;
+  return <span className={className}>{formatKc(value)}</span>;
 }
 
 export function MarginDisplay({ value, className = '' }: { value: number; className?: string }) {

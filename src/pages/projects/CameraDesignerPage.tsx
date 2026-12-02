@@ -18,6 +18,7 @@ import CameraSidebar from '../../components/camera/CameraSidebar';
 import type { CatalogFilter } from '../../components/camera/CameraSidebar';
 import { exportCameraProposalPdf } from '../../components/camera/cameraPdfExport';
 import { useToast } from '../../components/ui/Toast';
+import { plural } from '../../lib/money';
 
 interface RouteSetup {
   name: string;
@@ -498,7 +499,7 @@ export default function CameraDesignerPage() {
         </button>
         <div className="flex items-center gap-2">
           <Camera className="w-5 h-5 text-blue-400" />
-          <h1 className="text-sm font-bold text-white">Kamerový system</h1>
+          <h1 className="text-sm font-bold text-white">Kamerový systém</h1>
         </div>
         {saving && <Loader2 className="w-4 h-4 animate-spin text-blue-400 ml-2" />}
 
@@ -605,7 +606,7 @@ export default function CameraDesignerPage() {
                         <Cable className="w-4 h-4 text-amber-500 shrink-0" />
                         <div className="flex-1 min-w-0">
                           <div className="font-bold text-white">{cable.name}</div>
-                          <div className="text-[10px] text-slate-400 mt-0.5">max {cable.max_length_m}m · {cable.price_per_m.toLocaleString('cs-CZ')} Kc/m</div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">max {cable.max_length_m}m · {cable.price_per_m.toLocaleString('cs-CZ')} Kč/m</div>
                         </div>
                       </button>
                     ))}
@@ -620,7 +621,7 @@ export default function CameraDesignerPage() {
               <button
                 onClick={confirmRouteSetup}
                 disabled={!routeSetup.cableTypeId}
-                className="flex items-center gap-2 px-5 py-2.5 bg-amber-500/100 text-white rounded-xl text-xs font-bold hover:bg-amber-600 disabled:opacity-40 transition"
+                className="flex items-center gap-2 px-5 py-2.5 bg-amber-500 text-white rounded-xl text-xs font-bold hover:bg-amber-600 disabled:opacity-40 transition"
               >
                 <Cable className="w-3.5 h-3.5" /> Začít kreslit
               </button>
@@ -672,7 +673,7 @@ export default function CameraDesignerPage() {
 
           {mode !== 'navigate' && (
             <div className="absolute bottom-4 left-4 bg-slate-900/90 backdrop-blur-sm text-white text-xs px-3 py-2 rounded-lg font-medium border border-slate-700/50">
-              {mode === 'place_camera' && 'Kliknete na mapu pro umisteni kamery'}
+              {mode === 'place_camera' && 'Klikněte na mapu pro umístění kamery'}
               {mode === 'draw_route' && activeRouteSetup && (
                 <>
                   Klikejte pro body trasy
@@ -683,10 +684,10 @@ export default function CameraDesignerPage() {
                   </span>
                 </>
               )}
-              {mode === 'place_nvr' && 'Kliknete na mapu pro umisteni NVR'}
-              {mode === 'place_switch' && 'Kliknete na mapu pro umisteni switche'}
-              {mode === 'set_scale' && `Kliknete na ${scalePoints.length === 0 ? 'prvni' : 'druhy'} bod meritka`}
-              {mode === 'measure' && 'Kliknete na dva body pro mereni vzdalenosti'}
+              {mode === 'place_nvr' && 'Klikněte na mapu pro umístění NVR'}
+              {mode === 'place_switch' && 'Klikněte na mapu pro umístění switche'}
+              {mode === 'set_scale' && `Klikněte na ${scalePoints.length === 0 ? 'první' : 'druhý'} bod měřítka`}
+              {mode === 'measure' && 'Klikněte na dva body pro měření vzdálenosti'}
               <span className="text-slate-400 ml-2">· ESC pro zrušení</span>
             </div>
           )}
@@ -776,7 +777,7 @@ export default function CameraDesignerPage() {
         renderSummary={(v) => (
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-[9px] font-extrabold text-blue-400">
-              {v.summary_camera_count} kamer
+              {plural(v.summary_camera_count, 'kamera', 'kamery', 'kamer')}
             </span>
             {v.summary_total_price > 0 && (
               <span className="text-[9px] font-extrabold text-emerald-400">
@@ -802,11 +803,11 @@ export default function CameraDesignerPage() {
         renderSummary={(v) => (
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-[9px] font-extrabold text-sky-400">
-              {v.summary_camera_count} kamer
+              {plural(v.summary_camera_count, 'kamera', 'kamery', 'kamer')}
             </span>
             {v.summary_total_price > 0 && (
               <span className="text-[9px] font-extrabold text-emerald-400">
-                {v.summary_total_price.toLocaleString('cs-CZ')} Kc
+                {v.summary_total_price.toLocaleString('cs-CZ')} Kč
               </span>
             )}
           </div>

@@ -52,14 +52,14 @@ const FILE_COLORS: Record<string, { bg: string; text: string; label: string }> =
   'application/vnd.openxmlformats-officedocument.wordprocessingml': { bg: 'bg-blue-900/30', text: 'text-blue-400', label: 'DOCX' },
   'application/vnd.openxmlformats-officedocument.spreadsheetml': { bg: 'bg-emerald-900/30', text: 'text-emerald-400', label: 'XLSX' },
   'application/msword': { bg: 'bg-blue-900/30', text: 'text-blue-400', label: 'DOC' },
-  'text/': { bg: 'bg-white/[0.06]/[0.06]', text: 'text-slate-400', label: 'TXT' },
+  'text/': { bg: 'bg-white/[0.06]', text: 'text-slate-400', label: 'TXT' },
 };
 
 const getFileStyle = (mime: string) => {
   for (const [key, val] of Object.entries(FILE_COLORS)) {
     if (mime.startsWith(key)) return val;
   }
-  return { bg: 'bg-white/[0.06]/[0.06]', text: 'text-slate-400', label: 'FILE' };
+  return { bg: 'bg-white/[0.06]', text: 'text-slate-400', label: 'FILE' };
 };
 
 const FOLDER_COLORS = [
@@ -69,7 +69,7 @@ const FOLDER_COLORS = [
   { bg: 'bg-cyan-900/30', icon: 'text-cyan-400', border: 'border-cyan-500/20' },
   { bg: 'bg-rose-900/30', icon: 'text-rose-400', border: 'border-rose-500/20' },
   { bg: 'bg-teal-900/30', icon: 'text-teal-400', border: 'border-teal-500/20' },
-  { bg: 'bg-white/[0.06]/[0.04]', icon: 'text-slate-400', border: 'border-white/[0.08]' },
+  { bg: 'bg-white/[0.04]', icon: 'text-slate-400', border: 'border-white/[0.08]' },
 ];
 
 const getFolderColor = (idx: number) => FOLDER_COLORS[idx % FOLDER_COLORS.length];
@@ -200,15 +200,15 @@ export default function KnowledgePage() {
           <div className="relative flex-1 max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Hledat soubory, tagy..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" />
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" />
           </div>
           <div className="flex items-center gap-1 border border-white/10 rounded-xl p-0.5">
             <button onClick={() => setViewMode('grid')}
-              className={`p-2 rounded-lg transition ${viewMode === 'grid' ? 'bg-white/[0.06]/[0.07] text-white' : 'text-slate-400 hover:text-slate-300'}`}>
+              className={`p-2 rounded-lg transition ${viewMode === 'grid' ? 'bg-white/[0.07] text-white' : 'text-slate-400 hover:text-slate-300'}`}>
               <Grid3X3 className="w-4 h-4" />
             </button>
             <button onClick={() => setViewMode('list')}
-              className={`p-2 rounded-lg transition ${viewMode === 'list' ? 'bg-white/[0.06]/[0.07] text-white' : 'text-slate-400 hover:text-slate-300'}`}>
+              className={`p-2 rounded-lg transition ${viewMode === 'list' ? 'bg-white/[0.07] text-white' : 'text-slate-400 hover:text-slate-300'}`}>
               <List className="w-4 h-4" />
             </button>
           </div>
@@ -216,7 +216,7 @@ export default function KnowledgePage() {
         <div className="flex items-center gap-2">
           {isAdmin && (
             <button onClick={() => setShowCatManager(true)}
-              className="flex items-center gap-2 px-3 py-2.5 border border-white/10 bg-white/[0.06]/[0.07] text-slate-400 rounded-xl text-sm font-medium hover:bg-white/[0.06]/[0.04] transition">
+              className="flex items-center gap-2 px-3 py-2.5 border border-white/10 bg-white/[0.07] text-slate-400 rounded-xl text-sm font-medium hover:bg-white/[0.04] transition">
               <FolderOpen className="w-4 h-4" /> Kategorie
             </button>
           )}
@@ -247,7 +247,7 @@ export default function KnowledgePage() {
           {folderCounts.uncategorized > 0 && (
             <button
               onClick={() => setActiveFolder('uncategorized')}
-              className="group flex flex-col items-center gap-2 p-5 rounded-2xl border border-white/[0.08] bg-white/[0.06]/[0.04]  hover:shadow-black/20 transition-all duration-200 hover:-translate-y-0.5"
+              className="group flex flex-col items-center gap-2 p-5 rounded-2xl border border-white/[0.08] bg-white/[0.04]  hover:shadow-black/20 transition-all duration-200 hover:-translate-y-0.5"
             >
               <Folder className="w-10 h-10 text-slate-400 transition-transform group-hover:scale-110" />
               <span className="text-sm font-semibold text-slate-300 text-center leading-tight">Nezařazené</span>
@@ -261,7 +261,7 @@ export default function KnowledgePage() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setActiveFolder(null)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-slate-400 hover:bg-white/[0.06]/[0.04] transition"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-slate-400 hover:bg-white/[0.04] transition"
           >
             <ArrowLeft className="w-4 h-4" />
             Všechny složky
@@ -328,17 +328,17 @@ export default function KnowledgePage() {
                       </div>
                     )}
                     <div className="flex items-center justify-center gap-0.5 border-t border-white/[0.06] py-2 px-3">
-                      <button onClick={() => handleDownload(file)} className="p-1.5 rounded-lg hover:bg-blue-500/100/100/20 text-slate-400 hover:text-blue-400 transition" title="Stáhnout">
+                      <button onClick={() => handleDownload(file)} className="p-1.5 rounded-lg hover:bg-blue-500/20 text-slate-400 hover:text-blue-400 transition" title="Stáhnout">
                         <Download className="w-3.5 h-3.5" />
                       </button>
-                      <button onClick={() => togglePin(file)} className="p-1.5 rounded-lg hover:bg-amber-500/100/100/20 text-slate-400 hover:text-amber-400 transition" title={file.is_pinned ? 'Odepnout' : 'Připnout'}>
+                      <button onClick={() => togglePin(file)} className="p-1.5 rounded-lg hover:bg-amber-500/20 text-slate-400 hover:text-amber-400 transition" title={file.is_pinned ? 'Odepnout' : 'Připnout'}>
                         {file.is_pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
                       </button>
-                      <button onClick={() => setShowEdit(file)} className="p-1.5 rounded-lg hover:bg-white/[0.06]/[0.08] text-slate-400 hover:text-slate-300 transition" title="Upravit">
+                      <button onClick={() => setShowEdit(file)} className="p-1.5 rounded-lg hover:bg-white/[0.08] text-slate-400 hover:text-slate-300 transition" title="Upravit">
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
                       {(file.uploaded_by === user?.id || isAdmin) && (
-                        <button onClick={() => handleDelete(file.id)} className="p-1.5 rounded-lg hover:bg-red-500/100/100/20 text-slate-400 hover:text-red-400 transition" title="Smazat">
+                        <button onClick={() => handleDelete(file.id)} className="p-1.5 rounded-lg hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition" title="Smazat">
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       )}
@@ -354,7 +354,7 @@ export default function KnowledgePage() {
                   const style = getFileStyle(file.mime_type);
                   const isPdf = file.mime_type === 'application/pdf';
                   return (
-                    <div key={file.id} className="group flex items-center gap-4 px-5 py-4 hover:bg-white/[0.06]/[0.04] transition-colors">
+                    <div key={file.id} className="group flex items-center gap-4 px-5 py-4 hover:bg-white/[0.04] transition-colors">
                       <button
                         onClick={() => handleOpen(file)}
                         className={`w-10 h-10 rounded-xl ${style.bg} flex items-center justify-center shrink-0 transition-transform group-hover:scale-105`}
@@ -389,23 +389,23 @@ export default function KnowledgePage() {
                         {file.tags.length > 0 && (
                           <div className="flex items-center gap-1 mt-1 flex-wrap">
                             {file.tags.map(t => (
-                              <span key={t} className="text-[9px] font-medium px-1.5 py-0.5 rounded bg-white/[0.06]/[0.07] text-slate-400">{t}</span>
+                              <span key={t} className="text-[9px] font-medium px-1.5 py-0.5 rounded bg-white/[0.07] text-slate-400">{t}</span>
                             ))}
                           </div>
                         )}
                       </div>
                       <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition shrink-0">
-                        <button onClick={() => handleDownload(file)} className="p-1.5 rounded-lg hover:bg-blue-500/100/100/20 text-slate-400 hover:text-blue-400 transition" title="Stáhnout">
+                        <button onClick={() => handleDownload(file)} className="p-1.5 rounded-lg hover:bg-blue-500/20 text-slate-400 hover:text-blue-400 transition" title="Stáhnout">
                           <Download className="w-3.5 h-3.5" />
                         </button>
-                        <button onClick={() => togglePin(file)} className="p-1.5 rounded-lg hover:bg-amber-500/100/100/20 text-slate-400 hover:text-amber-400 transition" title={file.is_pinned ? 'Odepnout' : 'Připnout'}>
+                        <button onClick={() => togglePin(file)} className="p-1.5 rounded-lg hover:bg-amber-500/20 text-slate-400 hover:text-amber-400 transition" title={file.is_pinned ? 'Odepnout' : 'Připnout'}>
                           {file.is_pinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
                         </button>
-                        <button onClick={() => setShowEdit(file)} className="p-1.5 rounded-lg hover:bg-white/[0.06]/[0.08] text-slate-400 hover:text-slate-300 transition" title="Upravit">
+                        <button onClick={() => setShowEdit(file)} className="p-1.5 rounded-lg hover:bg-white/[0.08] text-slate-400 hover:text-slate-300 transition" title="Upravit">
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
                         {(file.uploaded_by === user?.id || isAdmin) && (
-                          <button onClick={() => handleDelete(file.id)} className="p-1.5 rounded-lg hover:bg-red-500/100/100/20 text-slate-400 hover:text-red-400 transition" title="Smazat">
+                          <button onClick={() => handleDelete(file.id)} className="p-1.5 rounded-lg hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition" title="Smazat">
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         )}
@@ -427,7 +427,7 @@ export default function KnowledgePage() {
           <div className="flex items-center justify-center gap-3">
             {isAdmin && (
               <button onClick={() => setShowCatManager(true)}
-                className="inline-flex items-center gap-2 px-4 py-2 border border-white/10 bg-white/[0.06]/[0.07] text-slate-400 rounded-xl text-sm font-semibold hover:bg-white/[0.06]/[0.04] transition">
+                className="inline-flex items-center gap-2 px-4 py-2 border border-white/10 bg-white/[0.07] text-slate-400 rounded-xl text-sm font-semibold hover:bg-white/[0.04] transition">
                 <FolderOpen className="w-4 h-4" /> Vytvořit kategorie
               </button>
             )}
@@ -503,7 +503,7 @@ function UploadModal({ categories, defaultCategory, onClose, onSaved }: { catego
   return (
     <Modal open onClose={onClose} title="Nahrát soubor" size="md" footer={
       <>
-        <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-slate-400 bg-white/[0.06]/[0.07] border border-white/10 hover:bg-white/[0.06]/[0.04] rounded-lg transition">Zrušit</button>
+        <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-slate-400 bg-white/[0.07] border border-white/10 hover:bg-white/[0.04] rounded-lg transition">Zrušit</button>
         <button onClick={handleUpload} disabled={!file || !title.trim() || uploading}
           className="px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition disabled:opacity-50">
           {uploading ? 'Nahrávám...' : 'Nahrát'}
@@ -520,7 +520,7 @@ function UploadModal({ categories, defaultCategory, onClose, onSaved }: { catego
                 <FileText className="w-5 h-5 text-blue-400" />
                 <span className="text-sm font-medium text-white">{file.name}</span>
                 <span className="text-xs text-slate-500">({formatSize(file.size)})</span>
-                <button onClick={e => { e.stopPropagation(); setFile(null); }} className="p-0.5 hover:bg-white/[0.06]/[0.08] rounded"><X className="w-3.5 h-3.5 text-slate-400" /></button>
+                <button onClick={e => { e.stopPropagation(); setFile(null); }} className="p-0.5 hover:bg-white/[0.08] rounded"><X className="w-3.5 h-3.5 text-slate-400" /></button>
               </div>
             ) : (
               <>
@@ -536,12 +536,12 @@ function UploadModal({ categories, defaultCategory, onClose, onSaved }: { catego
         <div>
           <label className="block text-xs font-semibold text-slate-400 mb-1.5">Název *</label>
           <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Název dokumentu"
-            className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" />
+            className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" />
         </div>
         <div>
           <label className="block text-xs font-semibold text-slate-400 mb-1.5">Kategorie</label>
           <select value={categoryId} onChange={e => setCategoryId(e.target.value)}
-            className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50">
+            className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50">
             <option value="">-- Bez kategorie --</option>
             {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
@@ -551,13 +551,13 @@ function UploadModal({ categories, defaultCategory, onClose, onSaved }: { catego
           <div className="flex items-center gap-2">
             <Tag className="w-4 h-4 text-slate-400 shrink-0" />
             <input value={tagsInput} onChange={e => setTagsInput(e.target.value)} placeholder="instalace, bezpečnost, návod..."
-              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" />
+              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" />
           </div>
         </div>
         <div>
           <label className="block text-xs font-semibold text-slate-400 mb-1.5">Popis</label>
           <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} placeholder="Krátký popis obsahu..."
-            className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 resize-none" />
+            className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 resize-none" />
         </div>
       </div>
     </Modal>
@@ -591,7 +591,7 @@ function EditFileModal({ file, categories, onClose, onSaved }: { file: Knowledge
   return (
     <Modal open onClose={onClose} title="Upravit soubor" size="md" footer={
       <>
-        <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-slate-400 bg-white/[0.06]/[0.07] border border-white/10 hover:bg-white/[0.06]/[0.04] rounded-lg transition">Zrušit</button>
+        <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-slate-400 bg-white/[0.07] border border-white/10 hover:bg-white/[0.04] rounded-lg transition">Zrušit</button>
         <button onClick={handleSave} disabled={!title.trim() || saving}
           className="px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition disabled:opacity-50">
           {saving ? 'Ukládám...' : 'Uložit'}
@@ -602,12 +602,12 @@ function EditFileModal({ file, categories, onClose, onSaved }: { file: Knowledge
         <div>
           <label className="block text-xs font-semibold text-slate-400 mb-1.5">Název *</label>
           <input value={title} onChange={e => setTitle(e.target.value)}
-            className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" />
+            className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" />
         </div>
         <div>
           <label className="block text-xs font-semibold text-slate-400 mb-1.5">Kategorie</label>
           <select value={categoryId} onChange={e => setCategoryId(e.target.value)}
-            className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50">
+            className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50">
             <option value="">-- Bez kategorie --</option>
             {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
@@ -615,12 +615,12 @@ function EditFileModal({ file, categories, onClose, onSaved }: { file: Knowledge
         <div>
           <label className="block text-xs font-semibold text-slate-400 mb-1.5">Tagy</label>
           <input value={tagsInput} onChange={e => setTagsInput(e.target.value)}
-            className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" />
+            className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" />
         </div>
         <div>
           <label className="block text-xs font-semibold text-slate-400 mb-1.5">Popis</label>
           <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2}
-            className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 resize-none" />
+            className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 resize-none" />
         </div>
       </div>
     </Modal>
@@ -670,11 +670,11 @@ function CategoryManagerModal({ categories: initial, onClose, onSaved }: { categ
       <div className="space-y-4">
         <div className="space-y-2">
           {categories.map(c => (
-            <div key={c.id} className="flex items-center justify-between p-3 rounded-xl bg-white/[0.06]/[0.04] border border-white/[0.06]">
+            <div key={c.id} className="flex items-center justify-between p-3 rounded-xl bg-white/[0.04] border border-white/[0.06]">
               <div className="flex items-center gap-2">
                 <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${c.color}`}>{c.name}</span>
               </div>
-              <button onClick={() => deleteCategory(c.id)} className="p-1 rounded hover:bg-red-500/100/100/20 text-slate-400 hover:text-red-400 transition">
+              <button onClick={() => deleteCategory(c.id)} className="p-1 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition">
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -682,10 +682,10 @@ function CategoryManagerModal({ categories: initial, onClose, onSaved }: { categ
         </div>
         <div className="flex items-center gap-2 pt-2 border-t border-white/[0.06]">
           <input value={newName} onChange={e => setNewName(e.target.value)} placeholder="Nová kategorie..."
-            className="flex-1 px-3 py-2 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+            className="flex-1 px-3 py-2 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50"
             onKeyDown={e => { if (e.key === 'Enter') addCategory(); }} />
           <select value={newColor} onChange={e => setNewColor(e.target.value)}
-            className="px-2 py-2 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50">
+            className="px-2 py-2 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50">
             {colorOptions.map(c => <option key={c} value={c}>{c.includes('blue') ? 'Modrá' : c.includes('emerald') ? 'Zelená' : c.includes('red') ? 'Červená' : c.includes('amber') ? 'Žlutá' : c.includes('cyan') ? 'Tyrkysová' : c.includes('rose') ? 'Růžová' : c.includes('teal') ? 'Zelenomodrá' : 'Šedá'}</option>)}
           </select>
           <button onClick={addCategory} disabled={!newName.trim()}

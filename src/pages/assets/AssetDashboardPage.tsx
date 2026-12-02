@@ -63,7 +63,7 @@ export default function AssetDashboardPage() {
     { key: 'vehicle', icon: Car, gradient: 'from-blue-500 to-blue-600', bg: 'bg-blue-500/10', href: '/majetek/vozidla' },
     { key: 'appliance', icon: Cpu, gradient: 'from-emerald-500 to-emerald-600', bg: 'bg-emerald-500/10', href: '/majetek/zarizeni' },
     { key: 'building', icon: Building2, gradient: 'from-amber-500 to-amber-600', bg: 'bg-amber-500/10', href: '/majetek/budovy' },
-    { key: 'tool', icon: Wrench, gradient: 'from-slate-500 to-slate-600', bg: 'bg-white/[0.04]', href: '#' },
+    { key: 'tool', icon: Wrench, gradient: 'from-slate-500 to-slate-600', bg: 'bg-white/[0.04]', href: '/majetek/naradi' },
   ] as const;
 
   if (loading) {
@@ -110,7 +110,7 @@ export default function AssetDashboardPage() {
           <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.06]">
             <h2 className="text-sm font-semibold text-white uppercase tracking-wider flex items-center gap-2">
               <CalendarClock className="w-4 h-4 text-amber-500" />
-              Blíží se (do 30 dni) ({upcomingItems.length})
+              Blíží se (do 30 dní) ({upcomingItems.length})
             </h2>
             <Link to="/majetek/terminy?status=upcoming" className="text-xs text-blue-400 hover:text-blue-400 font-semibold flex items-center gap-1">
               Zobrazit vše <ArrowRight className="w-3 h-3" />

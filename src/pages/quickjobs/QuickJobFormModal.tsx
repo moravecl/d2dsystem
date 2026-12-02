@@ -239,7 +239,7 @@ export default function QuickJobFormModal({
                   {clientResults.map(c => (
                     <button key={c.id} onClick={() => selectClient(c)} className="w-full text-left px-3 py-2 hover:bg-white/[0.06] transition">
                       <div className="text-sm font-medium text-white">{c.name}</div>
-                      {c.ico && <div className="text-[11px] text-slate-400">IC: {c.ico}</div>}
+                      {c.ico && <div className="text-[11px] text-slate-400">IČ: {c.ico}</div>}
                     </button>
                   ))}
                 </div>

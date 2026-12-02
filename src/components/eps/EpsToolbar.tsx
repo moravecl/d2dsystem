@@ -39,7 +39,7 @@ export default function EpsToolbar({ mode, onModeChange, showCoverage, showZones
           <button
             key={tool.mode}
             onClick={() => !locked && onModeChange(tool.mode)}
-            title={locked ? 'Nejprve nastavte meritko (M)' : `${tool.label} (${tool.shortcut})`}
+            title={locked ? 'Nejprve nastavte měřítko (M)' : `${tool.label} (${tool.shortcut})`}
             className={`relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all ${
               locked
                 ? 'text-slate-600 cursor-not-allowed opacity-50'

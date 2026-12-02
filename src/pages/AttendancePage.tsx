@@ -413,7 +413,7 @@ export default function AttendancePage() {
   const avgHoursPerDay = uniqueDays > 0 ? totalHours / uniqueDays : 0;
 
   function exportToCSV() {
-    const headers = ['Datum', 'Zamestnanec', 'Typ', 'Prichod', 'Odchod', 'Prestavka (min)', 'Hodiny', 'Cinnost', 'Projekt', 'Poznamka'];
+    const headers = ['Datum', 'Zaměstnanec', 'Typ', 'Příchod', 'Odchod', 'Přestávka (min)', 'Hodiny', 'Činnost', 'Projekt', 'Poznámka'];
     const rows = records.map(r => [
       r.date,
       r.employee_name,

@@ -703,15 +703,15 @@ export function buildQuoteSectionsFromAssignments(
 
   const CATEGORY_LABELS: Record<string, string> = {
     elektro: 'Elektroinstalace',
-    data: 'Datove rozvody',
-    camera: 'Kamerovy system',
-    eps: 'Zabezpeceni EPS',
-    hvac: 'Topeni a klimatizace',
+    data: 'Datové rozvody',
+    camera: 'Kamerový systém',
+    eps: 'Zabezpečení EPS',
+    hvac: 'Topení a klimatizace',
     water: 'Vodovod a kanalizace',
     gas: 'Plynovod',
     slaboproud: 'Slaboproud',
     smart: 'Smart Home',
-    other: 'Ostatni',
+    other: 'Ostatní',
   };
 
   const CATEGORY_TRADE: Record<string, string> = {
@@ -873,7 +873,7 @@ export function buildQuoteSectionsFromMountingGroups(
         warnings.push({
           type: 'unassigned_element',
           severity: 'warning',
-          message: `Modul "${moduleName}" nemá přiřazeny produkt v designové řadě`,
+          message: `Modul "${moduleName}" nemá přiřazený produkt v designové řadě`,
         });
         continue;
       }
@@ -911,7 +911,7 @@ export function buildQuoteSectionsFromMountingGroups(
     let frameUnitPrice = 0;
     let frameCostPrice = 0;
     let frameCode = entry.product.code;
-    let frameName = `Ramecek ${entry.size}R${orientationLabel}${colorSuffix} - ${brandPrefix}${entry.product.name}`;
+    let frameName = `Rámeček ${entry.size}R${orientationLabel}${colorSuffix} - ${brandPrefix}${entry.product.name}`;
     let productIdForItem = entry.product.id;
 
     if (entry.targetProduct) {
@@ -980,7 +980,7 @@ export function buildQuoteSectionsFromMountingGroups(
     sections: [
       {
         id: crypto.randomUUID(),
-        name: 'Viceramecky a moduly',
+        name: 'Vícerámečky a moduly',
         items,
         trade: 'electric',
         icon: 'grid',
@@ -1019,7 +1019,7 @@ export function aggregateFramePreview(
   for (const group of mountingGroups) {
     if (!group.designSeriesId) {
       const hint = group.label || group.roomName || '';
-      warnings.push(`Viceramecek${hint ? ` "${hint}"` : ''} nema designovou radu`);
+      warnings.push(`Vícerámeček${hint ? ` "${hint}"` : ''} nemá designovou řadu`);
       continue;
     }
 
@@ -1041,7 +1041,7 @@ export function aggregateFramePreview(
     const hasMapping = !!targetProduct;
 
     if (!hasMapping && group.frameSize > 1) {
-      warnings.push(`Rada "${dsProduct.name}" nema mapovani pro ${frameRoleKey}`);
+      warnings.push(`Řada "${dsProduct.name}" nemá mapování pro ${frameRoleKey}`);
     }
 
     const key = `${group.designSeriesId}_${group.frameSize}_${group.orientation}_${group.colorName || ''}`;
@@ -1099,8 +1099,8 @@ export function validateQuoteSections(
             type: 'low_stock',
             severity: stock === 0 ? 'warning' : 'info',
             message: stock === 0
-              ? `Polozka "${item.name}" neni na sklade`
-              : `Polozka "${item.name}" - na sklade ${stock} ks, potreba ${item.quantity} ks`,
+              ? `Položka "${item.name}" není na skladě`
+              : `Položka "${item.name}" - na skladě ${stock} ks, potřeba ${item.quantity} ks`,
             productId: item.productId,
           });
         }

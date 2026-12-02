@@ -62,7 +62,7 @@ export default function ProjectWorkflowStepper({
               {!compact && (
                 <span className="text-xs font-semibold whitespace-nowrap">
                   {PROJECT_WORKFLOW_LABELS[step]}
-                  {showCount && <span className="ml-1 text-[10px] opacity-70">({state.count})</span>}
+                  {showCount && <span className="ml-1 text-[10px] opacity-70">({state.count}{state.countNote ? ` ${state.countNote}` : ''})</span>}
                 </span>
               )}
             </button>

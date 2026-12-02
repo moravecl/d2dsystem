@@ -110,10 +110,10 @@ export default function ProductsPage() {
           <p className="text-sm text-slate-400 mt-1">{products.length} položek celkem</p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => setShowImport(true)} className="bg-emerald-500/100/15 text-emerald-400 px-5 py-2.5 rounded-xl font-extrabold hover:bg-emerald-500/100/25 transition flex items-center gap-2">
+          <button onClick={() => setShowImport(true)} className="bg-emerald-500/15 text-emerald-400 px-5 py-2.5 rounded-xl font-extrabold hover:bg-emerald-500/25 transition flex items-center gap-2">
             <FileSpreadsheet className="w-4 h-4" /> Import z XLS
           </button>
-          <button onClick={openNew} className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-extrabold hover:bg-blue-500/100/100 transition shadow-lg flex items-center gap-2">
+          <button onClick={openNew} className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-extrabold hover:bg-blue-500 transition shadow-lg flex items-center gap-2">
             <Plus className="w-4 h-4" /> Přidat položku
           </button>
         </div>
@@ -123,17 +123,17 @@ export default function ProductsPage() {
         <div className="relative flex-1">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input value={search} onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 font-semibold focus:outline-none focus:ring-4 focus:ring-blue-500/20 focus:border-blue-500/50"
+            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 font-semibold focus:outline-none focus:ring-4 focus:ring-blue-500/20 focus:border-blue-500/50"
             placeholder="Hledat dle názvu, kódu, značky..." />
         </div>
         <select value={catFilter} onChange={(e) => { setCatFilter(e.target.value); setSubCatFilter(''); }}
-          className="px-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white font-extrabold focus:outline-none focus:ring-4 focus:ring-blue-500/20 focus:border-blue-500/50">
+          className="px-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white font-extrabold focus:outline-none focus:ring-4 focus:ring-blue-500/20 focus:border-blue-500/50">
           <option value="">Vše kategorie</option>
           {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         {filteredSubcategories.length > 0 && (
           <select value={subCatFilter} onChange={(e) => setSubCatFilter(e.target.value)}
-            className="px-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white font-extrabold focus:outline-none focus:ring-4 focus:ring-blue-500/20 focus:border-blue-500/50">
+            className="px-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white font-extrabold focus:outline-none focus:ring-4 focus:ring-blue-500/20 focus:border-blue-500/50">
             <option value="">Vše podkategorie</option>
             {filteredSubcategories.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
@@ -156,7 +156,7 @@ export default function ProductsPage() {
             </thead>
             <tbody>
               {filtered.map((p) => (
-                <tr key={p.id} className="border-b border-white/[0.06] hover:bg-white/[0.06]/[0.04] transition">
+                <tr key={p.id} className="border-b border-white/[0.06] hover:bg-white/[0.04] transition">
                   <td className="p-4">
                     <div className="flex items-center gap-3">
                       {p.image_url && (
@@ -178,20 +178,20 @@ export default function ProductsPage() {
                   <td className="p-4 text-slate-400">{p.brand}</td>
                   <td className="p-4 font-extrabold text-slate-300">{p.price > 0 ? `${p.price} Kč` : '—'}</td>
                   <td className="p-4">
-                    <button onClick={() => toggleActive(p)} className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${p.is_active ? 'bg-emerald-500/100/15 text-emerald-400' : 'bg-white/[0.06]/[0.07] text-slate-400'}`}>
+                    <button onClick={() => toggleActive(p)} className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${p.is_active ? 'bg-emerald-500/15 text-emerald-400' : 'bg-white/[0.07] text-slate-400'}`}>
                       {p.is_active ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
                       {p.is_active ? 'Aktivní' : 'Skryto'}
                     </button>
                   </td>
                   <td className="p-4 text-right">
                     <div className="flex items-center justify-end gap-1">
-                      <button onClick={() => handleDuplicate(p)} title="Duplikovat" className="p-2 rounded-lg hover:bg-emerald-500/100/10 transition">
+                      <button onClick={() => handleDuplicate(p)} title="Duplikovat" className="p-2 rounded-lg hover:bg-emerald-500/10 transition">
                         <Copy className="w-4 h-4 text-emerald-500" />
                       </button>
-                      <button onClick={() => openEdit(p)} title="Upravit" className="p-2 rounded-lg hover:bg-blue-500/100/100/10 transition">
+                      <button onClick={() => openEdit(p)} title="Upravit" className="p-2 rounded-lg hover:bg-blue-500/10 transition">
                         <Pencil className="w-4 h-4 text-blue-500" />
                       </button>
-                      <button onClick={() => handleDelete(p.id)} title="Smazat" className="p-2 rounded-lg hover:bg-red-500/100/100/10 transition">
+                      <button onClick={() => handleDelete(p.id)} title="Smazat" className="p-2 rounded-lg hover:bg-red-500/10 transition">
                         <Trash2 className="w-4 h-4 text-red-500" />
                       </button>
                     </div>

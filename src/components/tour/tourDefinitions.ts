@@ -46,13 +46,6 @@ export const PROJECTS_TOUR: Tour = {
       content: 'Projekty lze filtrovat podle stavu nebo vyhledávat podle názvu a klienta. Stavy jsou konfigurovatelné v Admin → Systémová nastavení.',
       placement: 'bottom',
     },
-    {
-      id: 'projects-view',
-      target: '[data-tour="projects-view-toggle"]',
-      title: 'Kanban nebo tabulka',
-      content: 'Přepněte mezi klasickou tabulkou a Kanban nástěnkou. Na Kanbanu lze projekty přetahovat mezi stavy myší.',
-      placement: 'bottom',
-    },
   ],
 };
 
@@ -131,7 +124,7 @@ export const CATALOG_TOUR: Tour = {
   steps: [
     {
       id: 'catalog-intro',
-      target: '[data-tour="catalog-header"]',
+      target: 'center',
       title: 'Katalog produktů',
       content: 'Katalog obsahuje všechny vaše produkty a ceníkové položky. Produkty jsou organizovány do kategorií a lze je filtrovat podle oboru.',
       placement: 'bottom',
@@ -362,33 +355,34 @@ export const ADMIN_TOUR: Tour = {
       content: 'Tato sekce je dostupná pouze administrátorům. Zde nastavíte produkty, kategorie, tým, fakturaci, SMTP a další parametry systému.',
       placement: 'center',
     },
+    // Skupiny menu jsou sbalené, proto kroky ukazují na skupinu, ne na odkaz uvnitř ní.
     {
       id: 'admin-team',
-      target: '[href="/admin/team"]',
+      target: '[data-tour="admin-group-tym"]',
       title: 'Správa týmu',
-      content: 'V sekci Tým & Role přidáte kolegy do organizace a nastavíte jim přístupová práva (Admin, Manažer, Zaměstnanec, Čtenář).',
+      content: 'Ve skupině Tým a firma → Uživatelé a tým přidáte kolegy do organizace a nastavíte jim role a oprávnění k modulům.',
       placement: 'right',
     },
     {
       id: 'admin-company',
-      target: '[href="/admin/firma"]',
+      target: '[data-tour="admin-group-tym"]',
       title: 'Informace o firmě',
-      content: 'Vyplňte firemní údaje – název, adresu, IČO a DIČ. Tyto údaje se použijí na fakturách a dokumentech.',
+      content: 'Ve stejné skupině vyplňte v Informacích o firmě název, adresu, IČO a DIČ. Tyto údaje se použijí na fakturách a dokumentech.',
       placement: 'right',
       action: 'Doporučujeme jako první krok vyplnit informace o firmě.',
     },
     {
       id: 'admin-invoice',
-      target: '[href="/admin/fakturace"]',
+      target: '[data-tour="admin-group-fakturace"]',
       title: 'Nastavení fakturace',
-      content: 'Nastavte číselnou řadu faktur, splatnost, bankovní účet a logo pro tisk faktur.',
+      content: 'Ve skupině Fakturace a e-mail nastavíte číselnou řadu faktur, splatnost, bankovní účet a logo pro tisk faktur.',
       placement: 'right',
     },
     {
       id: 'admin-products',
-      target: '[href="/admin/products"]',
+      target: '[data-tour="admin-group-katalog"]',
       title: 'Správa produktů',
-      content: 'Přidávejte a upravujte produkty v katalogu. Produkty jsou základem pro tvorbu nabídek a projektových specifikací.',
+      content: 'Ve skupině Katalog → Položky přidáváte a upravujete produkty. Produkty jsou základem pro tvorbu nabídek a projektových specifikací.',
       placement: 'right',
     },
   ],

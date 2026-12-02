@@ -92,7 +92,7 @@ export default function DesignModulesPage() {
  <h1 className="text-2xl font-extrabold text-white">Design moduly</h1>
  <p className="text-sm text-slate-400 mt-1">Typy vložek pro designové řady (zásuvka, vypínač, atd.) s cenami a ikonami</p>
  </div>
- <button onClick={openNew} className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-extrabold hover:bg-blue-500/100/100 transition flex items-center gap-2">
+ <button onClick={openNew} className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-extrabold hover:bg-blue-500 transition flex items-center gap-2">
  <Plus className="w-4 h-4"/> Přidat modul
  </button>
  </div>
@@ -110,7 +110,7 @@ export default function DesignModulesPage() {
  <input
  value={name}
  onChange={(e) => setName(e.target.value)}
- className="w-full px-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+ className="w-full px-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
  placeholder="např. Zásuvka, Vypínač č.6"
  />
  </div>
@@ -119,7 +119,7 @@ export default function DesignModulesPage() {
  <input
  value={price}
  onChange={(e) => setPrice(e.target.value)}
- className="w-full px-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+ className="w-full px-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
  placeholder="0"
  />
  </div>
@@ -130,7 +130,7 @@ export default function DesignModulesPage() {
  <button
  type="button"
  onClick={() => setShowIconPicker(true)}
- className="w-10 h-10 rounded-xl border-2 border-dashed border-white/20 bg-white/[0.06]/[0.06] flex items-center justify-center shrink-0 hover:border-blue-500/50 hover:bg-blue-500/100/100/10 transition group"
+ className="w-10 h-10 rounded-xl border-2 border-dashed border-white/20 bg-white/[0.06] flex items-center justify-center shrink-0 hover:border-blue-500/50 hover:bg-blue-500/10 transition group"
  >
  {iconUrl ? (
  renderPinIcon(iconUrl, 20, 'text-slate-300') ?? <CircleDot className="w-4 h-4 text-slate-500"/>
@@ -148,7 +148,7 @@ export default function DesignModulesPage() {
  </div>
  <div className="flex justify-end">
  <button onClick={handleSave} disabled={saving}
- className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-extrabold hover:bg-blue-500/100/100 transition disabled:opacity-60 flex items-center gap-2">
+ className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-extrabold hover:bg-blue-500 transition disabled:opacity-60 flex items-center gap-2">
  <Check className="w-4 h-4"/> {saving ? 'Ukládám...' : 'Uložit'}
  </button>
  </div>
@@ -158,8 +158,8 @@ export default function DesignModulesPage() {
 
  <div className="space-y-2">
  {modules.map((mod, idx) => (
- <div key={mod.id} className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-4 flex items-center gap-4 hover:bg-white/[0.06]/[0.04] transition">
- <div className="w-10 h-10 rounded-xl bg-amber-500/100/15 text-amber-300 flex items-center justify-center font-extrabold text-sm shrink-0 overflow-hidden">
+ <div key={mod.id} className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-4 flex items-center gap-4 hover:bg-white/[0.04] transition">
+ <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center font-extrabold text-sm shrink-0 overflow-hidden">
  {mod.icon_url ? (
  renderPinIcon(mod.icon_url, 20, 'text-amber-300') ?? mod.sort_order
  ) : (
@@ -173,16 +173,16 @@ export default function DesignModulesPage() {
  )}
  </div>
  <div className="flex items-center gap-1">
- <button onClick={() => moveOrder(mod, -1)} disabled={idx === 0} className="p-2 rounded-lg hover:bg-white/[0.06]/[0.07] disabled:opacity-30 transition"><ArrowUp className="w-4 h-4 text-slate-400"/></button>
- <button onClick={() => moveOrder(mod, 1)} disabled={idx === modules.length - 1} className="p-2 rounded-lg hover:bg-white/[0.06]/[0.07] disabled:opacity-30 transition"><ArrowDown className="w-4 h-4 text-slate-400"/></button>
- <button onClick={() => openEdit(mod)} className="p-2 rounded-lg hover:bg-blue-500/100/100/15 transition"><Pencil className="w-4 h-4 text-blue-400"/></button>
- <button onClick={() => handleDelete(mod.id)} className="p-2 rounded-lg hover:bg-red-500/100/100/15 transition"><Trash2 className="w-4 h-4 text-red-400"/></button>
+ <button onClick={() => moveOrder(mod, -1)} disabled={idx === 0} className="p-2 rounded-lg hover:bg-white/[0.07] disabled:opacity-30 transition"><ArrowUp className="w-4 h-4 text-slate-400"/></button>
+ <button onClick={() => moveOrder(mod, 1)} disabled={idx === modules.length - 1} className="p-2 rounded-lg hover:bg-white/[0.07] disabled:opacity-30 transition"><ArrowDown className="w-4 h-4 text-slate-400"/></button>
+ <button onClick={() => openEdit(mod)} className="p-2 rounded-lg hover:bg-blue-500/15 transition"><Pencil className="w-4 h-4 text-blue-400"/></button>
+ <button onClick={() => handleDelete(mod.id)} className="p-2 rounded-lg hover:bg-red-500/15 transition"><Trash2 className="w-4 h-4 text-red-400"/></button>
  </div>
  </div>
  ))}
  {modules.length === 0 && (
  <div className="text-center py-16 text-slate-500">
- <div className="w-16 h-16 rounded-2xl bg-white/[0.06]/[0.04] border border-white/[0.08] flex items-center justify-center mx-auto mb-3">
+ <div className="w-16 h-16 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center mx-auto mb-3">
  <Image className="w-7 h-7 text-slate-400"/>
  </div>
  <p className="font-extrabold text-slate-500">Zatím žádné moduly</p>

@@ -67,8 +67,8 @@ export default function ProjectAssignmentsTab({ projectId }: Props) {
       isBlocked: false,
       warningCount: 0,
       missingCount: 0,
-      helperText: hasElements ? `${stats.totalElements} prvku` : 'Rozmistete prvky',
-      ctaLabel: 'Otevrit navrh',
+      helperText: hasElements ? `${stats.totalElements} prvků` : 'Rozmístěte prvky',
+      ctaLabel: 'Otevřít návrh',
     },
     assign: {
       isComplete: isComplete,
@@ -76,8 +76,8 @@ export default function ProjectAssignmentsTab({ projectId }: Props) {
       isBlocked: !hasElements,
       warningCount: 0,
       missingCount: stats.unassignedCount,
-      helperText: isComplete ? 'Vsechny prvky prirazeny' : `${stats.unassignedCount} neprirazeno`,
-      ctaLabel: hasUnassigned ? 'Priradit produkty' : 'Zkontrolovat prirazeni',
+      helperText: isComplete ? 'Všechny prvky přiřazeny' : `${stats.unassignedCount} nepřiřazeno`,
+      ctaLabel: hasUnassigned ? 'Přiřadit produkty' : 'Zkontrolovat přiřazení',
     },
     summary: {
       isComplete: isComplete,
@@ -85,7 +85,7 @@ export default function ProjectAssignmentsTab({ projectId }: Props) {
       isBlocked: stats.assignedCount === 0,
       warningCount: 0,
       missingCount: 0,
-      helperText: isComplete ? 'Pripraveno ke kontrole' : 'Nejprve dokoncete prirazeni',
+      helperText: isComplete ? 'Připraveno ke kontrole' : 'Nejprve dokončete přiřazení',
       ctaLabel: 'Zkontrolovat souhrn',
     },
     quote: {
@@ -94,8 +94,8 @@ export default function ProjectAssignmentsTab({ projectId }: Props) {
       isBlocked: false,
       warningCount: 0,
       missingCount: 0,
-      helperText: quotesCount > 0 ? `${quotesCount} nabidek` : 'Vytvorte nabidku',
-      ctaLabel: quotesCount > 0 ? 'Zobrazit nabidky' : 'Vytvorit nabidku',
+      helperText: quotesCount > 0 ? `${quotesCount} nabídek` : 'Vytvořte nabídku',
+      ctaLabel: quotesCount > 0 ? 'Zobrazit nabídky' : 'Vytvořit nabídku',
     },
   }), [hasElements, isComplete, hasUnassigned, stats, quotesCount]);
 
@@ -128,9 +128,9 @@ export default function ProjectAssignmentsTab({ projectId }: Props) {
     <div className="p-6 max-w-4xl mx-auto">
       <div className="flex items-start justify-between gap-4 mb-6">
         <div>
-          <h2 className="text-xl font-bold text-white mb-2">Přiřazení produktu</h2>
+          <h2 className="text-xl font-bold text-white mb-2">Přiřazení produktů</h2>
           <p className="text-sm text-slate-400">
-            Přiřaďte produkty z katalogu ke schematickym značkám umístěným v návrhu.
+            Přiřaďte produkty z katalogu ke schematickým značkám umístěným v návrhu.
           </p>
         </div>
         <WorkflowProgressBadge
@@ -159,7 +159,7 @@ export default function ProjectAssignmentsTab({ projectId }: Props) {
             <div className="flex-1">
               <h3 className="text-sm font-bold text-white">Aktuální návrh</h3>
               <p className="text-xs text-slate-500">
-                {stats.totalElements} prvku celkem
+                {stats.totalElements} prvků celkem
               </p>
             </div>
             {isComplete && (
@@ -205,7 +205,7 @@ export default function ProjectAssignmentsTab({ projectId }: Props) {
               <div className="mt-3 flex items-center gap-2 p-2 rounded-lg bg-blue-500/10 border border-blue-500/20">
                 <Info className="w-4 h-4 text-blue-400 shrink-0" />
                 <span className="text-xs text-blue-300">
-                  {stats.inheritedCount} prvku dědí přiřazení z projektu nebo místnosti
+                  {stats.inheritedCount} prvků dědí přiřazení z projektu nebo místnosti
                 </span>
               </div>
             )}
@@ -222,7 +222,7 @@ export default function ProjectAssignmentsTab({ projectId }: Props) {
           <div className="flex-1">
             <div className="text-sm font-bold text-white">Přiřadit produkty</div>
             <div className="text-xs text-slate-400">
-              Přiřaďte konkrétní produkty ke schematickym značkám
+              Přiřaďte konkrétní produkty ke schematickým značkám
             </div>
           </div>
           <ChevronRight className="w-5 h-5 text-slate-500" />
@@ -254,7 +254,7 @@ export default function ProjectAssignmentsTab({ projectId }: Props) {
             <div className="flex-1">
               <div className="text-sm font-bold text-white">Nabídky</div>
               <div className="text-xs text-slate-500">
-                {quotesCount > 0 ? `${quotesCount} ${quotesCount === 1 ? 'nabidka' : quotesCount < 5 ? 'nabidky' : 'nabidek'}` : 'Zatim zadne'}
+                {quotesCount > 0 ? `${quotesCount} ${quotesCount === 1 ? 'nabídka' : quotesCount < 5 ? 'nabídky' : 'nabídek'}` : 'Zatím žádné'}
               </div>
             </div>
             <ArrowRight className="w-4 h-4 text-slate-500" />
@@ -265,9 +265,9 @@ export default function ProjectAssignmentsTab({ projectId }: Props) {
       {!hasElements && (
         <div className="text-center py-8 px-4 rounded-2xl border border-white/10 bg-white/[0.02]">
           <Layers className="w-10 h-10 text-slate-600 mx-auto mb-3" />
-          <h3 className="text-sm font-bold text-white mb-1">Žádné schematicke prvky</h3>
+          <h3 className="text-sm font-bold text-white mb-1">Žádné schematické prvky</h3>
           <p className="text-xs text-slate-400 mb-4">
-            Nejprve přidejte prvky ve schematickem návrhu
+            Nejprve přidejte prvky ve schematickém návrhu
           </p>
           <button
             onClick={() => navigate(`/projekty/${projectId}/navrh`)}

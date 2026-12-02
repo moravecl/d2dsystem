@@ -1,11 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { Menu, MoreHorizontal, ChevronRight, User, Plus, Search } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { Menu, MoreHorizontal, ChevronRight, User, Plus } from 'lucide-react';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useAuth } from '../../contexts/AuthContext';
 import NotificationCenter from '../notifications/NotificationCenter';
 import HeaderTimer from './HeaderTimer';
 import HeaderMeetingIndicator from './HeaderMeetingIndicator';
+import { defaultBreadcrumbs } from '../../lib/routeMeta';
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -14,6 +15,7 @@ interface HeaderProps {
 export default function Header({ onMenuClick }: HeaderProps) {
   const { config } = useHeader();
   const { profile } = useAuth();
+  const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -27,7 +29,9 @@ export default function Header({ onMenuClick }: HeaderProps) {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  const pageTitle = config.breadcrumbs[config.breadcrumbs.length - 1]?.label ?? '';
+  // Stránka, která si záhlaví nenastaví, dostane název podle adresy (položka menu).
+  const breadcrumbs = config.breadcrumbs.length > 0 ? config.breadcrumbs : defaultBreadcrumbs(pathname);
+  const pageTitle = breadcrumbs[breadcrumbs.length - 1]?.label ?? '';
 
   return (
     <header className="sticky top-0 z-20 glass-header">
@@ -41,9 +45,9 @@ export default function Header({ onMenuClick }: HeaderProps) {
           </button>
 
           <div className="flex items-center gap-1.5 min-w-0">
-            {config.breadcrumbs.length > 1 ? (
+            {breadcrumbs.length > 1 ? (
               <nav className="flex items-center gap-1.5 text-sm min-w-0">
-                {config.breadcrumbs.map((crumb, i) => (
+                {breadcrumbs.map((crumb, i) => (
                   <span key={i} className="flex items-center gap-1.5 min-w-0">
                     {i > 0 && <ChevronRight className="w-3.5 h-3.5 text-slate-600 shrink-0" />}
                     {crumb.href ? (
@@ -66,10 +70,6 @@ export default function Header({ onMenuClick }: HeaderProps) {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <button className="flex items-center justify-center w-9 h-9 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-all">
-            <Search className="w-4.5 h-4.5" style={{ width: '1.1rem', height: '1.1rem' }} />
-          </button>
-
           {config.secondaryAction && (
             <button
               onClick={config.secondaryAction.onClick}
@@ -83,9 +83,11 @@ export default function Header({ onMenuClick }: HeaderProps) {
           {config.primaryAction && (
             <button
               onClick={config.primaryAction.onClick}
+              data-tour="primary-action"
+              title={config.primaryAction.label}
               className="flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-cyan-500 rounded-xl hover:from-blue-500 hover:to-cyan-400 transition-all shadow-lg shadow-blue-500/25 active:scale-[0.98]"
             >
-              <Plus className="w-4 h-4" />
+              {config.primaryAction.icon ?? <Plus className="w-4 h-4" />}
               <span className="hidden sm:inline">{config.primaryAction.label}</span>
             </button>
           )}
@@ -94,24 +96,35 @@ export default function Header({ onMenuClick }: HeaderProps) {
             <div className="relative" ref={menuRef}>
               <button
                 onClick={() => setMenuOpen(!menuOpen)}
+                title="Další akce"
+                aria-label="Další akce"
                 className="flex items-center justify-center w-9 h-9 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-all"
               >
                 <MoreHorizontal className="w-5 h-5" />
               </button>
               {menuOpen && (
-                <div className="absolute right-0 mt-1 w-48 bg-navy-800/95 backdrop-blur-xl rounded-xl border border-white/10 shadow-2xl shadow-black/40 py-1 animate-dropdown-enter">
-                  {config.menuActions.map((action, i) => (
-                    <button
-                      key={i}
-                      onClick={() => {
-                        action.onClick();
-                        setMenuOpen(false);
-                      }}
-                      className="w-full text-left px-4 py-2.5 text-sm text-slate-300 hover:text-white hover:bg-white/[0.07] transition-colors"
-                    >
-                      {action.label}
-                    </button>
-                  ))}
+                <div className="absolute right-0 mt-1 w-52 bg-navy-800/95 backdrop-blur-xl rounded-xl border border-white/10 shadow-2xl shadow-black/40 py-1 animate-dropdown-enter">
+                  {config.menuActions.map((action, i) => {
+                    // Nevratné akce jsou v nabídce oddělené čarou a červené.
+                    const danger = action.variant === 'danger';
+                    const firstDanger = danger && config.menuActions?.[i - 1]?.variant !== 'danger' && i > 0;
+                    return (
+                      <button
+                        key={i}
+                        onClick={() => {
+                          action.onClick();
+                          setMenuOpen(false);
+                        }}
+                        className={`w-full text-left px-4 py-2.5 text-sm transition-colors ${
+                          danger
+                            ? 'text-red-400 hover:text-red-300 hover:bg-red-500/10'
+                            : 'text-slate-300 hover:text-white hover:bg-white/[0.07]'
+                        } ${firstDanger ? 'border-t border-white/[0.08] mt-1' : ''}`}
+                      >
+                        {action.label}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>

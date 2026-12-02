@@ -14,6 +14,7 @@ interface NewsPost {
   content: string;
   category: string;
   is_pinned: boolean;
+  is_published?: boolean;
   author_id: string | null;
   publish_date: string;
   created_at: string;
@@ -55,8 +56,13 @@ export default function NewsPage() {
   useEffect(() => { setConfig({ breadcrumbs: [{ label: 'Nástěnka' }] }); }, [setConfig]);
 
   const load = async () => {
+    // Publikované příspěvky vidí všichni, koncept jen jeho autor – dřív koncept po uložení zmizel i autorovi.
+    const postsQuery = supabase.from('news_posts').select('*');
     const [postsRes, commentsRes, profRes] = await Promise.all([
-      supabase.from('news_posts').select('*').eq('is_published', true).order('is_pinned', { ascending: false }).order('publish_date', { ascending: false }),
+      (user?.id
+        ? postsQuery.or(`is_published.eq.true,author_id.eq.${user.id}`)
+        : postsQuery.eq('is_published', true)
+      ).order('is_pinned', { ascending: false }).order('publish_date', { ascending: false }),
       supabase.from('news_comments').select('*').order('created_at', { ascending: true }),
       supabase.from('profiles').select('id, display_name, email'),
     ]);
@@ -93,7 +99,7 @@ export default function NewsPage() {
       content: post.content,
       category: post.category,
       is_pinned: post.is_pinned,
-      is_published: true,
+      is_published: post.is_published !== false,
       image_url: post.image_url || '',
       attachments: Array.isArray(post.attachments) ? post.attachments : [],
     });
@@ -204,6 +210,11 @@ export default function NewsPage() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-sm font-semibold text-white">{getProfileName(post.author_id)}</span>
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${catInfo.color}`}>{catInfo.label}</span>
+                        {post.is_published === false && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300" title="Koncept vidíte jen vy. Ostatním se zobrazí po publikování.">
+                            Koncept
+                          </span>
+                        )}
                         {post.is_pinned && <Pin className="w-3 h-3 text-amber-500" />}
                         <span className="text-[10px] text-slate-400 ml-auto">{timeSince(post.created_at)}</span>
                       </div>
@@ -214,7 +225,7 @@ export default function NewsPage() {
                         <button onClick={() => handleEdit(post)} className="p-1.5 rounded-lg hover:bg-white/[0.06] text-slate-400 hover:text-slate-400 transition">
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
-                        <button onClick={() => handleDelete(post.id)} className="p-1.5 rounded-lg hover:bg-red-500/100/10 text-slate-400 hover:text-red-500 transition">
+                        <button onClick={() => handleDelete(post.id)} className="p-1.5 rounded-lg hover:bg-red-500/10 text-slate-400 hover:text-red-500 transition">
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
@@ -299,7 +310,7 @@ export default function NewsPage() {
                               <p className="text-sm text-slate-400 mt-0.5">{c.content}</p>
                             </div>
                             {(c.author_id === user?.id || isAdmin) && (
-                              <button onClick={() => handleDeleteComment(c.id)} className="p-1 rounded hover:bg-red-500/100/10 text-slate-300 hover:text-red-500 transition shrink-0">
+                              <button onClick={() => handleDeleteComment(c.id)} className="p-1 rounded hover:bg-red-500/10 text-slate-300 hover:text-red-500 transition shrink-0">
                                 <Trash2 className="w-3 h-3" />
                               </button>
                             )}

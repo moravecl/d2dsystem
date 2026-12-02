@@ -12,7 +12,7 @@ import CashTransactionModal, { type CashTransaction } from '../../components/fin
 
 const SOURCE_LABELS: Record<string, { label: string; icon: typeof Banknote }> = {
   manual: { label: 'Ruční', icon: Banknote },
-  invoice_payment: { label: 'Faktura (vydáná)', icon: FileText },
+  invoice_payment: { label: 'Faktura (vydaná)', icon: FileText },
   received_invoice_payment: { label: 'Faktura (přijatá)', icon: Receipt },
 };
 
@@ -99,11 +99,16 @@ export default function CashRegisterPage() {
     .reduce((s, t) => s + Number(t.amount), 0);
   const balance = totalIncome - totalExpense;
 
-  const sortedForBalance = [...filtered].sort((a, b) => {
-    const dCmp = b.transaction_date.localeCompare(a.transaction_date);
-    if (dCmp !== 0) return dCmp;
-    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-  });
+  // Řazení podle data drží i pořadí zápisů v rámci dne (kvůli sloupci Zůstatek).
+  // Ostatní řazení se přebírá z ovladače – dřív se zvolené řazení tiše přepsalo datem.
+  const sortedForBalance = sortKey === 'transaction_date'
+    ? [...filtered].sort((a, b) => {
+        const dir = sortDir === 'asc' ? -1 : 1;
+        const dCmp = b.transaction_date.localeCompare(a.transaction_date);
+        if (dCmp !== 0) return dCmp * dir;
+        return (new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) * dir;
+      })
+    : filtered;
 
   const balanceMap = new Map<string, number>();
   const allSorted = [...transactions].sort((a, b) => {

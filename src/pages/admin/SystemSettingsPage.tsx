@@ -449,7 +449,7 @@ export default function SystemSettingsPage() {
                 setTaskForm({ key: '', label: '', color: '#64748b' });
                 setShowTaskModal(true);
               }}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-500/100/100 transition text-sm"
+              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-500 transition text-sm"
             >
               <Plus className="w-4 h-4" />
               Nový stav
@@ -470,7 +470,7 @@ export default function SystemSettingsPage() {
               </thead>
               <tbody className="divide-y divide-white/[0.06]">
                 {taskStatuses.map((status) => (
-                  <tr key={status.id} className="hover:bg-white/[0.06]/[0.04] transition">
+                  <tr key={status.id} className="hover:bg-white/[0.04] transition">
                     <td className="px-4 py-3">
                       <GripVertical className="w-4 h-4 text-slate-400" />
                     </td>
@@ -487,8 +487,8 @@ export default function SystemSettingsPage() {
                         onClick={() => handleToggleTaskActive(status)}
                         className={`px-2 py-1 rounded text-xs font-bold ${
                           status.is_active
-                            ? 'bg-emerald-500/100/15 text-emerald-300 border border-emerald-500/25'
-                            : 'bg-white/[0.06]/[0.07] text-slate-400 border border-white/[0.06]'
+                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
+                            : 'bg-white/[0.07] text-slate-400 border border-white/[0.06]'
                         }`}
                       >
                         {status.is_active ? 'Aktivní' : 'Neaktivní'}
@@ -498,13 +498,13 @@ export default function SystemSettingsPage() {
                       <div className="flex items-center justify-end gap-2">
                         <button
                           onClick={() => openEditTask(status)}
-                          className="p-1.5 rounded-lg hover:bg-blue-500/100/100/10 text-slate-500 hover:text-blue-400 transition"
+                          className="p-1.5 rounded-lg hover:bg-blue-500/10 text-slate-500 hover:text-blue-400 transition"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDeleteTaskStatus(status.id)}
-                          className="p-1.5 rounded-lg hover:bg-red-500/100/100/10 text-slate-500 hover:text-red-400 transition"
+                          className="p-1.5 rounded-lg hover:bg-red-500/10 text-slate-500 hover:text-red-400 transition"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -528,7 +528,7 @@ export default function SystemSettingsPage() {
                 setProjectForm({ key: '', label: '', color: '#64748b' });
                 setShowProjectModal(true);
               }}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-500/100/100 transition text-sm"
+              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-500 transition text-sm"
             >
               <Plus className="w-4 h-4" />
               Nový stav
@@ -549,7 +549,7 @@ export default function SystemSettingsPage() {
               </thead>
               <tbody className="divide-y divide-white/[0.06]">
                 {projectStatuses.map((status) => (
-                  <tr key={status.id} className="hover:bg-white/[0.06]/[0.04] transition">
+                  <tr key={status.id} className="hover:bg-white/[0.04] transition">
                     <td className="px-4 py-3">
                       <GripVertical className="w-4 h-4 text-slate-400" />
                     </td>
@@ -566,8 +566,8 @@ export default function SystemSettingsPage() {
                         onClick={() => handleToggleProjectActive(status)}
                         className={`px-2 py-1 rounded text-xs font-bold ${
                           status.is_active
-                            ? 'bg-emerald-500/100/15 text-emerald-300 border border-emerald-500/25'
-                            : 'bg-white/[0.06]/[0.07] text-slate-400 border border-white/[0.06]'
+                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
+                            : 'bg-white/[0.07] text-slate-400 border border-white/[0.06]'
                         }`}
                       >
                         {status.is_active ? 'Aktivní' : 'Neaktivní'}
@@ -577,13 +577,13 @@ export default function SystemSettingsPage() {
                       <div className="flex items-center justify-end gap-2">
                         <button
                           onClick={() => openEditProject(status)}
-                          className="p-1.5 rounded-lg hover:bg-blue-500/100/100/10 text-slate-500 hover:text-blue-400 transition"
+                          className="p-1.5 rounded-lg hover:bg-blue-500/10 text-slate-500 hover:text-blue-400 transition"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDeleteProjectStatus(status.id)}
-                          className="p-1.5 rounded-lg hover:bg-red-500/100/100/10 text-slate-500 hover:text-red-400 transition"
+                          className="p-1.5 rounded-lg hover:bg-red-500/10 text-slate-500 hover:text-red-400 transition"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -607,7 +607,7 @@ export default function SystemSettingsPage() {
                 setServiceForm({ name: '', interval_months: 12, description: '' });
                 setShowServiceModal(true);
               }}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-500/100/100 transition text-sm"
+              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-500 transition text-sm"
             >
               <Plus className="w-4 h-4" />
               Nový typ
@@ -628,7 +628,7 @@ export default function SystemSettingsPage() {
               </thead>
               <tbody className="divide-y divide-white/[0.06]">
                 {serviceTypes.map((st) => (
-                  <tr key={st.id} className="hover:bg-white/[0.06]/[0.04] transition">
+                  <tr key={st.id} className="hover:bg-white/[0.04] transition">
                     <td className="px-4 py-3">
                       <GripVertical className="w-4 h-4 text-slate-400" />
                     </td>
@@ -650,8 +650,8 @@ export default function SystemSettingsPage() {
                         onClick={() => handleToggleServiceActive(st)}
                         className={`px-2 py-1 rounded text-xs font-bold ${
                           st.is_active
-                            ? 'bg-emerald-500/100/15 text-emerald-300 border border-emerald-500/25'
-                            : 'bg-white/[0.06]/[0.07] text-slate-400 border border-white/[0.06]'
+                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
+                            : 'bg-white/[0.07] text-slate-400 border border-white/[0.06]'
                         }`}
                       >
                         {st.is_active ? 'Aktivní' : 'Neaktivní'}
@@ -661,13 +661,13 @@ export default function SystemSettingsPage() {
                       <div className="flex items-center justify-end gap-2">
                         <button
                           onClick={() => openEditService(st)}
-                          className="p-1.5 rounded-lg hover:bg-blue-500/100/100/10 text-slate-500 hover:text-blue-400 transition"
+                          className="p-1.5 rounded-lg hover:bg-blue-500/10 text-slate-500 hover:text-blue-400 transition"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDeleteServiceType(st.id)}
-                          className="p-1.5 rounded-lg hover:bg-red-500/100/100/10 text-slate-500 hover:text-red-400 transition"
+                          className="p-1.5 rounded-lg hover:bg-red-500/10 text-slate-500 hover:text-red-400 transition"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -696,7 +696,7 @@ export default function SystemSettingsPage() {
                 setActivityForm({ name: '', color: '#64748b' });
                 setShowActivityModal(true);
               }}
-              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-500/100/100 transition text-sm"
+              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-500 transition text-sm"
             >
               <Plus className="w-4 h-4" />
               Nová činnost
@@ -716,7 +716,7 @@ export default function SystemSettingsPage() {
               </thead>
               <tbody className="divide-y divide-white/[0.06]">
                 {workActivities.map((act) => (
-                  <tr key={act.id} className="hover:bg-white/[0.06]/[0.04] transition">
+                  <tr key={act.id} className="hover:bg-white/[0.04] transition">
                     <td className="px-4 py-3">
                       <GripVertical className="w-4 h-4 text-slate-400" />
                     </td>
@@ -737,8 +737,8 @@ export default function SystemSettingsPage() {
                         onClick={() => handleToggleActivityActive(act)}
                         className={`px-2 py-1 rounded text-xs font-bold ${
                           act.is_active
-                            ? 'bg-emerald-500/100/15 text-emerald-300 border border-emerald-500/25'
-                            : 'bg-white/[0.06]/[0.07] text-slate-400 border border-white/[0.06]'
+                            ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
+                            : 'bg-white/[0.07] text-slate-400 border border-white/[0.06]'
                         }`}
                       >
                         {act.is_active ? 'Aktivní' : 'Neaktivní'}
@@ -748,13 +748,13 @@ export default function SystemSettingsPage() {
                       <div className="flex items-center justify-end gap-2">
                         <button
                           onClick={() => openEditActivity(act)}
-                          className="p-1.5 rounded-lg hover:bg-blue-500/100/100/10 text-slate-500 hover:text-blue-400 transition"
+                          className="p-1.5 rounded-lg hover:bg-blue-500/10 text-slate-500 hover:text-blue-400 transition"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDeleteActivity(act.id)}
-                          className="p-1.5 rounded-lg hover:bg-red-500/100/100/10 text-slate-500 hover:text-red-400 transition"
+                          className="p-1.5 rounded-lg hover:bg-red-500/10 text-slate-500 hover:text-red-400 transition"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -780,7 +780,7 @@ export default function SystemSettingsPage() {
         <div className="space-y-6 max-w-2xl">
           <div className="bg-navy-800/60 backdrop-blur-sm rounded-xl border border-white/[0.08] p-6">
             <div className="flex items-start gap-4">
-              <div className="w-10 h-10 bg-blue-500/100/15 rounded-xl flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 bg-blue-500/15 rounded-xl flex items-center justify-center shrink-0">
                 <Lightbulb className="w-5 h-5 text-blue-400" />
               </div>
               <div className="flex-1">
@@ -796,7 +796,7 @@ export default function SystemSettingsPage() {
                     <div className="text-xs text-slate-400 mt-0.5">
                       {toursEnabled
                         ? 'Průvodci se zobrazují novým uživatelům a po resetu.'
-                        : 'Průvodci jsou deaktivovány pro celou organizaci.'}
+                        : 'Průvodci jsou deaktivováni pro celou organizaci.'}
                     </div>
                   </div>
                   <button
@@ -897,7 +897,7 @@ export default function SystemSettingsPage() {
                   <button
                     onClick={() => handleResetTour(id)}
                     disabled={resettingTour === id}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-400 border border-white/[0.08] hover:bg-white/[0.06]/[0.07] rounded-lg transition disabled:opacity-50"
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-400 border border-white/[0.08] hover:bg-white/[0.07] rounded-lg transition disabled:opacity-50"
                   >
                     {resettingTour === id ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -936,13 +936,13 @@ export default function SystemSettingsPage() {
                 setEditingTask(null);
                 setTaskForm({ key: '', label: '', color: '#64748b' });
               }}
-              className="px-4 py-2 text-sm font-medium text-slate-400 hover:bg-white/[0.06]/[0.07] rounded-lg transition"
+              className="px-4 py-2 text-sm font-medium text-slate-400 hover:bg-white/[0.07] rounded-lg transition"
             >
               Zrušit
             </button>
             <button
               onClick={handleSaveTaskStatus}
-              className="flex items-center gap-2 px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500/100/100 rounded-lg transition"
+              className="flex items-center gap-2 px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition"
             >
               <Save className="w-4 h-4" />
               Uložit
@@ -958,7 +958,7 @@ export default function SystemSettingsPage() {
               onChange={(e) => setTaskForm({ ...taskForm, key: e.target.value })}
               disabled={!!editingTask}
               placeholder="např. todo, in_progress"
-              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 disabled:opacity-50 disabled:cursor-not-allowed"
             />
             <p className="text-xs text-slate-500 mt-1">Klíč nelze změnit po vytvoření</p>
           </div>
@@ -968,7 +968,7 @@ export default function SystemSettingsPage() {
               value={taskForm.label}
               onChange={(e) => setTaskForm({ ...taskForm, label: e.target.value })}
               placeholder="např. K vyřízení"
-              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
+              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
             />
           </div>
           <div>
@@ -980,7 +980,7 @@ export default function SystemSettingsPage() {
                   onClick={() => setTaskForm({ ...taskForm, color: color.value })}
                   className={`flex items-center gap-2 px-3 py-2 rounded-lg border-2 transition ${
                     taskForm.color === color.value
-                      ? 'border-blue-500 bg-blue-500/100/10'
+                      ? 'border-blue-500 bg-blue-500/10'
                       : 'border-white/[0.08] hover:border-white/[0.15]'
                   }`}
                 >
@@ -1011,13 +1011,13 @@ export default function SystemSettingsPage() {
                 setEditingProject(null);
                 setProjectForm({ key: '', label: '', color: '#64748b' });
               }}
-              className="px-4 py-2 text-sm font-medium text-slate-400 hover:bg-white/[0.06]/[0.07] rounded-lg transition"
+              className="px-4 py-2 text-sm font-medium text-slate-400 hover:bg-white/[0.07] rounded-lg transition"
             >
               Zrušit
             </button>
             <button
               onClick={handleSaveProjectStatus}
-              className="flex items-center gap-2 px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500/100/100 rounded-lg transition"
+              className="flex items-center gap-2 px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition"
             >
               <Save className="w-4 h-4" />
               Uložit
@@ -1033,7 +1033,7 @@ export default function SystemSettingsPage() {
               onChange={(e) => setProjectForm({ ...projectForm, key: e.target.value })}
               disabled={!!editingProject}
               placeholder="např. draft, execution"
-              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 disabled:opacity-50 disabled:cursor-not-allowed"
             />
             <p className="text-xs text-slate-500 mt-1">Klíč nelze změnit po vytvoření</p>
           </div>
@@ -1043,7 +1043,7 @@ export default function SystemSettingsPage() {
               value={projectForm.label}
               onChange={(e) => setProjectForm({ ...projectForm, label: e.target.value })}
               placeholder="např. Realizace"
-              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
+              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
             />
           </div>
           <div>
@@ -1055,7 +1055,7 @@ export default function SystemSettingsPage() {
                   onClick={() => setProjectForm({ ...projectForm, color: color.value })}
                   className={`flex items-center gap-2 px-3 py-2 rounded-lg border-2 transition ${
                     projectForm.color === color.value
-                      ? 'border-blue-500 bg-blue-500/100/10'
+                      ? 'border-blue-500 bg-blue-500/10'
                       : 'border-white/[0.08] hover:border-white/[0.15]'
                   }`}
                 >
@@ -1085,13 +1085,13 @@ export default function SystemSettingsPage() {
                 setEditingService(null);
                 setServiceForm({ name: '', interval_months: 12, description: '' });
               }}
-              className="px-4 py-2 text-sm font-medium text-slate-400 hover:bg-white/[0.06]/[0.07] rounded-lg transition"
+              className="px-4 py-2 text-sm font-medium text-slate-400 hover:bg-white/[0.07] rounded-lg transition"
             >
               Zrušit
             </button>
             <button
               onClick={handleSaveServiceType}
-              className="flex items-center gap-2 px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500/100/100 rounded-lg transition"
+              className="flex items-center gap-2 px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition"
             >
               <Save className="w-4 h-4" />
               Uložit
@@ -1106,7 +1106,7 @@ export default function SystemSettingsPage() {
               value={serviceForm.name}
               onChange={(e) => setServiceForm({ ...serviceForm, name: e.target.value })}
               placeholder="např. Roční revize FVE"
-              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
+              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
             />
           </div>
           <div>
@@ -1116,7 +1116,7 @@ export default function SystemSettingsPage() {
               min={1}
               value={serviceForm.interval_months}
               onChange={(e) => setServiceForm({ ...serviceForm, interval_months: Math.max(1, parseInt(e.target.value) || 1) })}
-              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
+              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
             />
             <p className="text-xs text-slate-500 mt-1">
               {serviceForm.interval_months >= 12 && serviceForm.interval_months % 12 === 0
@@ -1132,7 +1132,7 @@ export default function SystemSettingsPage() {
               onChange={(e) => setServiceForm({ ...serviceForm, description: e.target.value })}
               rows={3}
               placeholder="Popis co servis zahrnuje..."
-              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
+              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
             />
           </div>
         </div>
@@ -1155,13 +1155,13 @@ export default function SystemSettingsPage() {
                 setEditingActivity(null);
                 setActivityForm({ name: '', color: '#64748b' });
               }}
-              className="px-4 py-2 text-sm font-medium text-slate-400 hover:bg-white/[0.06]/[0.07] rounded-lg transition"
+              className="px-4 py-2 text-sm font-medium text-slate-400 hover:bg-white/[0.07] rounded-lg transition"
             >
               Zrušit
             </button>
             <button
               onClick={handleSaveActivity}
-              className="flex items-center gap-2 px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500/100/100 rounded-lg transition"
+              className="flex items-center gap-2 px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition"
             >
               <Save className="w-4 h-4" />
               Uložit
@@ -1176,7 +1176,7 @@ export default function SystemSettingsPage() {
               value={activityForm.name}
               onChange={(e) => setActivityForm({ ...activityForm, name: e.target.value })}
               placeholder="např. Elektroinstalace"
-              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
+              className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
             />
           </div>
           <div>
@@ -1188,7 +1188,7 @@ export default function SystemSettingsPage() {
                   onClick={() => setActivityForm({ ...activityForm, color: color.value })}
                   className={`flex items-center gap-2 px-3 py-2 rounded-lg border-2 transition ${
                     activityForm.color === color.value
-                      ? 'border-blue-500 bg-blue-500/100/10'
+                      ? 'border-blue-500 bg-blue-500/10'
                       : 'border-white/[0.08] hover:border-white/[0.15]'
                   }`}
                 >
@@ -1209,7 +1209,7 @@ export default function SystemSettingsPage() {
                 <input
                   value={activityForm.color}
                   onChange={(e) => setActivityForm({ ...activityForm, color: e.target.value })}
-                  className="w-28 px-3 py-2 rounded-lg border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm font-mono placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
+                  className="w-28 px-3 py-2 rounded-lg border border-white/10 bg-white/[0.06] text-white text-sm font-mono placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
                 />
               </div>
             </div>

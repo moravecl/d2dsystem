@@ -131,7 +131,7 @@ export default function BillingQuickJobsTab({ jobs, services = [], projects, onM
             .filter((i: any) => i.item_type !== 'work')
             .map((i: any) => ({
               id: i.id,
-              material_name: i.description || (i.item_type === 'travel' ? 'Doprava' : 'Ostatni'),
+              material_name: i.description || (i.item_type === 'travel' ? 'Doprava' : 'Ostatní'),
               unit: i.unit || 'ks',
               quantity: i.quantity || 0,
               unit_price: i.unit_price || 0,
@@ -223,7 +223,7 @@ export default function BillingQuickJobsTab({ jobs, services = [], projects, onM
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="text-sm font-extrabold text-white tabular-nums">{formatCZK(total)} Kc</div>
+                      <div className="text-sm font-extrabold text-white tabular-nums">{formatCZK(total)} Kč</div>
                       <div className="text-[10px] text-slate-500">
                         {Number(job.total_work_hours)}h práce
                       </div>
@@ -346,7 +346,7 @@ export default function BillingQuickJobsTab({ jobs, services = [], projects, onM
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="text-sm font-extrabold text-white tabular-nums">{formatCZK(price)} Kc</div>
+                      <div className="text-sm font-extrabold text-white tabular-nums">{formatCZK(price)} Kč</div>
                       {svc.agreed_price != null && svc.final_price != null && svc.agreed_price !== svc.final_price && (
                         <div className="text-[10px] text-slate-500">
                           Dohodnuto: {formatCZK(svc.agreed_price)} Kč

@@ -170,7 +170,7 @@ export default function FvQuoteTab({ catalog, config, roofs, result, roofSnapsho
 
     if (subsidyCzk > 0) {
       items.push({
-        id: crypto.randomUUID(), code: '', name: 'Dotace (odpočet)', unit: 'pausal',
+        id: crypto.randomUUID(), code: '', name: 'Dotace (odpočet)', unit: 'paušál',
         quantity: 1, sellingPrice: -subsidyCzk, costPrice: 0,
       });
     }

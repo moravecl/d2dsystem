@@ -9,6 +9,8 @@ interface ResultStepProps extends StepProps {
   emailSent?: boolean | null;
   onRetryEmail?: () => void;
   showResultPrices?: boolean;
+  /** Smaže uloženou rozpracovanou konfiguraci (jen klíče konfigurátoru). */
+  onReset?: () => void;
 }
 
 const SECTION_ICONS: Record<string, any> = {
@@ -124,7 +126,7 @@ function useLogoDataUrl() {
   return logoDataUrl;
 }
 
-export default function ResultStep({ data, prices, subsidies, emailSent, onRetryEmail, showResultPrices = true }: ResultStepProps) {
+export default function ResultStep({ data, prices, subsidies, emailSent, onRetryEmail, showResultPrices = true, onReset }: ResultStepProps) {
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const aiIntroText = '';
   const isLoadingAI = false;
@@ -536,7 +538,9 @@ export default function ResultStep({ data, prices, subsidies, emailSent, onRetry
         <div className="text-center">
           <button
             onClick={() => {
-              localStorage.clear();
+              // Maže se jen rozpracovaná konfigurace. Dřív se mazalo celé úložiště prohlížeče,
+              // takže zaměstnance, který si konfigurátor zkoušel, to odhlásilo ze systému.
+              onReset?.();
               window.location.href = window.location.origin + window.location.pathname;
             }}
             className="text-blue-600 hover:text-blue-800 text-sm font-bold underline"

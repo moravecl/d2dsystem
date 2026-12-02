@@ -95,7 +95,7 @@ export default function ExecutionHeroBanner({ job, onStatusChange, runningTimerE
             {job.started_at && (
               <p className="text-xs mt-0.5 text-slate-500">
                 Zahájeno {new Date(job.started_at).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'long', year: 'numeric' })}
-                {job.completed_at && ` \u2022 Dokonceno ${new Date(job.completed_at).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'long', year: 'numeric' })}`}
+                {job.completed_at && ` \u2022 Dokon\u010deno ${new Date(job.completed_at).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'long', year: 'numeric' })}`}
               </p>
             )}
           </div>

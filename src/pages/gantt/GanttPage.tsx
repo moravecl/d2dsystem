@@ -221,11 +221,11 @@ export default function GanttPage() {
     <div className="space-y-4">
       <div data-tour="gantt-controls" className="flex items-center gap-3 flex-wrap">
         <div className="flex items-center gap-2">
-          <button onClick={() => setDayOffset(o => o - stepSize)} className="p-1.5 rounded-lg hover:bg-white/[0.06]/[0.04] transition">
+          <button onClick={() => setDayOffset(o => o - stepSize)} className="p-1.5 rounded-lg hover:bg-white/[0.04] transition">
             <ChevronLeft className="w-4 h-4 text-slate-400" />
           </button>
           <span className="text-sm font-semibold text-slate-300 min-w-[220px] text-center">{rangeLabel}</span>
-          <button onClick={() => setDayOffset(o => o + stepSize)} className="p-1.5 rounded-lg hover:bg-white/[0.06]/[0.04] transition">
+          <button onClick={() => setDayOffset(o => o + stepSize)} className="p-1.5 rounded-lg hover:bg-white/[0.04] transition">
             <ChevronRight className="w-4 h-4 text-slate-400" />
           </button>
         </div>
@@ -235,15 +235,15 @@ export default function GanttPage() {
             <button
               key={v.key}
               onClick={() => setViewKey(v.key)}
-              className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition ${viewKey === v.key ? 'bg-blue-600 text-white' : 'text-slate-400 bg-white/[0.06]/[0.07] border border-white/10 hover:bg-white/[0.06]/[0.04]'}`}
+              className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition ${viewKey === v.key ? 'bg-blue-600 text-white' : 'text-slate-400 bg-white/[0.07] border border-white/10 hover:bg-white/[0.04]'}`}
             >
               {v.label}
             </button>
           ))}
-          <div className="w-px h-5 bg-white/[0.06]/[0.08] mx-1" />
+          <div className="w-px h-5 bg-white/[0.08] mx-1" />
           <button
             onClick={() => exportGanttPdf(projects, milestones, startDate, totalDays, todayPos, rangeLabel, STATUS_COLORS, STATUS_LABELS, MS_STATUS)}
-            className="flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-slate-400 hover:bg-white/[0.06]/[0.04] rounded-lg transition"
+            className="flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-slate-400 hover:bg-white/[0.04] rounded-lg transition"
             title="Export do PDF"
           >
             <Download className="w-3.5 h-3.5" />
@@ -254,7 +254,7 @@ export default function GanttPage() {
 
       <div ref={containerRef} className="bg-navy-800/60 backdrop-blur-sm rounded-xl border border-white/[0.08] overflow-hidden relative">
         <div className="flex">
-          <div className="w-64 shrink-0 border-r border-white/[0.08]">
+          <div className="w-64 lg:w-80 shrink-0 border-r border-white/[0.08]">
             <div className="h-10 border-b border-white/[0.08] px-3 flex items-center">
               <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Projekt / Milník</span>
             </div>
@@ -274,7 +274,7 @@ export default function GanttPage() {
                   {timeHeaders.days.map((d, i) => (
                     <div
                       key={i}
-                      className={`flex items-center justify-center text-[10px] font-semibold border-r border-white/[0.04] last:border-r-0 ${d.isToday ? 'bg-red-900/30 text-red-400 font-bold' : d.isWeekend ? 'bg-white/[0.06]/[0.04] text-slate-500' : 'text-slate-500'}`}
+                      className={`flex items-center justify-center text-[10px] font-semibold border-r border-white/[0.04] last:border-r-0 ${d.isToday ? 'bg-red-900/30 text-red-400 font-bold' : d.isWeekend ? 'bg-white/[0.04] text-slate-500' : 'text-slate-500'}`}
                       style={{ width: `${(1 / totalDays) * 100}%` }}
                     >
                       {d.label}
@@ -301,13 +301,13 @@ export default function GanttPage() {
 
           return (
             <div key={project.id}>
-              <div className="flex border-b border-white/[0.06] hover:bg-white/[0.06]/[0.04] transition">
-                <div className="w-64 shrink-0 border-r border-white/[0.08] px-3 py-2.5 flex items-center gap-2">
-                  <button onClick={() => toggleProject(project.id)} className="p-0.5 rounded hover:bg-white/[0.06]/[0.08] transition shrink-0">
+              <div className="flex border-b border-white/[0.06] hover:bg-white/[0.04] transition">
+                <div className="w-64 lg:w-80 shrink-0 border-r border-white/[0.08] px-3 py-2.5 flex items-center gap-2">
+                  <button onClick={() => toggleProject(project.id)} className="p-0.5 rounded hover:bg-white/[0.08] transition shrink-0">
                     {isExpanded ? <ChevronDown className="w-3.5 h-3.5 text-slate-400" /> : <ChevronUp className="w-3.5 h-3.5 text-slate-400" />}
                   </button>
                   <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: projColor }} />
-                  <Link to={`/projekty/${project.id}`} className="text-xs font-bold text-white truncate hover:text-blue-400 transition">
+                  <Link to={`/projekty/${project.id}`} title={project.project_name} className="text-xs font-bold text-white truncate hover:text-blue-400 transition">
                     {project.project_name}
                   </Link>
                   <span className="ml-auto text-[9px] font-bold text-slate-500">{projMilestones.length}</span>
@@ -340,20 +340,20 @@ export default function GanttPage() {
               {isExpanded && projMilestones.map((ms) => {
                 const st = MS_STATUS[ms.status] || MS_STATUS.planned;
                 return (
-                  <div key={ms.id} data-milestone-id={ms.id} className="flex border-b border-white/[0.06] hover:bg-white/[0.06]/[0.04] transition group" style={{ height: ROW_HEIGHT }}>
-                    <div className="w-64 shrink-0 border-r border-white/[0.08] pl-10 pr-3 py-1.5 flex items-center gap-2">
+                  <div key={ms.id} data-milestone-id={ms.id} className="flex border-b border-white/[0.06] hover:bg-white/[0.04] transition group" style={{ height: ROW_HEIGHT }}>
+                    <div className="w-64 lg:w-80 shrink-0 border-r border-white/[0.08] pl-10 pr-3 py-1.5 flex items-center gap-2">
                       <Flag className="w-3 h-3 shrink-0" style={{ color: ms.color }} />
-                      <span className="text-[11px] font-semibold text-slate-300 truncate">{ms.name}</span>
+                      <span title={ms.name} className="text-[11px] font-semibold text-slate-300 truncate min-w-0">{ms.name}</span>
                       <span className={`text-[8px] font-bold px-1.5 py-0.5 rounded ${st.color} shrink-0`}>{st.label}</span>
                       {ms.progress > 0 && (
                         <div className="flex items-center gap-1 shrink-0">
-                          <div className="w-10 h-1.5 bg-white/[0.06]/[0.08] rounded-full overflow-hidden">
+                          <div className="w-10 h-1.5 bg-white/[0.08] rounded-full overflow-hidden">
                             <div className="h-full rounded-full transition-all" style={{ width: `${ms.progress}%`, backgroundColor: ms.color }} />
                           </div>
                           <span className="text-[8px] font-bold text-slate-500">{ms.progress}%</span>
                         </div>
                       )}
-                      <div className="ml-auto flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition shrink-0">
+                      <div className="ml-auto hidden group-hover:flex group-focus-within:flex items-center gap-0.5 shrink-0">
                         <input
                           type="range"
                           min="0"
@@ -372,10 +372,10 @@ export default function GanttPage() {
                             progress: ms.progress, depends_on: ms.depends_on || [],
                           });
                           setShowModal(true);
-                        }} className="p-0.5 rounded hover:bg-blue-500/100/100/20 text-slate-400 hover:text-blue-400 transition">
+                        }} className="p-0.5 rounded hover:bg-blue-500/20 text-slate-400 hover:text-blue-400 transition">
                           <Edit2 className="w-3 h-3" />
                         </button>
-                        <button onClick={() => handleDelete(ms.id)} className="p-0.5 rounded hover:bg-red-500/100/100/20 text-slate-400 hover:text-red-400 transition">
+                        <button onClick={() => handleDelete(ms.id)} className="p-0.5 rounded hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition">
                           <Trash2 className="w-3 h-3" />
                         </button>
                       </div>
@@ -416,24 +416,24 @@ export default function GanttPage() {
 
       <Modal open={showModal} onClose={() => setShowModal(false)} title={editMs ? 'Upravit milník' : 'Nový milník'} size="md" footer={
         <>
-          <button onClick={() => setShowModal(false)} className="px-4 py-2 text-sm font-medium text-slate-400 bg-white/[0.06]/[0.07] border border-white/10 hover:bg-white/[0.06]/[0.04] rounded-lg transition">Zrušit</button>
+          <button onClick={() => setShowModal(false)} className="px-4 py-2 text-sm font-medium text-slate-400 bg-white/[0.07] border border-white/10 hover:bg-white/[0.04] rounded-lg transition">Zrušit</button>
           <button onClick={handleSave} disabled={!form.project_id || !form.name || !form.start_date || !form.end_date} className="px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition disabled:opacity-50">{editMs ? 'Uložit' : 'Vytvořit'}</button>
         </>
       }>
         <div className="space-y-4">
           <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Projekt *</label>
-            <select value={form.project_id} onChange={e => setForm({ ...form, project_id: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50">
+            <select value={form.project_id} onChange={e => setForm({ ...form, project_id: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50">
               <option value="">Vyberte...</option>{projects.map(p => <option key={p.id} value={p.id}>{p.project_name}</option>)}
             </select>
           </div>
-          <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Název milníku *</label><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" /></div>
+          <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Název milníku *</label><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" /></div>
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Začátek *</label><input type="date" value={form.start_date} onChange={e => setForm({ ...form, start_date: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" /></div>
-            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Konec *</label><input type="date" value={form.end_date} onChange={e => setForm({ ...form, end_date: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" /></div>
+            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Začátek *</label><input type="date" value={form.start_date} onChange={e => setForm({ ...form, start_date: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" /></div>
+            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Konec *</label><input type="date" value={form.end_date} onChange={e => setForm({ ...form, end_date: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" /></div>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Stav</label>
-              <select value={form.status} onChange={e => setForm({ ...form, status: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50">
+              <select value={form.status} onChange={e => setForm({ ...form, status: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50">
                 {Object.entries(MS_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
               </select>
             </div>
@@ -464,7 +464,7 @@ export default function GanttPage() {
                 {milestones
                   .filter(m => m.project_id === form.project_id && m.id !== editMs?.id)
                   .map(m => (
-                    <label key={m.id} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/[0.06]/[0.04] cursor-pointer">
+                    <label key={m.id} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white/[0.04] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={form.depends_on.includes(m.id)}

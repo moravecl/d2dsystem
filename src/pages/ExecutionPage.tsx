@@ -30,7 +30,7 @@ const ALL_STATUSES: JobStatus[] = ['ready', 'in_progress', 'paused'];
 
 const statusFilterOptions: { key: JobStatus; label: string; dot: string }[] = [
   { key: 'ready', label: 'Připraveno', dot: 'bg-amber-400' },
-  { key: 'in_progress', label: 'Probíhá', dot: 'bg-teal-500/100' },
+  { key: 'in_progress', label: 'Probíhá', dot: 'bg-teal-500' },
   { key: 'paused', label: 'Pozastaveno', dot: 'bg-orange-400' },
 ];
 
@@ -345,7 +345,7 @@ export default function ExecutionPage() {
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
                           {project.active_timers > 0 && (
-                            <span className="w-2 h-2 rounded-full bg-red-500/100 animate-pulse-dot shrink-0" />
+                            <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse-dot shrink-0" />
                           )}
                           <div className="min-w-0">
                             <p className="font-semibold text-white group-hover:text-teal-700 transition-colors truncate">
@@ -386,7 +386,7 @@ export default function ExecutionPage() {
                           <div className="flex items-center justify-center gap-2">
                             <div className="w-16 h-1.5 bg-white/[0.06] rounded-full overflow-hidden">
                               <div
-                                className="h-full rounded-full bg-teal-500/100"
+                                className="h-full rounded-full bg-teal-500"
                                 style={{ width: `${taskPct}%` }}
                               />
                             </div>

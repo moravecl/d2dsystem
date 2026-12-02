@@ -26,11 +26,11 @@ export default function QrScanner({ onScan, onClose, isActive }: QrScannerProps)
           setCameras(devices);
           setCurrentCameraIdx(backCameraIdx >= 0 ? backCameraIdx : 0);
         } else {
-          setError('Nebyly nalezeny zadne kamery');
+          setError('Nebyly nalezeny žádné kamery');
         }
       })
       .catch(() => {
-        setError('Nelze pristoupit ke kamere. Povolte pristup v nastaveni prohlizece.');
+        setError('Nelze přistoupit ke kameře. Povolte přístup v nastavení prohlížeče.');
       });
 
     return () => {
@@ -72,7 +72,7 @@ export default function QrScanner({ onScan, onClose, isActive }: QrScannerProps)
           () => {}
         );
       } catch (err) {
-        setError('Nelze spustit kameru. Zkontrolujte opravneni.');
+        setError('Nelze spustit kameru. Zkontrolujte oprávnění.');
       } finally {
         isStartingRef.current = false;
       }

@@ -12,6 +12,7 @@ import Tabs from '../../components/ui/Tabs';
 import QrScanner from '../../components/warehouse/QrScanner';
 import QuickMovementModal from '../../components/warehouse/QuickMovementModal';
 import DuplicateMergeModal from '../../components/warehouse/DuplicateMergeModal';
+import { foldText } from '../../lib/textFold';
 
 interface WarehouseItem {
   id: string;
@@ -210,7 +211,8 @@ export default function WarehousePage() {
       }
       const all = allPages as { product_id: string | null; camera_product_id: string | null; camera_table: string | null; eps_product_id: string | null; eps_table: string | null; name: string; catalog_source: string }[];
       const existingProductIds = new Set(all.filter(i => i.product_id).map(i => i.product_id));
-      const existingNames = new Set(all.map(i => i.name));
+      // Bez diakritiky: starsi polozky maji nazvy "Ramecek 2R - ...", nove "Rámeček 2R - ..." - jde o tutez polozku.
+      const existingNames = new Set(all.map(i => foldText(i.name)));
       const existingCameraKeys = new Set(all.filter(i => i.camera_product_id).map(i => `${i.camera_table}:${i.camera_product_id}`));
       const existingEpsKeys = new Set(all.filter(i => i.eps_product_id).map(i => `${i.eps_table}:${i.eps_product_id}`));
 
@@ -246,13 +248,13 @@ export default function WarehousePage() {
           const brandPrefix = p.brand ? `${p.brand} ` : '';
           const fp = (p.frame_prices as Record<string, number> | null) ?? {};
           for (const [sizeStr, framePrice] of Object.entries(fp)) {
-            const frameName = `Ramecek ${sizeStr}R - ${brandPrefix}${p.name}`;
-            if (!existingNames.has(frameName)) {
+            const frameName = `Rámeček ${sizeStr}R - ${brandPrefix}${p.name}`;
+            if (!existingNames.has(foldText(frameName))) {
               toInsert.push({
                 name: frameName, sku: p.code, unit: 'ks', quantity: 0, min_quantity: 0,
                 price_per_unit: framePrice, category: p.brand || '', location: '', product_id: p.id, catalog_source: 'products',
               });
-              existingNames.add(frameName);
+              existingNames.add(foldText(frameName));
             }
           }
           const productModules = pdmData.filter(pm => pm.product_id === p.id);
@@ -260,13 +262,13 @@ export default function WarehousePage() {
             const dm = dmById.get(pm.design_module_id);
             if (!dm) continue;
             const moduleName = `${dm.name} - ${brandPrefix}${p.name}`;
-            if (!existingNames.has(moduleName)) {
+            if (!existingNames.has(foldText(moduleName))) {
               const price = pm.price || dm.price || 0;
               toInsert.push({
                 name: moduleName, sku: '', unit: 'ks', quantity: 0, min_quantity: 0,
                 price_per_unit: price, category: p.brand || '', location: '', product_id: p.id, catalog_source: 'products',
               });
-              existingNames.add(moduleName);
+              existingNames.add(foldText(moduleName));
             }
           }
         }
@@ -473,7 +475,15 @@ export default function WarehousePage() {
   };
 
   const handleMovement = async () => {
-    if (!movForm.item_id || movForm.quantity <= 0) return;
+    if (!movForm.item_id) return;
+    // Korekce nastavuje stav na zadanou hodnotu, takže smí být i nula.
+    if (movForm.type === 'adjustment' ? movForm.quantity < 0 : movForm.quantity <= 0) return;
+    const item = items.find(i => i.id === movForm.item_id);
+    // Výdej nad stav se odmítne – dřív se zásoba tiše srovnala na nulu a evidence neseděla.
+    if (movForm.type === 'out' && item && movForm.quantity > item.quantity) {
+      toast(`Na skladě je jen ${item.quantity} ${item.unit}. Vydat lze nejvýš tolik; skutečný stav opravte korekcí.`, 'error');
+      return;
+    }
     const { error } = await supabase.from('warehouse_transactions').insert({
       item_id: movForm.item_id,
       project_id: movForm.project_id || null,
@@ -484,12 +494,11 @@ export default function WarehousePage() {
     });
     if (error) { toast('Chyba', 'error'); return; }
 
-    const item = items.find(i => i.id === movForm.item_id);
     if (item) {
       const newQty = movForm.type === 'in'
         ? item.quantity + movForm.quantity
         : movForm.type === 'out'
-        ? Math.max(0, item.quantity - movForm.quantity)
+        ? item.quantity - movForm.quantity
         : movForm.quantity;
       await supabase.from('warehouse_items').update({ quantity: newQty, updated_at: new Date().toISOString() }).eq('id', movForm.item_id);
     }
@@ -541,7 +550,7 @@ export default function WarehousePage() {
         </div>
         <div className={`rounded-xl border p-4 ${lowStockItems.length > 0 ? 'bg-amber-500/10 border-amber-200' : 'bg-navy-800/60 border-white/[0.08]'}`}>
           <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${lowStockItems.length > 0 ? 'bg-amber-500/20' : 'bg-white/[0.06]/[0.07]'}`}>
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${lowStockItems.length > 0 ? 'bg-amber-500/20' : 'bg-white/[0.07]'}`}>
               <AlertTriangle className={`w-5 h-5 ${lowStockItems.length > 0 ? 'text-amber-400' : 'text-slate-400'}`} />
             </div>
             <div>
@@ -552,7 +561,7 @@ export default function WarehousePage() {
         </div>
         <div className="bg-navy-800/60 rounded-xl border border-white/[0.08] p-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/[0.06]/[0.07] flex items-center justify-center"><RefreshCw className="w-5 h-5 text-slate-400" /></div>
+            <div className="w-10 h-10 rounded-xl bg-white/[0.07] flex items-center justify-center"><RefreshCw className="w-5 h-5 text-slate-400" /></div>
             <div>
               <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Napojeno</div>
               <div className="text-lg font-extrabold text-white">{linkedCount}</div>
@@ -613,7 +622,7 @@ export default function WarehousePage() {
                 })), `sklad_pohyby_${new Date().toISOString().slice(0, 10)}`);
               }
             }}
-            className="mr-4 flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-400 bg-white/[0.06]/[0.07] border border-white/10 hover:bg-white/[0.06]/[0.04] rounded-lg transition"
+            className="mr-4 flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-400 bg-white/[0.07] border border-white/10 hover:bg-white/[0.04] rounded-lg transition"
           >
             <Download className="w-3.5 h-3.5" /> Export CSV
           </button>
@@ -625,13 +634,13 @@ export default function WarehousePage() {
               <div data-tour="warehouse-search-bar" className="flex flex-wrap items-center gap-3">
                 <div className="relative flex-1 min-w-[200px] max-w-sm">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                  <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Hledat..." className="w-full pl-10 pr-3 py-2 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" />
+                  <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Hledat..." className="w-full pl-10 pr-3 py-2 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" />
                 </div>
                 <select
                   value={sourceFilter}
                   onChange={e => setSourceFilter(e.target.value)}
                   className={`px-3 py-2 text-sm border rounded-xl outline-none focus:ring-2 focus:ring-blue-500/40 transition ${
-                    sourceFilter ? 'bg-blue-500/10 border-blue-200 text-blue-400 font-semibold' : 'bg-white/[0.06]/[0.06] border-white/10 text-slate-300'
+                    sourceFilter ? 'bg-blue-500/10 border-blue-200 text-blue-400 font-semibold' : 'bg-white/[0.06] border-white/10 text-slate-300'
                   }`}
                 >
                   {SOURCE_FILTERS.map(f => (
@@ -667,7 +676,7 @@ export default function WarehousePage() {
                 {activeFilterCount > 0 && (
                   <button
                     onClick={() => { setCategoryFilter(''); setSubcategoryFilter(''); setSourceFilter(''); }}
-                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-400 hover:bg-white/[0.06]/[0.04] rounded-xl transition"
+                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-400 hover:bg-white/[0.04] rounded-xl transition"
                   >
                     <X className="w-3.5 h-3.5" />
                     Zrušit filtry
@@ -721,7 +730,7 @@ export default function WarehousePage() {
                   </thead>
                   <tbody className="divide-y divide-white/[0.06]">
                     {filteredItems.map(item => (
-                      <tr key={item.id} className="hover:bg-white/[0.06]/[0.04] transition">
+                      <tr key={item.id} className="hover:bg-white/[0.04] transition">
                         <td className="py-3 pr-4">
                           <div className="flex items-center gap-2">
                             {item.quantity <= item.min_quantity && item.min_quantity > 0 && (
@@ -793,10 +802,10 @@ export default function WarehousePage() {
                               setEditItem(item);
                               setItemForm({ name: item.name, sku: item.sku, unit: item.unit, quantity: item.quantity, min_quantity: item.min_quantity, price_per_unit: item.price_per_unit, category: item.category, location: item.location });
                               setShowItemModal(true);
-                            }} className="p-1.5 rounded-lg hover:bg-white/[0.06]/[0.04] text-slate-500 hover:text-slate-300 transition">
+                            }} className="p-1.5 rounded-lg hover:bg-white/[0.04] text-slate-500 hover:text-slate-300 transition">
                               <Edit2 className="w-3.5 h-3.5" />
                             </button>
-                            <button onClick={() => handleDeleteItem(item.id)} className="p-1.5 rounded-lg hover:bg-red-500/100/100/10 text-slate-500 hover:text-red-400 transition">
+                            <button onClick={() => handleDeleteItem(item.id)} className="p-1.5 rounded-lg hover:bg-red-500/10 text-slate-500 hover:text-red-400 transition">
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
@@ -820,16 +829,24 @@ export default function WarehousePage() {
                 <div className="text-center py-12 text-sm text-slate-500">Žádné pohyby</div>
               ) : (
                 transactions.map(t => (
-                  <div key={t.id} className="flex items-center gap-4 p-3 rounded-lg hover:bg-white/[0.06]/[0.04] transition">
-                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${t.type === 'in' ? 'bg-emerald-500/100/10' : t.type === 'out' ? 'bg-red-500/100/10' : 'bg-amber-500/100/10'}`}>
-                      {t.type === 'in' ? <ArrowDownToLine className="w-4 h-4 text-emerald-500" /> : <ArrowUpFromLine className="w-4 h-4 text-red-500" />}
+                  <div key={t.id} className="flex items-center gap-4 p-3 rounded-lg hover:bg-white/[0.04] transition">
+                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${t.type === 'in' ? 'bg-emerald-500/10' : t.type === 'out' ? 'bg-red-500/10' : 'bg-amber-500/10'}`}>
+                      {t.type === 'in'
+                        ? <ArrowDownToLine className="w-4 h-4 text-emerald-500" />
+                        : t.type === 'out'
+                        ? <ArrowUpFromLine className="w-4 h-4 text-red-500" />
+                        : <RefreshCw className="w-4 h-4 text-amber-400" />}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-semibold text-white">{getItemName(t.item_id)}</div>
                       <div className="text-xs text-slate-500">{t.note}{t.project_id ? ` | ${getProjectName(t.project_id)}` : ''}</div>
                     </div>
-                    <div className={`text-sm font-bold ${t.type === 'in' ? 'text-emerald-500' : 'text-red-500'}`}>
-                      {t.type === 'in' ? '+' : '-'}{t.quantity}
+                    {/* Korekce není úbytek: zapisuje nový stav, proto se ukazuje jako "stav = N". */}
+                    <div
+                      className={`text-sm font-bold ${t.type === 'in' ? 'text-emerald-500' : t.type === 'out' ? 'text-red-500' : 'text-amber-400'}`}
+                      title={t.type === 'adjustment' ? 'Korekce: stav nastaven na tuto hodnotu' : undefined}
+                    >
+                      {t.type === 'in' ? `+${t.quantity}` : t.type === 'out' ? `−${t.quantity}` : `stav = ${t.quantity}`}
                     </div>
                     <div className="text-xs text-slate-500 shrink-0">{new Date(t.created_at).toLocaleDateString('cs-CZ')}</div>
                   </div>
@@ -866,53 +883,53 @@ export default function WarehousePage() {
 
       <Modal open={showItemModal} onClose={() => setShowItemModal(false)} title={editItem ? 'Upravit položku' : 'Nová položka'} size="lg" footer={
         <>
-          <button onClick={() => setShowItemModal(false)} className="px-4 py-2 text-sm font-medium text-slate-300 hover:bg-white/[0.06]/[0.04] rounded-lg transition">Zrušit</button>
+          <button onClick={() => setShowItemModal(false)} className="px-4 py-2 text-sm font-medium text-slate-300 hover:bg-white/[0.04] rounded-lg transition">Zrušit</button>
           <button onClick={handleSaveItem} disabled={!itemForm.name.trim()} className="px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition disabled:opacity-50">{editItem ? 'Uložit' : 'Přidat'}</button>
         </>
       }>
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Název *</label><input value={itemForm.name} onChange={e => setItemForm({ ...itemForm, name: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
-            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">SKU</label><input value={itemForm.sku} onChange={e => setItemForm({ ...itemForm, sku: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
+            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Název *</label><input value={itemForm.name} onChange={e => setItemForm({ ...itemForm, name: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
+            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">SKU</label><input value={itemForm.sku} onChange={e => setItemForm({ ...itemForm, sku: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
           </div>
           <div className="grid grid-cols-3 gap-4">
-            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Jednotka</label><input value={itemForm.unit} onChange={e => setItemForm({ ...itemForm, unit: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
-            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Množství</label><input type="number" value={itemForm.quantity} onChange={e => setItemForm({ ...itemForm, quantity: parseFloat(e.target.value) || 0 })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
-            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Min. množství</label><input type="number" value={itemForm.min_quantity} onChange={e => setItemForm({ ...itemForm, min_quantity: parseFloat(e.target.value) || 0 })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
+            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Jednotka</label><input value={itemForm.unit} onChange={e => setItemForm({ ...itemForm, unit: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
+            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Množství</label><input type="number" value={itemForm.quantity} onChange={e => setItemForm({ ...itemForm, quantity: parseFloat(e.target.value) || 0 })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
+            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Min. množství</label><input type="number" value={itemForm.min_quantity} onChange={e => setItemForm({ ...itemForm, min_quantity: parseFloat(e.target.value) || 0 })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
           </div>
           <div className="grid grid-cols-3 gap-4">
-            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Cena/j (Kč)</label><input type="number" value={itemForm.price_per_unit} onChange={e => setItemForm({ ...itemForm, price_per_unit: parseFloat(e.target.value) || 0 })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
-            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Kategorie</label><input value={itemForm.category} onChange={e => setItemForm({ ...itemForm, category: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
-            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Umístění</label><input value={itemForm.location} onChange={e => setItemForm({ ...itemForm, location: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
+            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Cena/j (Kč)</label><input type="number" value={itemForm.price_per_unit} onChange={e => setItemForm({ ...itemForm, price_per_unit: parseFloat(e.target.value) || 0 })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
+            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Kategorie</label><input value={itemForm.category} onChange={e => setItemForm({ ...itemForm, category: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
+            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Umístění</label><input value={itemForm.location} onChange={e => setItemForm({ ...itemForm, location: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
           </div>
         </div>
       </Modal>
 
       <Modal open={showMovModal} onClose={() => setShowMovModal(false)} title="Skladový pohyb" size="md" footer={
         <>
-          <button onClick={() => setShowMovModal(false)} className="px-4 py-2 text-sm font-medium text-slate-300 hover:bg-white/[0.06]/[0.04] rounded-lg transition">Zrušit</button>
+          <button onClick={() => setShowMovModal(false)} className="px-4 py-2 text-sm font-medium text-slate-300 hover:bg-white/[0.04] rounded-lg transition">Zrušit</button>
           <button onClick={handleMovement} disabled={!movForm.item_id || movForm.quantity <= 0} className="px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition disabled:opacity-50">Zaznamenat</button>
         </>
       }>
         <div className="space-y-4">
           <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Položka *</label>
-            <select value={movForm.item_id} onChange={e => setMovForm({ ...movForm, item_id: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40">
+            <select value={movForm.item_id} onChange={e => setMovForm({ ...movForm, item_id: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40">
               <option value="">Vyberte...</option>
               {items.map(i => <option key={i.id} value={i.id}>{i.name} ({i.quantity} {i.unit})</option>)}
             </select>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Typ</label>
-              <select value={movForm.type} onChange={e => setMovForm({ ...movForm, type: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40">
+              <select value={movForm.type} onChange={e => setMovForm({ ...movForm, type: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40">
                 <option value="in">Příjem</option>
                 <option value="out">Výdej</option>
                 <option value="adjustment">Korekce</option>
               </select>
             </div>
-            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Množství</label><input type="number" value={movForm.quantity} onChange={e => setMovForm({ ...movForm, quantity: parseFloat(e.target.value) || 0 })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
+            <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">{movForm.type === 'adjustment' ? 'Nový stav' : 'Množství'}</label><input type="number" min={0} value={movForm.quantity} onChange={e => setMovForm({ ...movForm, quantity: parseFloat(e.target.value) || 0 })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" /></div>
           </div>
           <div><label className="block text-xs font-semibold text-slate-400 mb-1.5">Projekt</label>
-            <select value={movForm.project_id} onChange={e => setMovForm({ ...movForm, project_id: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06]/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40">
+            <select value={movForm.project_id} onChange={e => setMovForm({ ...movForm, project_id: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40">
               <option value="">Bez projektu</option>
               {projects.map(p => <option key={p.id} value={p.id}>{p.project_name}</option>)}
             </select>

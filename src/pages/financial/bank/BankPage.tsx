@@ -12,6 +12,7 @@ import BankTransactionModal from './BankTransactionModal';
 import BankImportModal from './BankImportModal';
 import BankMatchModal from './BankMatchModal';
 import BankAccountModal from './BankAccountModal';
+import { formatKcRounded } from '../../../lib/money';
 
 const STATUS_CONFIG = {
   new: { label: 'Nový', color: 'text-slate-400', bg: 'bg-slate-500/15', icon: Clock },
@@ -128,7 +129,7 @@ export default function BankPage() {
             Zůstatek na účtu
           </div>
           <div className={`text-2xl font-bold ${computedBalance >= 0 ? 'text-white' : 'text-red-400'}`}>
-            {computedBalance.toLocaleString('cs-CZ', { maximumFractionDigits: 0 })} Kč
+            {formatKcRounded(computedBalance)}
           </div>
           <div className="text-xs text-slate-500 mt-1">{selectedAccountId === 'all' ? `${accounts.length} účtů` : selectedAccount?.bank_name || ''}</div>
         </div>
@@ -138,7 +139,7 @@ export default function BankPage() {
             <TrendingUp className="w-3.5 h-3.5" />
             Příjmy (filtr)
           </div>
-          <div className="text-2xl font-bold text-emerald-400">+{fmtCZK(totalCredit)}</div>
+          <div className="text-2xl font-bold text-emerald-400">{totalCredit > 0 ? '+' : ''}{fmtCZK(totalCredit)}</div>
           <div className="text-xs text-slate-500 mt-1">{filtered.filter(t => t.type === 'credit').length} pohybů</div>
         </div>
 
@@ -147,7 +148,7 @@ export default function BankPage() {
             <TrendingDown className="w-3.5 h-3.5" />
             Výdaje (filtr)
           </div>
-          <div className="text-2xl font-bold text-red-400">-{fmtCZK(totalDebit)}</div>
+          <div className="text-2xl font-bold text-red-400">{totalDebit > 0 ? '−' : ''}{fmtCZK(totalDebit)}</div>
           <div className="text-xs text-slate-500 mt-1">{filtered.filter(t => t.type === 'debit').length} pohybů</div>
         </div>
 
@@ -197,7 +198,7 @@ export default function BankPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <div className={`text-sm font-bold ${Number(acc.current_balance) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-                    {Number(acc.current_balance).toLocaleString('cs-CZ', { maximumFractionDigits: 0 })} Kč
+                    {formatKcRounded(acc.current_balance)}
                   </div>
                   <button
                     onClick={e => { e.stopPropagation(); setEditingAccount(acc); setShowAccountModal(true); }}
@@ -358,7 +359,7 @@ export default function BankPage() {
           <div className="flex items-center justify-between px-5 py-3 border-t border-white/[0.06] text-xs text-slate-500">
             <span>{filtered.length} pohybů</span>
             <span className={`font-medium ${(totalCredit - totalDebit) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
-              Saldo: {(totalCredit - totalDebit) >= 0 ? '+' : ''}{(totalCredit - totalDebit).toLocaleString('cs-CZ', { maximumFractionDigits: 0 })} Kč
+              Saldo: {Math.round(totalCredit - totalDebit) > 0 ? '+' : ''}{formatKcRounded(totalCredit - totalDebit)}
             </span>
           </div>
         )}

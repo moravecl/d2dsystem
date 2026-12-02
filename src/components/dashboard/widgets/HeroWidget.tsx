@@ -58,7 +58,7 @@ export default function HeroWidget({ data, editMode }: Props) {
           </div>
           <div className="w-px h-10 bg-gradient-to-b from-transparent via-white/15 to-transparent" />
           <div className="animate-count-up" style={{ animationDelay: '0.2s' }}>
-            <div className="text-3xl font-extrabold text-white">{fmt(stats.totalPaid)} Kc</div>
+            <div className="text-3xl font-extrabold text-white">{fmt(stats.totalPaid)} Kč</div>
             <div className="text-xs text-slate-400 mt-0.5 font-medium">zaplaceno celkem</div>
           </div>
         </div>

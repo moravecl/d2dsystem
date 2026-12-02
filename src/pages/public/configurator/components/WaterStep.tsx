@@ -6,7 +6,7 @@ function fmtPrice(prices: StepProps['prices'], key: string, showPrices?: boolean
   if (!showPrices) return '';
   const item = prices?.[key];
   if (!item) return '';
-  return `+ ${item.value.toLocaleString('cs-CZ')} Kc`;
+  return `+ ${item.value.toLocaleString('cs-CZ')} Kč`;
 }
 
 export default function WaterStep({ data, setData, prices, showPrices }: StepProps) {

@@ -123,7 +123,7 @@ export default function CalendarMonthView({ currentDate, events, spanningEvents 
                 return (
                   <div
                     key={ci}
-                    className={`bg-white/[0.06] min-h-[110px] p-1.5 group/cell relative transition hover:bg-blue-500/100/10/30 ${isToday ? 'ring-2 ring-inset ring-blue-300' : ''} ${dropTarget === dateStr ? 'ring-2 ring-inset ring-blue-400 bg-blue-500/10/50' : ''}`}
+                    className={`bg-white/[0.06] min-h-[110px] p-1.5 group/cell relative transition hover:bg-blue-500/10 ${isToday ? 'ring-2 ring-inset ring-blue-300' : ''} ${dropTarget === dateStr ? 'ring-2 ring-inset ring-blue-400 bg-blue-500/10' : ''}`}
                     style={{ paddingTop: spanRowHeight + 6 }}
                     onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setDropTarget(dateStr); }}
                     onDragLeave={() => setDropTarget(null)}

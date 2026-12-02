@@ -238,7 +238,7 @@ export function ManualEntryModal({ open, onClose, onSaved, entry }: ManualProps)
           {form.client_name && (
             <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-blue-400 uppercase tracking-wider">Vybrany klient</span>
+                <span className="text-xs font-semibold text-blue-400 uppercase tracking-wider">Vybraný klient</span>
                 <button
                   onClick={() => setForm(f => ({ ...f, client_name: '', client_address: '', client_email: '', client_phone: '', client_ico: '', client_dic: '' }))}
                   className="text-xs text-slate-400 hover:text-red-400 transition"
@@ -252,7 +252,7 @@ export function ManualEntryModal({ open, onClose, onSaved, entry }: ManualProps)
                 {form.client_email && <span>{form.client_email}</span>}
                 {form.client_phone && <span>{form.client_phone}</span>}
                 {form.client_ico && <span>IČO: {form.client_ico}</span>}
-                {form.client_dic && <span>DIC: {form.client_dic}</span>}
+                {form.client_dic && <span>DIČ: {form.client_dic}</span>}
               </div>
             </div>
           )}

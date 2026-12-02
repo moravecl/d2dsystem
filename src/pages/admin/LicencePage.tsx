@@ -46,10 +46,10 @@ const planColors: Record<string, {
   pro: {
     border: 'border-blue-500/20',
     bg: 'bg-white/[0.06]',
-    badge: 'bg-blue-500/100/20 text-blue-400',
+    badge: 'bg-blue-500/20 text-blue-400',
     badgeText: 'Populární',
     button: 'bg-blue-600 text-white hover:bg-blue-700 shadow-md shadow-blue-500/20',
-    iconBg: 'bg-blue-500/100/20',
+    iconBg: 'bg-blue-500/20',
     iconColor: 'text-blue-400',
     highlight: true,
   },

@@ -127,7 +127,7 @@ export default function UnscheduledProjectsPanel({ open, onToggle, refreshKey }:
                   key={p.id}
                   draggable
                   onDragStart={e => handleDragStart(e, p.id)}
-                  className="flex items-start gap-2 p-2.5 rounded-lg border border-white/[0.06] bg-white/[0.04]/50 hover:bg-blue-500/100/10 hover:border-blue-200 cursor-grab active:cursor-grabbing transition group"
+                  className="flex items-start gap-2 p-2.5 rounded-lg border border-white/[0.06] bg-white/[0.04]/50 hover:bg-blue-500/10 hover:border-blue-200 cursor-grab active:cursor-grabbing transition group"
                 >
                   <GripVertical className="w-3.5 h-3.5 text-slate-300 group-hover:text-blue-400 shrink-0 mt-0.5" />
                   <div className="min-w-0 flex-1">

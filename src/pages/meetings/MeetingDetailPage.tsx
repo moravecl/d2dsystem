@@ -246,7 +246,7 @@ export default function MeetingDetailPage() {
               <FileDown className="w-4 h-4" />
             </button>
             {(meeting.created_by === user?.id || isAdmin) && (
-              <button onClick={handleDelete} className="p-2 rounded-xl hover:bg-red-500/100/10 text-slate-400 hover:text-red-500 transition" title="Smazat">
+              <button onClick={handleDelete} className="p-2 rounded-xl hover:bg-red-500/10 text-slate-400 hover:text-red-500 transition" title="Smazat">
                 <Trash2 className="w-4 h-4" />
               </button>
             )}

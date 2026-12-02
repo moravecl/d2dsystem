@@ -49,7 +49,7 @@ export default function EditorCatalogPanel({
     const map = new Map<string, Product[]>();
     for (const p of filtered) {
       const cat = categories.find((c) => c.id === p.category_id);
-      const key = cat?.name ?? 'Ostatni';
+      const key = cat?.name ?? 'Ostatní';
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(p);
     }

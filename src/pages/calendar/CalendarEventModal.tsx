@@ -274,7 +274,7 @@ export default function CalendarEventModal({ open, onClose, initialDate, initial
                     key={p.id}
                     type="button"
                     onClick={() => { setProjectId(p.id); setProjectSearch(p.label); }}
-                    className="w-full text-left px-3 py-2 text-sm hover:bg-blue-500/100/10 transition truncate"
+                    className="w-full text-left px-3 py-2 text-sm hover:bg-blue-500/10 transition truncate"
                   >
                     {p.label}
                   </button>
@@ -318,7 +318,7 @@ export default function CalendarEventModal({ open, onClose, initialDate, initial
                       key={p.id}
                       type="button"
                       onClick={() => { setAssignedTo(p.id); setUserSearch(p.label); }}
-                      className="w-full text-left px-3 py-2 text-sm hover:bg-blue-500/100/10 transition truncate"
+                      className="w-full text-left px-3 py-2 text-sm hover:bg-blue-500/10 transition truncate"
                     >
                       {p.label}
                     </button>
@@ -373,7 +373,7 @@ export default function CalendarEventModal({ open, onClose, initialDate, initial
                       key={p.id}
                       type="button"
                       onClick={() => { toggleAttendee(p.id); setUserSearch(''); }}
-                      className={`w-full text-left px-3 py-2 text-sm hover:bg-blue-500/100/10 transition truncate flex items-center justify-between ${
+                      className={`w-full text-left px-3 py-2 text-sm hover:bg-blue-500/10 transition truncate flex items-center justify-between ${
                         attendees.includes(p.id) ? 'bg-blue-500/10' : ''
                       }`}
                     >

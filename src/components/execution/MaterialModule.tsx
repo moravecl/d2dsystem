@@ -7,6 +7,7 @@ import { logAudit } from '../../lib/auditLog';
 import { extractPlannedQuoteItems } from '../../lib/quoteMaterials';
 import Modal from '../ui/Modal';
 import BulkMaterialModal from './BulkMaterialModal';
+import { foldText, sameName } from '../../lib/textFold';
 
 interface MaterialEntry {
   id: string;
@@ -152,16 +153,18 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
 
   useEffect(() => { loadData(); }, [loadData]);
 
-  const isUnplanned = (name: string) => !plannedItems.find(p => p.name === name);
+  const isUnplanned = (name: string) => !plannedItems.find(p => sameName(p.name, name));
 
   const findWarehouseItem = (productId: string | null, materialName: string): WarehouseItem | undefined => {
-    const byExactName = warehouseItems.find(w => w.name.toLowerCase() === materialName.toLowerCase());
+    // Porovnava se bez diakritiky: skladove polozky zalozene drive maji nazvy typu "Ramecek 2R - ...".
+    const wanted = foldText(materialName);
+    const byExactName = warehouseItems.find(w => foldText(w.name) === wanted);
     if (byExactName) return byExactName;
     if (productId) {
       const byProductExact = warehouseItems.filter(w => w.product_id === productId);
       if (byProductExact.length === 1) return byProductExact[0];
     }
-    return warehouseItems.find(w => materialName.toLowerCase().includes(w.name.toLowerCase()) || w.name.toLowerCase().includes(materialName.toLowerCase()));
+    return warehouseItems.find(w => { const n = foldText(w.name); return wanted.includes(n) || n.includes(wanted); });
   };
 
   const deductFromWarehouse = async (materialName: string, productId: string | null, qty: number, note: string) => {
@@ -170,7 +173,7 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
     if (!whItem) return;
     await supabase.from('warehouse_transactions').insert({
       item_id: whItem.id, project_id: projectId, type: 'out',
-      quantity: qty, note: note || `Spotreba: ${materialName}`, created_by: user.id,
+      quantity: qty, note: note || `Spotřeba: ${materialName}`, created_by: user.id,
     });
     await supabase.from('warehouse_items').update({
       quantity: Math.max(0, whItem.quantity - qty), updated_at: new Date().toISOString(),
@@ -183,7 +186,7 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
     if (!whItem) return;
     await supabase.from('warehouse_transactions').insert({
       item_id: whItem.id, project_id: projectId, type: 'in',
-      quantity: entry.actual_qty, note: `Storno spotreby: ${entry.material_name}`, created_by: user.id,
+      quantity: entry.actual_qty, note: `Storno spotřeby: ${entry.material_name}`, created_by: user.id,
     });
     const current = warehouseItems.find(w => w.id === whItem.id);
     const currentQty = current?.quantity ?? whItem.quantity;
@@ -197,7 +200,7 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
     const amount = qty * unitPrice;
     const { data: vp } = await supabase.from('viceprace').insert({
       project_id: projectId, title: `Vícepráce: ${name}`,
-      description: `Automaticky vytvořeno ze spotřeby materialu mimo plán`,
+      description: `Automaticky vytvořeno ze spotřeby materiálu mimo plán`,
       status: 'pending', requested_by: '', amount, created_by: user.id,
     }).select('id').maybeSingle();
     if (vp) {
@@ -219,7 +222,7 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
     if (!user || !addName.trim()) return;
     setSaving(true);
     const qty = parseFloat(addQty) || 0;
-    const planned = plannedItems.find(p => p.name === addName);
+    const planned = plannedItems.find(p => sameName(p.name, addName));
     const unitPrice = planned?.sellingPrice || (parseFloat(addPrice) || 0);
     const unplanned = isUnplanned(addName);
     const productId = addProductId || planned?.productId || null;
@@ -325,6 +328,14 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
 
   const { quoteGroupedData, overallCosts, overallProgress } = useMemo(() => {
     const quoteMap = new Map<string | null, Map<string, AggItem>>();
+    // Spotreba zapsana pod starsim nazvem bez diakritiky se priradi k teze polozce nabidky.
+    const getByName = (items: Map<string, AggItem>, name: string): AggItem | undefined => {
+      const exact = items.get(name);
+      if (exact) return exact;
+      const folded = foldText(name);
+      for (const [key, value] of items) if (foldText(key) === folded) return value;
+      return undefined;
+    };
 
     for (const p of plannedItems) {
       const productPP = p.productId ? (productPriceMap.get(p.productId) || 0) : 0;
@@ -350,7 +361,7 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
 
       let matched = false;
       for (const [, items] of quoteMap) {
-        const existing = items.get(e.material_name);
+        const existing = getByName(items, e.material_name);
         if (existing) {
           existing.actual += e.actual_qty;
           if (entryPP > 0 && existing.purchasePrice === 0) existing.purchasePrice = entryPP;
@@ -361,7 +372,7 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
       if (!matched) {
         if (!quoteMap.has(qId)) quoteMap.set(qId, new Map());
         const items = quoteMap.get(qId)!;
-        const existing = items.get(e.material_name);
+        const existing = getByName(items, e.material_name);
         if (existing) {
           existing.actual += e.actual_qty;
         } else {
@@ -485,7 +496,7 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
               <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Předpokládaňé náklady</span>
             </div>
             <p className="text-xl font-extrabold text-white tabular-nums">
-              {fmtPrice(overallCosts.expected)} Kc
+              {fmtPrice(overallCosts.expected)} Kč
             </p>
           </div>
 
@@ -495,7 +506,7 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
               <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Skutečné náklady</span>
             </div>
             <p className="text-xl font-extrabold text-white tabular-nums">
-              {fmtPrice(overallCosts.actual)} Kc
+              {fmtPrice(overallCosts.actual)} Kč
             </p>
           </div>
 
@@ -509,7 +520,7 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
               <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Odchylka</span>
             </div>
             <p className={`text-xl font-extrabold tabular-nums ${costDiff > 0 ? 'text-red-400' : costDiff < 0 ? 'text-emerald-400' : 'text-white'}`}>
-              {costDiff > 0 ? '+' : ''}{fmtPrice(costDiff)} Kc
+              {costDiff > 0 ? '+' : ''}{fmtPrice(costDiff)} Kč
             </p>
             <p className="text-[10px] text-slate-500 mt-0.5">
               {costDiffPct > 0 ? `${costDiffPct}% plánu` : 'Zatím bez dat'}
@@ -570,11 +581,11 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
                 </div>
                 {(expected > 0 || actual > 0) && (
                   <div className="flex items-center gap-3 text-[10px] font-bold tabular-nums">
-                    <span className="text-slate-400">{fmtPrice(expected)} Kc plán</span>
-                    <span className="text-slate-300">{fmtPrice(actual)} Kc skut.</span>
+                    <span className="text-slate-400">{fmtPrice(expected)} Kč plán</span>
+                    <span className="text-slate-300">{fmtPrice(actual)} Kč skut.</span>
                     {groupDiff !== 0 && (
                       <span className={groupDiff > 0 ? 'text-red-400' : 'text-emerald-400'}>
-                        {groupDiff > 0 ? '+' : ''}{fmtPrice(groupDiff)} Kc
+                        {groupDiff > 0 ? '+' : ''}{fmtPrice(groupDiff)} Kč
                       </span>
                     )}
                   </div>
@@ -645,8 +656,8 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
                                 </div>
                               ) : <span className="text-[10px] text-slate-400">-</span>}
                             </td>
-                            <td className="px-4 py-2 text-right text-slate-400 tabular-nums">{expectedCost > 0 ? `${fmtPrice(expectedCost)} Kc` : '-'}</td>
-                            <td className="px-4 py-2 text-right font-semibold text-slate-300 tabular-nums">{actualCost > 0 ? `${fmtPrice(actualCost)} Kc` : '-'}</td>
+                            <td className="px-4 py-2 text-right text-slate-400 tabular-nums">{expectedCost > 0 ? `${fmtPrice(expectedCost)} Kč` : '-'}</td>
+                            <td className="px-4 py-2 text-right font-semibold text-slate-300 tabular-nums">{actualCost > 0 ? `${fmtPrice(actualCost)} Kč` : '-'}</td>
                             <td className={`px-4 py-2 text-right font-extrabold tabular-nums ${costDelta > 0 ? 'text-red-400' : costDelta < 0 ? 'text-emerald-400' : 'text-slate-500'}`}>
                               {costDelta !== 0 ? `${costDelta > 0 ? '+' : ''}${fmtPrice(costDelta)}` : '-'}
                             </td>
@@ -703,7 +714,7 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
                   {e.note && <span className="text-slate-400 ml-2">&middot; {e.note}</span>}
                 </div>
                 <span className="text-[10px] font-bold text-slate-300 shrink-0 tabular-nums">
-                  {fmtPrice(entryCost)} Kc
+                  {fmtPrice(entryCost)} Kč
                 </span>
                 <span className="text-[10px] text-slate-500 shrink-0">
                   {new Date(e.created_at).toLocaleDateString('cs-CZ')}
@@ -774,7 +785,7 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
                 value={addName}
                 onChange={(e) => {
                   setAddName(e.target.value);
-                  const pi = activeQuotePlanned.find(p => p.name === e.target.value);
+                  const pi = activeQuotePlanned.find(p => sameName(p.name, e.target.value));
                   if (pi) {
                     setAddUnit(pi.unit);
                     setAddPrice(String(pi.sellingPrice));
@@ -823,7 +834,7 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
                   >
                     <span className="flex-1 font-medium text-slate-300 truncate">{p.name}</span>
                     <span className="text-slate-500 shrink-0">{p.brand}</span>
-                    <span className="font-bold text-slate-300 shrink-0">{Math.round(p.price).toLocaleString('cs-CZ')} Kc</span>
+                    <span className="font-bold text-slate-300 shrink-0">{Math.round(p.price).toLocaleString('cs-CZ')} Kč</span>
                   </button>
                 ))}
                 {filteredCatalog.length === 0 && (

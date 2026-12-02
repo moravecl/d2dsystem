@@ -155,7 +155,7 @@ export default function FvQuoteExportModal({ catalog, config, roofs, roofSnapsho
       items.push({
         id: crypto.randomUUID(),
         code: '',
-        name: 'Dotace NZU (odpočet)',
+        name: 'Dotace NZÚ (odpočet)',
         unit: 'paušál',
         quantity: 1,
         sellingPrice: -subsidyCzk,
@@ -270,7 +270,7 @@ export default function FvQuoteExportModal({ catalog, config, roofs, roofSnapsho
                   <FileDown className={`w-4 h-4 ${includeSubsidy ? 'text-emerald-400' : 'text-slate-400'}`} />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-extrabold text-white">Dotace NZU</div>
+                  <div className="text-sm font-extrabold text-white">Dotace NZÚ</div>
                   <div className="text-[10px] text-slate-500 mt-0.5">Odpočet dotace z celkové ceny</div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">

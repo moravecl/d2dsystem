@@ -286,6 +286,12 @@ export default function PublicConfiguratorPage() {
                 subsidies={subsidies}
                 emailSent={emailSent}
                 showResultPrices={config.show_result_prices}
+                onReset={() => {
+                  try {
+                    localStorage.removeItem(storageKey);
+                    localStorage.removeItem(storageStepKey);
+                  } catch { /* úložiště nemusí být dostupné */ }
+                }}
               />
             ) : (() => {
               const StepComponent = MIDDLE_STEPS[currentStep.id];

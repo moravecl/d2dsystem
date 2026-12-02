@@ -198,7 +198,7 @@ export function buildSchematicSummary(params: BuildSchematicSummaryParams): Sche
       rowWarnings.push({
         type: 'no_assignment',
         severity: 'warning',
-        message: `${elType.name} nemá přiřazeny produkt`,
+        message: `${elType.name} nemá přiřazený produkt`,
         elementId: element.id,
         elementTypeId: element.element_type_id,
       });
@@ -470,7 +470,7 @@ function buildFrameAndModuleRows(params: BuildFrameParams): {
           rowWarnings.push({
             type: 'no_mapping',
             severity: 'warning',
-            message: `Modul "${moduleName}" nemá přiřazeny produkt v řadě "${dsProduct.name}"`,
+            message: `Modul "${moduleName}" nemá přiřazený produkt v řadě "${dsProduct.name}"`,
           });
         }
 
@@ -567,15 +567,15 @@ export function schematicSummaryToQuoteSections(
 
   const CATEGORY_LABELS: Record<string, string> = {
     elektro: 'Elektroinstalace',
-    data: 'Datove rozvody',
-    camera: 'Kamerovy system',
-    eps: 'Zabezpeceni EPS',
-    hvac: 'Topeni a klimatizace',
+    data: 'Datové rozvody',
+    camera: 'Kamerový systém',
+    eps: 'Zabezpečení EPS',
+    hvac: 'Topení a klimatizace',
     water: 'Vodovod a kanalizace',
     gas: 'Plynovod',
     slaboproud: 'Slaboproud',
     smart: 'Smart Home',
-    other: 'Ostatni',
+    other: 'Ostatní',
   };
 
   const CATEGORY_TRADE: Record<string, string> = {
@@ -598,7 +598,7 @@ export function schematicSummaryToQuoteSections(
       quoteWarnings.push({
         type: 'unassigned_element',
         severity: 'warning',
-        message: `${row.elementTypeName} (${row.quantity} ks) nemá přiřazeny produkt`,
+        message: `${row.elementTypeName} (${row.quantity} ks) nemá přiřazený produkt`,
       });
       continue;
     }
@@ -661,7 +661,7 @@ export function schematicSummaryToQuoteSections(
         const brandPrefix = frame.designSeriesBrand ? `${frame.designSeriesBrand} ` : '';
         const orientLabel = frame.frameSize > 1 ? (frame.orientation === 'horizontal' ? ' H' : ' V') : '';
         const colorSuffix = frame.colorName ? ` - ${frame.colorName}` : '';
-        name = `Ramecek ${frame.frameSize}R${orientLabel}${colorSuffix} - ${brandPrefix}${frame.designSeriesName}`;
+        name = `Rámeček ${frame.frameSize}R${orientLabel}${colorSuffix} - ${brandPrefix}${frame.designSeriesName}`;
       }
 
       frameModuleItems.push({
@@ -681,7 +681,7 @@ export function schematicSummaryToQuoteSections(
         quoteWarnings.push({
           type: 'unassigned_element',
           severity: 'warning',
-          message: `Modul "${mod.moduleName}" v řadě "${mod.designSeriesName}" nemá přiřazeny produkt`,
+          message: `Modul "${mod.moduleName}" v řadě "${mod.designSeriesName}" nemá přiřazený produkt`,
         });
         continue;
       }
@@ -704,7 +704,7 @@ export function schematicSummaryToQuoteSections(
     if (frameModuleItems.length > 0) {
       sections.push({
         id: crypto.randomUUID(),
-        name: 'Viceramecky a moduly',
+        name: 'Vícerámečky a moduly',
         items: mergeQuoteItems(frameModuleItems),
         trade: 'electric',
         icon: 'grid',

@@ -246,7 +246,7 @@ export default function VicepraceTab({ projectId, profiles = [] }: Props) {
   const exportItem = (item: Viceprace) => {
     if (!item.items || item.items.length === 0) return;
     downloadCsv(
-      item.items.map(li => ({ Polozka: li.name, Jednotka: li.unit, Mnozstvi: li.quantity, Jednotkova_cena: li.unit_price, Celkem: li.total_price })),
+      item.items.map(li => ({ Položka: li.name, Jednotka: li.unit, Množství: li.quantity, 'Jednotková cena': li.unit_price, Celkem: li.total_price })),
       `viceprace_${item.title.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}`
     );
   };
@@ -414,7 +414,7 @@ export default function VicepraceTab({ projectId, profiles = [] }: Props) {
                       Celkem bez DPH:
                     </td>
                     <td className="px-2 py-2.5 text-right text-sm font-extrabold text-white">
-                      {fmt(lineTotal)} Kc
+                      {fmt(lineTotal)} Kč
                     </td>
                     <td></td>
                   </tr>
@@ -425,7 +425,7 @@ export default function VicepraceTab({ projectId, profiles = [] }: Props) {
 
           <div className="flex items-center justify-between pt-4 border-t border-white/[0.08]">
             <div className="text-sm font-extrabold text-white">
-              Celkem: {fmt(lineTotal)} Kc
+              Celkem: {fmt(lineTotal)} Kč
             </div>
             <div className="flex items-center gap-3">
               <button
@@ -453,12 +453,12 @@ export default function VicepraceTab({ projectId, profiles = [] }: Props) {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white/[0.06] rounded-xl border border-white/[0.08] p-4">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Celkem schváleno</div>
-          <div className="text-xl font-extrabold text-emerald-400 mt-1">{fmt(totalApproved)} Kc</div>
+          <div className="text-xl font-extrabold text-emerald-400 mt-1">{fmt(totalApproved)} Kč</div>
           <div className="text-xs text-slate-400 mt-0.5">{items.filter(i => i.status === 'approved' || i.status === 'completed').length} položek</div>
         </div>
         <div className="bg-white/[0.06] rounded-xl border border-white/[0.08] p-4">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Čeká na schválení</div>
-          <div className="text-xl font-extrabold text-amber-400 mt-1">{fmt(totalPending)} Kc</div>
+          <div className="text-xl font-extrabold text-amber-400 mt-1">{fmt(totalPending)} Kč</div>
           <div className="text-xs text-slate-400 mt-0.5">{items.filter(i => i.status === 'pending').length} položek</div>
         </div>
         <div className="flex items-center justify-center">
@@ -505,7 +505,7 @@ export default function VicepraceTab({ projectId, profiles = [] }: Props) {
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-lg font-extrabold text-white">{fmt(item.amount)} Kc</div>
+                    <div className="text-lg font-extrabold text-white">{fmt(item.amount)} Kč</div>
                     <div className="flex items-center gap-1 mt-2 justify-end">
                       {item.status === 'pending' && isAdmin && (
                         <>
@@ -550,15 +550,15 @@ export default function VicepraceTab({ projectId, profiles = [] }: Props) {
                             <td className="py-2 pr-3 font-medium text-slate-300">{li.name}</td>
                             <td className="py-2 pr-3 text-slate-500">{li.unit}</td>
                             <td className="py-2 pr-3 text-right text-slate-300">{li.quantity}</td>
-                            <td className="py-2 pr-3 text-right text-slate-300">{fmt(li.unit_price)} Kc</td>
-                            <td className="py-2 text-right font-bold text-white">{fmt(li.total_price)} Kc</td>
+                            <td className="py-2 pr-3 text-right text-slate-300">{fmt(li.unit_price)} Kč</td>
+                            <td className="py-2 text-right font-bold text-white">{fmt(li.total_price)} Kč</td>
                           </tr>
                         ))}
                       </tbody>
                       <tfoot>
                         <tr className="border-t border-white/[0.08]">
                           <td colSpan={4} className="pt-2 text-right font-bold text-slate-300 pr-3">Celkem:</td>
-                          <td className="pt-2 text-right font-extrabold text-white">{fmt(item.amount)} Kc</td>
+                          <td className="pt-2 text-right font-extrabold text-white">{fmt(item.amount)} Kč</td>
                         </tr>
                       </tfoot>
                     </table>
@@ -686,7 +686,7 @@ function VicepraceProductPicker({
                   </div>
                   {p.price > 0 && (
                     <span className="text-xs font-bold text-blue-400 shrink-0">
-                      {Math.round(p.price).toLocaleString('cs-CZ')} Kc
+                      {Math.round(p.price).toLocaleString('cs-CZ')} Kč
                     </span>
                   )}
                 </button>

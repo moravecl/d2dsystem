@@ -447,7 +447,7 @@ export default function SummaryModal({
               <FileText className="w-8 h-8 text-slate-300" />
             </div>
             <h3 className="text-lg font-extrabold text-white">{`Zatím prázdno`}</h3>
-            <p className="text-slate-500 text-sm max-w-sm mx-auto mt-2">{`Vyber položky a umístuj je do půdorysu.`}</p>
+            <p className="text-slate-500 text-sm max-w-sm mx-auto mt-2">{`Vyber položky a umisťuj je do půdorysu.`}</p>
           </div>
         ) : (
           <div className="space-y-7 print:space-y-4">

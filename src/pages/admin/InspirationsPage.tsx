@@ -62,29 +62,29 @@ export default function InspirationsPage() {
  <h1 className="text-2xl font-extrabold text-white">Inspirace</h1>
  <p className="text-sm text-slate-400 mt-1">{items.length} článků celkem</p>
  </div>
- <button onClick={openNew} className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-extrabold hover:bg-blue-500/100/100 transition flex items-center gap-2">
+ <button onClick={openNew} className="bg-blue-600 text-white px-5 py-2.5 rounded-xl font-extrabold hover:bg-blue-500 transition flex items-center gap-2">
  <Plus className="w-4 h-4"/> Nový článek
  </button>
  </div>
 
  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
  {items.map((item) => (
- <div key={item.id} className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] overflow-hidden group hover:bg-white/[0.06]/[0.04] transition">
+ <div key={item.id} className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] overflow-hidden group hover:bg-white/[0.04] transition">
  {item.cover_image ? (
  <img src={item.cover_image} alt=""className="w-full h-40 object-cover"/>
  ) : (
- <div className="w-full h-40 bg-white/[0.06]/[0.04] flex items-center justify-center">
+ <div className="w-full h-40 bg-white/[0.04] flex items-center justify-center">
  <span className="text-4xl font-extrabold text-slate-400">?</span>
  </div>
  )}
  <div className="p-5">
  <div className="flex items-center gap-2 mb-2">
  {item.is_published ? (
- <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/100/15 text-emerald-300 border border-emerald-500/25">
+ <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
  <Eye className="w-3 h-3"/> Publikováno
  </span>
  ) : (
- <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/100/15 text-amber-300 border border-amber-500/25">
+ <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-500/15 text-amber-300 border border-amber-500/25">
  <EyeOff className="w-3 h-3"/> Koncept
  </span>
  )}
@@ -98,13 +98,13 @@ export default function InspirationsPage() {
  {item.excerpt && <p className="text-xs text-slate-400 line-clamp-2">{item.excerpt}</p>}
 
  <div className="flex items-center gap-2 mt-4 pt-3 border-t border-white/[0.06]">
- <button onClick={() => openEdit(item)} className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white/[0.06]/[0.04] text-sm font-extrabold text-slate-300 hover:bg-blue-500/100/100/15 hover:text-blue-300 transition">
+ <button onClick={() => openEdit(item)} className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-white/[0.04] text-sm font-extrabold text-slate-300 hover:bg-blue-500/15 hover:text-blue-300 transition">
  <Pencil className="w-3.5 h-3.5"/> Upravit
  </button>
- <button onClick={() => togglePublish(item)} className="p-2 rounded-xl hover:bg-white/[0.06]/[0.07] transition"title={item.is_published ? 'Skryt' : 'Publikovat'}>
+ <button onClick={() => togglePublish(item)} className="p-2 rounded-xl hover:bg-white/[0.07] transition"title={item.is_published ? 'Skrýt' : 'Publikovat'}>
  {item.is_published ? <EyeOff className="w-4 h-4 text-amber-400"/> : <Eye className="w-4 h-4 text-emerald-400"/>}
  </button>
- <button onClick={() => handleDelete(item.id)} className="p-2 rounded-xl hover:bg-red-500/100/100/15 transition">
+ <button onClick={() => handleDelete(item.id)} className="p-2 rounded-xl hover:bg-red-500/15 transition">
  <Trash2 className="w-4 h-4 text-red-400"/>
  </button>
  </div>

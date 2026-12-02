@@ -20,7 +20,7 @@ interface EmailTemplate {
 }
 
 const CATEGORIES = [
- { value: 'general', label: 'Obecne' },
+ { value: 'general', label: 'Obecné' },
  { value: 'project', label: 'Projekt' },
  { value: 'invoice', label: 'Fakturace' },
  { value: 'client', label: 'Klient' },
@@ -28,10 +28,10 @@ const CATEGORIES = [
 ];
 
 const CATEGORY_COLORS: Record<string, string> = {
- general: 'bg-white/[0.04]0/15 text-slate-300 border-slate-500/25',
- project: 'bg-blue-500/100/15 text-blue-300 border-blue-500/25',
- invoice: 'bg-emerald-500/100/15 text-emerald-300 border-emerald-500/25',
- client: 'bg-amber-500/100/15 text-amber-300 border-amber-500/25',
+ general: 'bg-slate-500/15 text-slate-300 border-slate-500/25',
+ project: 'bg-blue-500/15 text-blue-300 border-blue-500/25',
+ invoice: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25',
+ client: 'bg-amber-500/15 text-amber-300 border-amber-500/25',
  notification: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/25',
 };
 
@@ -182,7 +182,7 @@ export default function EmailTemplatesPage() {
  </div>
  <button
  onClick={openCreate}
- className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-xl hover:bg-blue-500/100/100 transition"
+ className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-xl hover:bg-blue-500 transition"
  >
  <Plus className="w-4 h-4"/>
  Nová šablona
@@ -196,13 +196,13 @@ export default function EmailTemplatesPage() {
  value={search}
  onChange={(e) => setSearch(e.target.value)}
  placeholder="Hledat šablony..."
- className="w-full pl-10 pr-4 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 outline-none transition"
+ className="w-full pl-10 pr-4 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 outline-none transition"
  />
  </div>
  <select
  value={filterCategory}
  onChange={(e) => setFilterCategory(e.target.value)}
- className="px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 outline-none transition"
+ className="px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 outline-none transition"
  >
  <option value="">Všechny kategorie</option>
  {CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
@@ -219,7 +219,7 @@ export default function EmailTemplatesPage() {
  <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] overflow-hidden">
  <table className="w-full">
  <thead>
- <tr className="bg-white/[0.06]/[0.04]">
+ <tr className="bg-white/[0.04]">
  <th className="text-left px-5 py-3 text-xs font-bold text-slate-500 uppercase">Název</th>
  <th className="text-left px-5 py-3 text-xs font-bold text-slate-500 uppercase">Předmět</th>
  <th className="text-left px-5 py-3 text-xs font-bold text-slate-500 uppercase">Kategorie</th>
@@ -229,7 +229,7 @@ export default function EmailTemplatesPage() {
  </thead>
  <tbody className="divide-y divide-white/[0.06]">
  {filtered.map((tpl) => (
- <tr key={tpl.id} className="hover:bg-white/[0.06]/[0.04] transition">
+ <tr key={tpl.id} className="hover:bg-white/[0.04] transition">
  <td className="px-5 py-3">
  <span className="text-sm font-semibold text-white">{tpl.name}</span>
  </td>
@@ -246,16 +246,16 @@ export default function EmailTemplatesPage() {
  </td>
  <td className="px-5 py-3">
  <div className="flex items-center justify-end gap-1">
- <button onClick={() => setPreviewTemplate(tpl)} className="p-1.5 rounded-lg hover:bg-white/[0.06]/[0.07] text-slate-400 hover:text-slate-300 transition"title="Náhled">
+ <button onClick={() => setPreviewTemplate(tpl)} className="p-1.5 rounded-lg hover:bg-white/[0.07] text-slate-400 hover:text-slate-300 transition"title="Náhled">
  <Eye className="w-4 h-4"/>
  </button>
- <button onClick={() => handleDuplicate(tpl)} className="p-1.5 rounded-lg hover:bg-white/[0.06]/[0.07] text-slate-400 hover:text-slate-300 transition"title="Duplikovat">
+ <button onClick={() => handleDuplicate(tpl)} className="p-1.5 rounded-lg hover:bg-white/[0.07] text-slate-400 hover:text-slate-300 transition"title="Duplikovat">
  <Copy className="w-4 h-4"/>
  </button>
- <button onClick={() => openEdit(tpl)} className="p-1.5 rounded-lg hover:bg-blue-500/100/100/15 text-slate-400 hover:text-blue-400 transition"title="Upravit">
+ <button onClick={() => openEdit(tpl)} className="p-1.5 rounded-lg hover:bg-blue-500/15 text-slate-400 hover:text-blue-400 transition"title="Upravit">
  <Edit2 className="w-4 h-4"/>
  </button>
- <button onClick={() => handleDelete(tpl.id)} className="p-1.5 rounded-lg hover:bg-red-500/100/100/15 text-slate-400 hover:text-red-400 transition"title="Smazat">
+ <button onClick={() => handleDelete(tpl.id)} className="p-1.5 rounded-lg hover:bg-red-500/15 text-slate-400 hover:text-red-400 transition"title="Smazat">
  <Trash2 className="w-4 h-4"/>
  </button>
  </div>
@@ -274,10 +274,10 @@ export default function EmailTemplatesPage() {
  size="xl"
  footer={
  <>
- <button onClick={() => setShowModal(false)} className="px-4 py-2 text-sm font-semibold text-slate-400 hover:bg-white/[0.06]/[0.07] rounded-xl transition">
+ <button onClick={() => setShowModal(false)} className="px-4 py-2 text-sm font-semibold text-slate-400 hover:bg-white/[0.07] rounded-xl transition">
  Zrušit
  </button>
- <button onClick={handleSave} disabled={saving} className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-xl hover:bg-blue-500/100/100 transition disabled:opacity-50">
+ <button onClick={handleSave} disabled={saving} className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-xl hover:bg-blue-500 transition disabled:opacity-50">
  {saving ? 'Ukládám...' : editing ? 'Uložit změny' : 'Vytvořit'}
  </button>
  </>
@@ -291,7 +291,7 @@ export default function EmailTemplatesPage() {
  value={form.name}
  onChange={(e) => setForm({ ...form, name: e.target.value })}
  placeholder="Např. Potvrzení objednávky"
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 outline-none transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 outline-none transition"
  />
  </div>
  <div>
@@ -299,7 +299,7 @@ export default function EmailTemplatesPage() {
  <select
  value={form.category}
  onChange={(e) => setForm({ ...form, category: e.target.value })}
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 outline-none transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 outline-none transition"
  >
  {CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
  </select>
@@ -312,7 +312,7 @@ export default function EmailTemplatesPage() {
  value={form.subject}
  onChange={(e) => setForm({ ...form, subject: e.target.value })}
  placeholder="Předmět s podporou {{zástupných_znaku}}"
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 outline-none transition"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 outline-none transition"
  />
  </div>
 
@@ -324,19 +324,19 @@ export default function EmailTemplatesPage() {
  className="flex items-center gap-1.5 text-xs font-medium text-blue-400 hover:text-blue-300 transition"
  >
  <Code className="w-3.5 h-3.5"/>
- {showPlaceholders ? 'Skryt zastupne znaky' : 'Zobrazit zastupne znaky'}
+ {showPlaceholders ? 'Skrýt zástupné znaky' : 'Zobrazit zástupné znaky'}
  </button>
  </div>
 
  {showPlaceholders && (
- <div className="mb-3 p-3 bg-white/[0.06]/[0.04] rounded-xl border border-white/[0.08]">
+ <div className="mb-3 p-3 bg-white/[0.04] rounded-xl border border-white/[0.08]">
  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">Kliknutím vložíte do těla emailu</div>
  <div className="flex flex-wrap gap-1.5">
  {PLACEHOLDER_REGISTRY.map((p) => (
  <button
  key={p.key}
  onClick={() => insertPlaceholder(p.key)}
- className="text-[11px] font-mono px-2 py-1 rounded-lg bg-white/[0.06]/[0.06] border border-white/10 text-slate-400 hover:bg-blue-500/100/100/15 hover:border-blue-500/25 hover:text-blue-300 transition"
+ className="text-[11px] font-mono px-2 py-1 rounded-lg bg-white/[0.06] border border-white/10 text-slate-400 hover:bg-blue-500/15 hover:border-blue-500/25 hover:text-blue-300 transition"
  title={p.description}
  >
  {`{{${p.key}}}`}
@@ -351,7 +351,7 @@ export default function EmailTemplatesPage() {
  onChange={(e) => setForm({ ...form, body_html: e.target.value })}
  rows={12}
  placeholder="<h1>Dobrý den {{client.name}},</h1><p>Váš projekt {{project.name}} ...</p>"
- className="w-full px-3.5 py-2.5 text-sm font-mono border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 outline-none transition resize-y"
+ className="w-full px-3.5 py-2.5 text-sm font-mono border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 outline-none transition resize-y"
  />
  </div>
 
@@ -362,7 +362,7 @@ export default function EmailTemplatesPage() {
  onChange={(e) => setForm({ ...form, body_text: e.target.value })}
  rows={4}
  placeholder="Plaintext verze emailu..."
- className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06]/[0.06] text-white placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 outline-none transition resize-y"
+ className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 outline-none transition resize-y"
  />
  </div>
  </div>
@@ -376,12 +376,12 @@ export default function EmailTemplatesPage() {
  >
  {previewTemplate && (
  <div className="space-y-4">
- <div className="p-3 bg-white/[0.06]/[0.04] rounded-xl border border-white/[0.08]">
+ <div className="p-3 bg-white/[0.04] rounded-xl border border-white/[0.08]">
  <div className="text-xs font-semibold text-slate-500 mb-1">Předmět:</div>
  <div className="text-sm font-medium text-white">{previewTemplate.subject}</div>
  </div>
  <div className="border border-white/[0.08] rounded-xl overflow-hidden">
- <div className="bg-white/[0.06]/[0.04] px-4 py-2 border-b border-white/[0.08]">
+ <div className="bg-white/[0.04] px-4 py-2 border-b border-white/[0.08]">
  <span className="text-xs font-semibold text-slate-500">HTML náhled</span>
  </div>
  <div
@@ -390,11 +390,11 @@ export default function EmailTemplatesPage() {
  />
  </div>
  {previewTemplate.placeholders_used.length > 0 && (
- <div className="p-3 bg-white/[0.06]/[0.04] rounded-xl">
+ <div className="p-3 bg-white/[0.04] rounded-xl">
  <div className="text-xs font-semibold text-slate-500 mb-2">Použité zástupné znaky:</div>
  <div className="flex flex-wrap gap-1.5">
  {previewTemplate.placeholders_used.map(p => (
- <span key={p} className="text-[11px] font-mono px-2 py-0.5 rounded bg-white/[0.06]/[0.06] border border-white/10 text-slate-400">
+ <span key={p} className="text-[11px] font-mono px-2 py-0.5 rounded bg-white/[0.06] border border-white/10 text-slate-400">
  {`{{${p}}}`}
  </span>
  ))}

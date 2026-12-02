@@ -126,7 +126,7 @@ export default function AutomationsPage() {
  const handleToggle = async (id: string, isActive: boolean) => {
  await supabase.from('automations').update({ is_active: !isActive, updated_at: new Date().toISOString() }).eq('id', id);
  setAutomations(prev => prev.map(a => a.id === id ? { ...a, is_active: !isActive } : a));
- toast(isActive ? 'Automatizace deaktivovana.' : 'Automatizace aktivovana.', 'info');
+ toast(isActive ? 'Automatizace deaktivována.' : 'Automatizace aktivována.', 'info');
  };
 
  const handleDelete = async (id: string) => {
@@ -340,14 +340,14 @@ export default function AutomationsPage() {
  </button>
  <button
  onClick={() => openEdit(auto)}
- className="p-2 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/100/10 transition"
+ className="p-2 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition"
  title="Upravit"
  >
  <Edit2 className="w-4 h-4"/>
  </button>
  <button
  onClick={() => handleDelete(auto.id)}
- className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/100/10 transition"
+ className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition"
  title="Smazat"
  >
  <Trash2 className="w-4 h-4"/>

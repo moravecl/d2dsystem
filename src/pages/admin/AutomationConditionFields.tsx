@@ -69,7 +69,7 @@ export default function AutomationConditionFields({
  return (
  <div className="space-y-3">
  <div>
- <label className={labelClass}>Počet dni před termínem</label>
+ <label className={labelClass}>Počet dní před termínem</label>
  <input
  type="number"
  min={1}
@@ -102,7 +102,7 @@ export default function AutomationConditionFields({
  return (
  <div className="space-y-3">
  <div>
- <label className={labelClass}>Počet dni po termínu (volitelné, 0 = hned)</label>
+ <label className={labelClass}>Počet dní po termínu (volitelné, 0 = hned)</label>
  <input
  type="number"
  min={0}
@@ -188,10 +188,10 @@ export default function AutomationConditionFields({
 
  if (triggerEvent === 'open_too_long' || triggerEvent === 'no_activity' || triggerEvent === 'approval_pending') {
  const label = triggerEvent === 'no_activity'
- ? 'Pocet dni bez aktivity'
+ ? 'Počet dní bez aktivity'
  : triggerEvent === 'approval_pending'
- ? 'Pocet dni cekani na schvaleni'
- : 'Pocet dni od nahlaseni';
+ ? 'Počet dní čekání na schválení'
+ : 'Počet dní od nahlášení';
  return (
  <div>
  <label className={labelClass}>{label}</label>
@@ -210,7 +210,7 @@ export default function AutomationConditionFields({
  if (triggerEvent === 'amount_threshold') {
  return (
  <div>
- <label className={labelClass}>Částka přesahuje (Kc)</label>
+ <label className={labelClass}>Částka přesahuje (Kč)</label>
  <input
  type="number"
  min={0}
@@ -272,7 +272,7 @@ export default function AutomationConditionFields({
  if (triggerEvent === 'low_stock') {
  return (
  <p className="text-[10px] text-blue-500 font-extrabold">
- Spustí se když množství na skladě klesne pod nastavené minimum u dane položky.
+ Spustí se když množství na skladě klesne pod nastavené minimum u dané položky.
  </p>
  );
  }
@@ -296,7 +296,7 @@ export default function AutomationConditionFields({
  if (triggerEvent === 'paid') {
  return (
  <p className="text-[10px] text-blue-500 font-extrabold">
- Spustí se jakmile je faktura označena jako plne uhrazena.
+ Spustí se jakmile je faktura označena jako plně uhrazena.
  </p>
  );
  }

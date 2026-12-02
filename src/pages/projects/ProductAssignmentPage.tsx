@@ -190,11 +190,11 @@ export default function ProductAssignmentPage() {
       if (groupMode === 'type') {
         const elType = getTypeById(el.element_type_id);
         key = el.element_type_id;
-        label = elType?.name ?? 'Neznamy typ';
+        label = elType?.name ?? 'Neznámý typ';
         color = elType ? getCategoryColor(elType.category) : '#6b7280';
       } else if (groupMode === 'room') {
         key = el.room_id ?? '__no_room__';
-        label = el.room_id ? (roomMap.get(el.room_id) ?? 'Neznama mistnost') : 'Bez mistnosti';
+        label = el.room_id ? (roomMap.get(el.room_id) ?? 'Neznámá místnost') : 'Bez místnosti';
         color = '#14b8a6';
       } else {
         const elType = getTypeById(el.element_type_id);
@@ -653,7 +653,7 @@ export default function ProductAssignmentPage() {
                     : 'bg-white/[0.06] text-slate-400 hover:text-white hover:bg-white/[0.08]'
                 }`}
               >
-                {mode === 'type' ? 'Typ' : mode === 'room' ? 'Mistnost' : 'Kategorie'}
+                {mode === 'type' ? 'Typ' : mode === 'room' ? 'Místnost' : 'Kategorie'}
               </button>
             ))}
           </div>
@@ -823,7 +823,7 @@ export default function ProductAssignmentPage() {
               </div>
               <div>
                 <h3 className="font-extrabold text-white">Automaticky generované rámečky</h3>
-                <p className="text-xs text-slate-400">Na základě vícerámečku a designových rad</p>
+                <p className="text-xs text-slate-400">Na základě vícerámečků a designových řad</p>
               </div>
             </div>
 
@@ -840,7 +840,7 @@ export default function ProductAssignmentPage() {
 
             <div className="space-y-1.5">
               {framePreview.frames.map((frame, i) => {
-                const orientLabel = frame.frameSize > 1 ? (frame.orientation === 'horizontal' ? 'vodorovny' : 'svisly') : '';
+                const orientLabel = frame.frameSize > 1 ? (frame.orientation === 'horizontal' ? 'vodorovný' : 'svislý') : '';
                 const brandLabel = frame.seriesBrand ? `${frame.seriesBrand} ` : '';
                 return (
                   <div
@@ -1005,7 +1005,7 @@ export default function ProductAssignmentPage() {
                         </div>
                         <div className="text-right shrink-0">
                           <div className="text-sm font-bold text-white">
-                            {product.price?.toLocaleString('cs-CZ')} Kc
+                            {product.price?.toLocaleString('cs-CZ')} Kč
                           </div>
                         </div>
                         <ArrowRight className="w-4 h-4 text-slate-500" />

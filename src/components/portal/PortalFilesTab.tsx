@@ -183,8 +183,8 @@ export default function PortalFilesTab({ projectId }: { projectId: string }) {
         <div className="bg-amber-500/10 border border-amber-200 rounded-xl p-4 flex items-center gap-3">
           <Shield className="w-5 h-5 text-amber-400 shrink-0" />
           <div>
-            <div className="text-sm font-bold text-amber-800">{pendingCount} {pendingCount === 1 ? 'dokument ceka' : 'dokumentu ceka'} na vaše schválení</div>
-            <div className="text-xs text-amber-400">Prosím zkontrolujte a schvalte ci zamítnete dokumenty</div>
+            <div className="text-sm font-bold text-amber-800">{pendingCount} {pendingCount === 1 ? 'dokument čeká' : pendingCount < 5 ? 'dokumenty čekají' : 'dokumentů čeká'} na vaše schválení</div>
+            <div className="text-xs text-amber-400">Prosím zkontrolujte a schvalte či zamítněte dokumenty</div>
           </div>
         </div>
       )}

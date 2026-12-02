@@ -76,7 +76,7 @@ export default function PdfViewerModal({ url, title, onClose }: Props) {
             <a
               href={url}
               download
-              className="p-2 rounded-lg hover:bg-blue-500/100/10 text-slate-400 hover:text-blue-400 transition"
+              className="p-2 rounded-lg hover:bg-blue-500/10 text-slate-400 hover:text-blue-400 transition"
               title="Stáhnout"
             >
               <Download className="w-4 h-4" />
@@ -90,7 +90,7 @@ export default function PdfViewerModal({ url, title, onClose }: Props) {
             </button>
             <button
               onClick={onClose}
-              className="p-2 rounded-lg hover:bg-red-500/100/10 text-slate-400 hover:text-red-500 transition"
+              className="p-2 rounded-lg hover:bg-red-500/10 text-slate-400 hover:text-red-500 transition"
               title="Zavřít"
             >
               <X className="w-4 h-4" />

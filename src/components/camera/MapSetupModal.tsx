@@ -241,7 +241,7 @@ export default function MapSetupModal({ lat, lon, name, onConfirm, onCancel }: P
           <div className="text-xs text-slate-400">
             <span className="font-bold text-slate-300">{mpp.toFixed(2)} m/px</span>
             <span className="mx-2">|</span>
-            Posunete mapu a pak zamknete
+            Posuňte mapu a pak ji zamkněte
           </div>
           <div className="flex items-center gap-2">
             <button onClick={onCancel} className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-400 hover:text-white transition">

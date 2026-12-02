@@ -21,7 +21,7 @@ function fmtNum(n: number): string {
 
 const DETECTOR_TYPE_LABELS: Record<string, string> = {
   smoke: 'Detektor kou\u0159e', heat: 'Tepeln\u00fd detektor', smoke_heat: 'Kombinovan\u00fd detektor',
-  linear: 'Line\u00e1rn\u00ed detektor', manual_call_point: 'Tla\u010d\u00edtkov\u00e9 hla\u0161i\u010d', gas: 'Plynov\u00fd detektor',
+  linear: 'Line\u00e1rn\u00ed detektor', manual_call_point: 'Tla\u010d\u00edtkov\u00fd hl\u00e1si\u010d', gas: 'Plynov\u00fd detektor',
   co: 'CO detektor', flame: 'Plamenov\u00fd detektor',
 };
 
@@ -33,7 +33,7 @@ const DETECTOR_TYPE_COLORS: Record<string, string> = {
 
 const MOTION_SENSOR_TYPE_LABELS: Record<string, string> = {
   pir: 'PIR', pir_camera: 'PIR s kamerou', dual_tech: 'Dual tech (PIR+MW)',
-  curtain: 'Z\u00e1vora', outdoor: 'Venkovn\u00ed', pet_immune: 'Pet imunni',
+  curtain: 'Z\u00e1vora', outdoor: 'Venkovn\u00ed', pet_immune: 'Pet imunní',
 };
 
 export async function exportEpsPdf({ projectName, designData, catalog }: ExportParams) {
@@ -185,7 +185,7 @@ export async function exportEpsPdf({ projectName, designData, catalog }: ExportP
 
       <div style="text-align:right;padding-top:16px;border-top:1px solid #e2e8f0;">
         <div style="font-size:10px;color:#64748b;">Celkov&#225; cena:</div>
-        <div style="font-size:22px;font-weight:800;color:#dc2626;">${fmtNum(prices.totalCost)} Kc</div>
+        <div style="font-size:22px;font-weight:800;color:#dc2626;">${fmtNum(prices.totalCost)} Kč</div>
       </div>
     </div>
   `;

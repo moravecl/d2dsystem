@@ -115,7 +115,7 @@ export default function UsedSchematicPanel({
   }
 
   const roomEntries = [
-    { id: 'unassigned', name: 'Neprirazeno', color: '#64748b' },
+    { id: 'unassigned', name: 'Nepřiřazeno', color: '#64748b' },
     ...rooms.map(r => ({ id: r.id, name: r.name, color: '#3b82f6' })),
   ].filter(r => (grouped.get(r.id)?.length ?? 0) > 0);
 
@@ -232,14 +232,14 @@ export default function UsedSchematicPanel({
                             </div>
                             <div className="shrink-0 flex items-center gap-0.5">
                               {isInherited && (
-                                <div className="p-1" title={`Zděděno z ${resolved.sourceLevel === 'room' ? 'mistnosti' : 'projektu'}`}>
+                                <div className="p-1" title={`Zděděno z ${resolved.sourceLevel === 'room' ? 'místnosti' : 'projektu'}`}>
                                   <Info className="w-3 h-3 text-blue-400" />
                                 </div>
                               )}
                               <button
                                 onClick={() => setAssigningElementId(assigningElementId === element.id ? null : element.id)}
                                 className={`p-1 rounded transition ${assigningElementId === element.id ? 'bg-blue-500/20 text-blue-400' : assignedProduct ? 'text-green-400 bg-green-500/10' : 'text-slate-400 hover:text-blue-400 hover:bg-blue-500/10'}`}
-                                title={assignedProduct ? `Prirazeno: ${assignedProduct.name}` : 'Priradit produkt'}
+                                title={assignedProduct ? `Přiřazeno: ${assignedProduct.name}` : 'Přiřadit produkt'}
                               >
                                 <Link className="w-3 h-3" />
                               </button>

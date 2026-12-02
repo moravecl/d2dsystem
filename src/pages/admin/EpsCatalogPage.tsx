@@ -24,47 +24,47 @@ const TABS: { id: Tab; label: string; icon: typeof ShieldAlert }[] = [
 ];
 
 const DETECTOR_TYPE_DEFAULTS: [string, string][] = [
-  ['smoke', 'Kourovak'], ['heat', 'Tepelny'], ['smoke_heat', 'Kombinovany'],
-  ['linear', 'Linearni'], ['manual_call_point', 'Tlacitkove'], ['gas', 'Plynovy'],
-  ['co', 'CO detektor'], ['flame', 'Plamenovy'],
+  ['smoke', 'Kouřovák'], ['heat', 'Tepelný'], ['smoke_heat', 'Kombinovaný'],
+  ['linear', 'Lineární'], ['manual_call_point', 'Tlačítkový'], ['gas', 'Plynový'],
+  ['co', 'CO detektor'], ['flame', 'Plamenový'],
 ];
-const SIREN_TYPE_DEFAULTS: [string, string][] = [['indoor', 'Vnitrni'], ['outdoor', 'Venkovni'], ['combined', 'Kombinovana']];
+const SIREN_TYPE_DEFAULTS: [string, string][] = [['indoor', 'Vnitřní'], ['outdoor', 'Venkovní'], ['combined', 'Kombinovaná']];
 const CABLE_TYPE_DEFAULTS: [string, string][] = [['jhfe', 'JHFE'], ['jb_h_st', 'JB-H(ST)'], ['shf', 'SHF'], ['standard', 'Standard']];
-const ACC_TYPE_DEFAULTS: [string, string][] = [['base', 'Patice'], ['module', 'Modul'], ['repeater', 'Repeater'], ['power_supply', 'Napajeni'], ['io_module', 'I/O modul'], ['other', 'Jine']];
-const MOTION_TYPE_DEFAULTS: [string, string][] = [['pir', 'PIR'], ['pir_camera', 'PIR+kamera'], ['dual_tech', 'Dual (PIR+MW)'], ['curtain', 'Zavora'], ['outdoor', 'Venkovni'], ['pet_immune', 'Pet imunni']];
-const KEYPAD_TYPE_DEFAULTS: [string, string][] = [['lcd', 'LCD'], ['segment', 'Segmentova'], ['rfid', 'RFID přístup'], ['touch', 'Dotykova'], ['combined', 'Kombinovana']];
-const DEVICE_TYPE_DEFAULTS: [string, string][] = [['remote_control', 'Dalkovak'], ['relay_output', 'Rele vystup'], ['communicator', 'Komunikator'], ['expander', 'Rozsirovac'], ['thermostat', 'Termostat'], ['rfid_tag', 'RFID tag'], ['other', 'Ostatni']];
-const CONNECTION_DEFAULTS: [string, string][] = [['bus', 'Bus (sbernice)'], ['wireless', 'Bezdrátové']];
-const POWER_DEFAULTS: [string, string][] = [['bus_12v', 'Bus 12V'], ['battery_aa', 'AA baterie'], ['battery_lithium', 'Lithiová baterie'], ['mains_230v', 'Sit 230V']];
-const COMM_DEFAULTS: [string, string][] = [['gsm', 'GSM'], ['gsm_lan', 'GSM+LAN'], ['gsm_gprs', 'GSM+GPRS'], ['none', 'Zadny']];
+const ACC_TYPE_DEFAULTS: [string, string][] = [['base', 'Patice'], ['module', 'Modul'], ['repeater', 'Repeater'], ['power_supply', 'Napájení'], ['io_module', 'I/O modul'], ['other', 'Jiné']];
+const MOTION_TYPE_DEFAULTS: [string, string][] = [['pir', 'PIR'], ['pir_camera', 'PIR+kamera'], ['dual_tech', 'Dual (PIR+MW)'], ['curtain', 'Závora'], ['outdoor', 'Venkovní'], ['pet_immune', 'Pet imunní']];
+const KEYPAD_TYPE_DEFAULTS: [string, string][] = [['lcd', 'LCD'], ['segment', 'Segmentová'], ['rfid', 'RFID přístup'], ['touch', 'Dotyková'], ['combined', 'Kombinovaná']];
+const DEVICE_TYPE_DEFAULTS: [string, string][] = [['remote_control', 'Dálkovák'], ['relay_output', 'Relé výstup'], ['communicator', 'Komunikátor'], ['expander', 'Rozšiřovač'], ['thermostat', 'Termostat'], ['rfid_tag', 'RFID tag'], ['other', 'Ostatní']];
+const CONNECTION_DEFAULTS: [string, string][] = [['bus', 'Bus (sběrnice)'], ['wireless', 'Bezdrátové']];
+const POWER_DEFAULTS: [string, string][] = [['bus_12v', 'Bus 12V'], ['battery_aa', 'AA baterie'], ['battery_lithium', 'Lithiová baterie'], ['mains_230v', 'Síť 230V']];
+const COMM_DEFAULTS: [string, string][] = [['gsm', 'GSM'], ['gsm_lan', 'GSM+LAN'], ['gsm_gprs', 'GSM+GPRS'], ['none', 'Žádný']];
 
 const EPS_CATEGORY_GROUPS: CategoryGroupDef[] = [
-  { group: 'detector_type', label: 'Typy detektoru', defaults: DETECTOR_TYPE_DEFAULTS },
+  { group: 'detector_type', label: 'Typy detektorů', defaults: DETECTOR_TYPE_DEFAULTS },
   { group: 'sirén_type', label: 'Typy sirén', defaults: SIREN_TYPE_DEFAULTS },
-  { group: 'eps_cable_type', label: 'Typy kabelu', defaults: CABLE_TYPE_DEFAULTS },
+  { group: 'eps_cable_type', label: 'Typy kabelů', defaults: CABLE_TYPE_DEFAULTS },
   { group: 'eps_accessory_type', label: 'Typy příslušenství', defaults: ACC_TYPE_DEFAULTS },
   { group: 'motion_type', label: 'Typy pohybových čidel', defaults: MOTION_TYPE_DEFAULTS },
   { group: 'keypad_type', label: 'Typy klávesnic', defaults: KEYPAD_TYPE_DEFAULTS },
-  { group: 'device_type', label: 'Typy ovládacích prvku', defaults: DEVICE_TYPE_DEFAULTS },
+  { group: 'device_type', label: 'Typy ovládacích prvků', defaults: DEVICE_TYPE_DEFAULTS },
   { group: 'connection_type', label: 'Typy připojení', defaults: CONNECTION_DEFAULTS },
   { group: 'power_source', label: 'Typy napájení', defaults: POWER_DEFAULTS },
-  { group: 'communicator_type', label: 'Typy komunikátoru', defaults: COMM_DEFAULTS },
+  { group: 'communicator_type', label: 'Typy komunikátorů', defaults: COMM_DEFAULTS },
 ];
 
 const DETECTOR_TYPE_LABELS: Record<string, string> = {
-  smoke: 'Kourovak', heat: 'Tepelny', smoke_heat: 'Kombinovany',
-  linear: 'Linearni', manual_call_point: 'Tlacitkove', gas: 'Plynovy',
-  co: 'CO detektor', flame: 'Plamenovy',
+  smoke: 'Kouřovák', heat: 'Tepelný', smoke_heat: 'Kombinovaný',
+  linear: 'Lineární', manual_call_point: 'Tlačítkový', gas: 'Plynový',
+  co: 'CO detektor', flame: 'Plamenový',
 };
-const CONNECTION_LABELS: Record<string, string> = { bus: 'Bus (sbernice)', wireless: 'Bezdrátové' };
-const SIREN_TYPE_LABELS: Record<string, string> = { indoor: 'Vnitrni', outdoor: 'Venkovni', combined: 'Kombinovana' };
+const CONNECTION_LABELS: Record<string, string> = { bus: 'Bus (sběrnice)', wireless: 'Bezdrátové' };
+const SIREN_TYPE_LABELS: Record<string, string> = { indoor: 'Vnitřní', outdoor: 'Venkovní', combined: 'Kombinovaná' };
 const CABLE_TYPE_LABELS: Record<string, string> = { jhfe: 'JHFE', jb_h_st: 'JB-H(ST)', shf: 'SHF', standard: 'Standard' };
-const ACC_TYPE_LABELS: Record<string, string> = { base: 'Patice', module: 'Modul', repeater: 'Repeater', power_supply: 'Napajeni', io_module: 'I/O modul', other: 'Jine' };
-const POWER_LABELS: Record<string, string> = { bus_12v: 'Bus 12V', battery_aa: 'AA baterie', battery_lithium: 'Lithiová baterie', mains_230v: 'Sit 230V' };
-const COMM_LABELS: Record<string, string> = { gsm: 'GSM', gsm_lan: 'GSM+LAN', gsm_gprs: 'GSM+GPRS', none: 'Zadny' };
-const MOTION_TYPE_LABELS: Record<string, string> = { pir: 'PIR', pir_camera: 'PIR+kamera', dual_tech: 'Dual (PIR+MW)', curtain: 'Zavora', outdoor: 'Venkovni', pet_immune: 'Pet imunni' };
-const KEYPAD_TYPE_LABELS: Record<string, string> = { lcd: 'LCD', segment: 'Segmentova', rfid: 'RFID přístup', touch: 'Dotykova', combined: 'Kombinovana' };
-const DEVICE_TYPE_LABELS: Record<string, string> = { remote_control: 'Dalkovak', relay_output: 'Rele vystup', communicator: 'Komunikator', expander: 'Rozsirovac', thermostat: 'Termostat', rfid_tag: 'RFID tag', other: 'Ostatni' };
+const ACC_TYPE_LABELS: Record<string, string> = { base: 'Patice', module: 'Modul', repeater: 'Repeater', power_supply: 'Napájení', io_module: 'I/O modul', other: 'Jiné' };
+const POWER_LABELS: Record<string, string> = { bus_12v: 'Bus 12V', battery_aa: 'AA baterie', battery_lithium: 'Lithiová baterie', mains_230v: 'Síť 230V' };
+const COMM_LABELS: Record<string, string> = { gsm: 'GSM', gsm_lan: 'GSM+LAN', gsm_gprs: 'GSM+GPRS', none: 'Žádný' };
+const MOTION_TYPE_LABELS: Record<string, string> = { pir: 'PIR', pir_camera: 'PIR+kamera', dual_tech: 'Dual (PIR+MW)', curtain: 'Závora', outdoor: 'Venkovní', pet_immune: 'Pet imunní' };
+const KEYPAD_TYPE_LABELS: Record<string, string> = { lcd: 'LCD', segment: 'Segmentová', rfid: 'RFID přístup', touch: 'Dotyková', combined: 'Kombinovaná' };
+const DEVICE_TYPE_LABELS: Record<string, string> = { remote_control: 'Dálkovák', relay_output: 'Relé výstup', communicator: 'Komunikátor', expander: 'Rozšiřovač', thermostat: 'Termostat', rfid_tag: 'RFID tag', other: 'Ostatní' };
 
 const TABLE_NAME: Partial<Record<Tab, string>> = {
   detectors: 'eps_detector_models', panels: 'eps_panels', sirens: 'eps_sirens',
@@ -410,34 +410,34 @@ export default function EpsCatalogPage() {
   const getSubline = (item: AnyItem): string => {
     if (tab === 'detectors') {
       const d = item as EpsDetectorModel;
-      return `${d.manufacturer} · ${lbl('detector_type', d.detector_type, DETECTOR_TYPE_LABELS)} · ${lbl('connection_type', d.connection_type, CONNECTION_LABELS)} · ${d.detection_range_m}m · ${d.price.toLocaleString('cs-CZ')} Kc`;
+      return `${d.manufacturer} · ${lbl('detector_type', d.detector_type, DETECTOR_TYPE_LABELS)} · ${lbl('connection_type', d.connection_type, CONNECTION_LABELS)} · ${d.detection_range_m}m · ${d.price.toLocaleString('cs-CZ')} Kč`;
     }
     if (tab === 'panels') {
       const p = item as EpsPanel;
-      return `${p.manufacturer} · ${p.max_zones} zon · ${lbl('communicator_type', p.communicator_type, COMM_LABELS)} · ${p.price.toLocaleString('cs-CZ')} Kc`;
+      return `${p.manufacturer} · ${p.max_zones} zón ·${lbl('communicator_type', p.communicator_type, COMM_LABELS)} · ${p.price.toLocaleString('cs-CZ')} Kč`;
     }
     if (tab === 'sirens') {
       const s = item as EpsSiren;
-      return `${s.manufacturer} · ${lbl('siren_type', s.siren_type, SIREN_TYPE_LABELS)} · ${s.sound_level_db} dB · ${s.price.toLocaleString('cs-CZ')} Kc`;
+      return `${s.manufacturer} · ${lbl('siren_type', s.siren_type, SIREN_TYPE_LABELS)} · ${s.sound_level_db} dB · ${s.price.toLocaleString('cs-CZ')} Kč`;
     }
     if (tab === 'cables') {
       const c = item as EpsCable;
-      return `${lbl('eps_cable_type', c.cable_type, CABLE_TYPE_LABELS)} · ${c.fire_resistance_minutes > 0 ? `${c.fire_resistance_minutes} min` : 'Standard'} · ${c.price_per_m} Kc/m`;
+      return `${lbl('eps_cable_type', c.cable_type, CABLE_TYPE_LABELS)} · ${c.fire_resistance_minutes > 0 ? `${c.fire_resistance_minutes} min` : 'Standard'} · ${c.price_per_m} Kč/m`;
     }
     if (tab === 'motion_sensors') {
       const m = item as EpsMotionSensor;
-      return `${m.manufacturer} · ${lbl('motion_type', m.sensor_type, MOTION_TYPE_LABELS)} · ${lbl('connection_type', m.connection_type, CONNECTION_LABELS)} · ${m.detection_range_m}m · ${m.price.toLocaleString('cs-CZ')} Kc`;
+      return `${m.manufacturer} · ${lbl('motion_type', m.sensor_type, MOTION_TYPE_LABELS)} · ${lbl('connection_type', m.connection_type, CONNECTION_LABELS)} · ${m.detection_range_m}m · ${m.price.toLocaleString('cs-CZ')} Kč`;
     }
     if (tab === 'keypads') {
       const k = item as EpsKeypad;
-      return `${k.manufacturer} · ${lbl('keypad_type', k.keypad_type, KEYPAD_TYPE_LABELS)} · ${lbl('connection_type', k.connection_type, CONNECTION_LABELS)} · ${k.price.toLocaleString('cs-CZ')} Kc`;
+      return `${k.manufacturer} · ${lbl('keypad_type', k.keypad_type, KEYPAD_TYPE_LABELS)} · ${lbl('connection_type', k.connection_type, CONNECTION_LABELS)} · ${k.price.toLocaleString('cs-CZ')} Kč`;
     }
     if (tab === 'control_devices') {
       const cd = item as EpsControlDevice;
-      return `${cd.manufacturer} · ${lbl('device_type', cd.device_type, DEVICE_TYPE_LABELS)} · ${lbl('connection_type', cd.connection_type, CONNECTION_LABELS)} · ${cd.price.toLocaleString('cs-CZ')} Kc`;
+      return `${cd.manufacturer} · ${lbl('device_type', cd.device_type, DEVICE_TYPE_LABELS)} · ${lbl('connection_type', cd.connection_type, CONNECTION_LABELS)} · ${cd.price.toLocaleString('cs-CZ')} Kč`;
     }
     const a = item as EpsAccessory;
-    return `${lbl('eps_accessory_type', a.accessory_type, ACC_TYPE_LABELS)} · ${a.price.toLocaleString('cs-CZ')} Kc`;
+    return `${lbl('eps_accessory_type', a.accessory_type, ACC_TYPE_LABELS)} · ${a.price.toLocaleString('cs-CZ')} Kč`;
   };
 
   const items = getItems();

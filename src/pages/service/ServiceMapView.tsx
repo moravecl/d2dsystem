@@ -391,7 +391,7 @@ export default function ServiceMapView() {
     if (anyError) {
       toast('Některý termín se nepodařilo uložit', 'error');
     } else {
-      toast(`Naplánován výjezd na ${new Date(planDate).toLocaleDateString('cs-CZ')} pro ${ids.length} servis(u)`);
+      toast(`Naplánován výjezd na ${new Date(planDate).toLocaleDateString('cs-CZ')} pro ${ids.length} servis(ů)`);
     }
 
     setShowPlanModal(false);
@@ -462,7 +462,7 @@ export default function ServiceMapView() {
             }`}
           >
             {planMode ? <X className="w-4 h-4" /> : <Truck className="w-4 h-4" />}
-            {planMode ? 'Zrusit' : 'Naplanovat vyjezd'}
+            {planMode ? 'Zrušit' : 'Naplánovat výjezd'}
           </button>
         </div>
       </div>
@@ -472,8 +472,8 @@ export default function ServiceMapView() {
           <CalendarCheck className="w-4 h-4 text-cyan-600 shrink-0" />
           <span className="text-sm text-cyan-800 font-medium">
             {planSelectedProjectIds.size === 0
-              ? 'Klikejte na body na mape pro vyber projektu k servisnimu vyjezdu'
-              : `Vybrano ${planSelectedProjectIds.size} projekt(u) - kliknete na dalsi body nebo potvrdte vyber`}
+              ? 'Klikejte na body na mapě pro výběr projektu k servisnímu výjezdu'
+              : `Vybráno ${planSelectedProjectIds.size} projekt(ů) - klikněte na další body nebo potvrďte výběr`}
           </span>
         </div>
       )}
@@ -559,7 +559,7 @@ export default function ServiceMapView() {
                       boxShadow: '0 0 0 2px white, 0 2px 4px rgba(0,0,0,0.3)',
                     }}
                     onClick={(e) => handleMarkerClick(p, e)}
-                    title={planMode ? (isPlanSelected ? `Odebrat: ${p.name}` : `Pridat: ${p.name}`) : p.name}
+                    title={planMode ? (isPlanSelected ? `Odebrat: ${p.name}` : `Přidat: ${p.name}`) : p.name}
                   >
                     {isPlanSelected && (
                       <Check className="w-2.5 h-2.5 text-white" />
@@ -682,7 +682,7 @@ export default function ServiceMapView() {
             <div className="space-y-1.5">
               {[
                 { color: 'bg-red-500', label: 'Po termínu' },
-                { color: 'bg-orange-500', label: 'Blížící se (30 dni)' },
+                { color: 'bg-orange-500', label: 'Blížící se (30 dní)' },
                 { color: 'bg-blue-500', label: 'V pořádku' },
                 ...(planMode ? [{ color: 'bg-cyan-500', label: 'Vybráno k plánování' }] : []),
               ].map(item => (
@@ -733,7 +733,7 @@ export default function ServiceMapView() {
               disabled={planSaving || !planDate || planSelectedSchedules.size === 0}
               className="px-5 py-2 text-sm font-medium text-white bg-cyan-600 hover:bg-cyan-700 rounded-lg transition disabled:opacity-50 flex items-center gap-2"
             >
-              {planSaving ? 'Ukladam...' : (
+              {planSaving ? 'Ukládám...' : (
                 <>
                   <CalendarCheck className="w-4 h-4" />
                   Uložit do kalendáře

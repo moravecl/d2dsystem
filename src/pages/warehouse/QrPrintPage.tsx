@@ -46,9 +46,9 @@ type LabelSize = 'small' | 'medium' | 'large';
 type ColumnsCount = 2 | 3 | 4 | 5;
 
 const LABEL_SIZES: Record<LabelSize, { qr: number; name: string }> = {
-  small: { qr: 80, name: 'Maly (80px)' },
-  medium: { qr: 120, name: 'Stredni (120px)' },
-  large: { qr: 160, name: 'Velky (160px)' },
+  small: { qr: 80, name: 'Malý (80px)' },
+  medium: { qr: 120, name: 'Střední (120px)' },
+  large: { qr: 160, name: 'Velký (160px)' },
 };
 
 export default function QrPrintPage() {
@@ -73,7 +73,7 @@ export default function QrPrintPage() {
     setConfig({
       breadcrumbs: [
         { label: 'Sklad', href: '/sklad' },
-        { label: 'Tisk QR kódu' },
+        { label: 'Tisk QR kódů' },
       ],
     });
   }, [setConfig]);
@@ -279,7 +279,7 @@ export default function QrPrintPage() {
                   : 'bg-white/[0.06] border-white/10 text-slate-300'
               }`}
             >
-              <option value="">Vše kategorie</option>
+              <option value="">Všechny kategorie</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -296,7 +296,7 @@ export default function QrPrintPage() {
                     : 'bg-white/[0.06] border-white/10 text-slate-300'
                 }`}
               >
-                <option value="">Vše podkategorie</option>
+                <option value="">Všechny podkategorie</option>
                 {filteredSubs.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -352,12 +352,12 @@ export default function QrPrintPage() {
                   />
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-medium text-white truncate">
-                      {item.name || 'Bez nazvu'}
+                      {item.name || 'Bez názvu'}
                     </div>
                     <div className="text-xs text-slate-500">
                       {item.sku ? `SKU: ${item.sku}` : ''}
                       {item.sku && item.location ? ' | ' : ''}
-                      {item.location ? `Umisteni: ${item.location}` : ''}</div>
+                      {item.location ? `Umístění: ${item.location}` : ''}</div>
                   </div>
                 </label>
               ))
@@ -428,8 +428,8 @@ export default function QrPrintPage() {
             </div>
             <p className="text-xs text-slate-500 mb-4">
               {selectedItems.size === 0
-                ? 'Vyberte polozky pro tisk'
-                : `${selectedItems.size} QR stitku k tisku`}
+                ? 'Vyberte položky pro tisk'
+                : `${selectedItems.size} QR štítků k tisku`}
             </p>
             <button
               onClick={handlePrint}
@@ -488,7 +488,7 @@ export default function QrPrintPage() {
                 </div>
               )}
               <div className="mt-2 text-xs font-semibold text-gray-800 line-clamp-2">
-                {item.name || 'Bez nazvu'}
+                {item.name || 'Bez názvu'}
               </div>
               {item.sku ? (
                 <div className="text-[10px] text-gray-500">{item.sku}</div>
@@ -527,7 +527,7 @@ export default function QrPrintPage() {
                   <Package className="w-6 h-6 text-slate-500" />
                 </div>
                 <div className="mt-2 text-xs font-medium text-slate-300 line-clamp-2">
-                  {item.name || 'Bez nazvu'}
+                  {item.name || 'Bez názvu'}
                 </div>
                 {item.sku ? (
                   <div className="text-[10px] text-slate-500">{item.sku}</div>

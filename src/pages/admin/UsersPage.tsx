@@ -999,7 +999,7 @@ function TeamTab({
       employee_id: employeeId,
       template_id: selectedTemplateId || null,
       title: contractTitle.trim(),
-      content: content || `Pracovni smlouva pro ${employeeName}`,
+      content: content || `Pracovní smlouva pro ${employeeName}`,
       status: 'draft',
       organization_id: organization.id,
     });
@@ -1195,7 +1195,7 @@ function TeamTab({
 
       {members.length === 0 ? (
         <div className="bg-navy-800/60 backdrop-blur-sm border border-white/[0.08] rounded-2xl p-10 text-center">
-          <div className="text-lg font-extrabold text-white">Zatím zadní členové</div>
+          <div className="text-lg font-extrabold text-white">Zatím žádní členové</div>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -1273,7 +1273,7 @@ function TeamTab({
                           <Palmtree className="w-3.5 h-3.5" />
                           <span className="text-[10px] font-semibold uppercase tracking-wider">Dovolená</span>
                         </div>
-                        <div className="text-lg font-extrabold text-white">{m.profile.vacation_days_per_year || 20} dni</div>
+                        <div className="text-lg font-extrabold text-white">{m.profile.vacation_days_per_year || 20} dní</div>
                       </div>
                     </div>
                   )}
@@ -1471,7 +1471,7 @@ function TeamTab({
                 <p className="text-[10px] text-slate-500 mt-1">Standardně 160h (plný úvazek)</p>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Dnu dovolené / rok</label>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Dnů dovolené / rok</label>
                 <div className="relative">
                   <Palmtree className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
                   <input
@@ -1483,7 +1483,7 @@ function TeamTab({
                     max={60}
                   />
                 </div>
-                <p className="text-[10px] text-slate-500 mt-1">Standardně 20 dnu</p>
+                <p className="text-[10px] text-slate-500 mt-1">Standardně 20 dnů</p>
               </div>
             </div>
           </div>
@@ -1493,7 +1493,7 @@ function TeamTab({
       <Modal
         open={!!showContractModal}
         onClose={() => { setShowContractModal(null); setContractTitle(''); setSelectedTemplateId(''); setContractDataStep(false); setContractData({ work_location: '', start_date: '', contract_duration: 'neurcitou', weekly_hours: '40', salary: '' }); }}
-        title={contractDataStep ? 'Doplnit udaje smlouvy' : 'Vygenerovat smlouvu'}
+        title={contractDataStep ? 'Doplnit údaje smlouvy' : 'Vygenerovat smlouvu'}
         size="md"
         footer={
           <>
@@ -1582,7 +1582,7 @@ function TeamTab({
               </div>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-400 mb-1.5">Měsíční hrubá mzda (Kc)</label>
+              <label className="block text-xs font-semibold text-slate-400 mb-1.5">Měsíční hrubá mzda (Kč)</label>
               <input
                 type="number"
                 value={contractData.salary}

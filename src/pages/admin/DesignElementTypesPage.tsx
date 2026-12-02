@@ -207,9 +207,9 @@ export default function DesignElementTypesPage() {
     <div className="p-6 max-w-6xl mx-auto">
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-2xl font-bold text-white">Schématické značky</h1>
+          <h1 className="text-2xl font-bold text-white">Schematické značky</h1>
           <p className="text-sm text-slate-400 mt-1">
-            Databáze značek pro schématický návrh
+            Databáze značek pro schematický návrh
           </p>
         </div>
         <button

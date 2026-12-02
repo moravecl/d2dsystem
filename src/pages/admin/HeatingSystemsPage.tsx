@@ -177,13 +177,13 @@ export default function HeatingSystemsPage() {
  )}
  <button
  onClick={(e) => { e.stopPropagation(); setEditingSystem({ ...sys }); }}
- className="p-1.5 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/100/10 transition"
+ className="p-1.5 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition"
  >
  <Pencil className="w-3.5 h-3.5"/>
  </button>
  <button
  onClick={(e) => { e.stopPropagation(); deleteSystem(sys.id); }}
- className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/100/10 transition"
+ className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-500/10 transition"
  >
  <Trash2 className="w-3.5 h-3.5"/>
  </button>

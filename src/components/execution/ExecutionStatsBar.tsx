@@ -17,7 +17,7 @@ export default function ExecutionStatsBar({ projects }: Props) {
       icon: <HardHat className="w-5 h-5" />,
       label: 'Aktivních zakázek',
       value: totalProjects.toString(),
-      sub: activeTimers > 0 ? `${activeTimers} bezici timer${activeTimers > 1 ? 'y' : ''}` : undefined,
+      sub: activeTimers > 0 ? `${activeTimers} běžící timer${activeTimers > 1 ? 'y' : ''}` : undefined,
       color: 'from-teal-500 to-teal-600',
       textColor: 'text-teal-400',
       bgColor: 'bg-teal-500/10',
@@ -36,10 +36,10 @@ export default function ExecutionStatsBar({ projects }: Props) {
       icon: <Banknote className="w-5 h-5" />,
       label: 'Celkový rozpočet',
       value: totalBudget >= 1000000
-        ? `${(totalBudget / 1000000).toFixed(1)}M Kc`
+        ? `${(totalBudget / 1000000).toFixed(1)}M Kč`
         : totalBudget >= 1000
-          ? `${Math.round(totalBudget / 1000)}k Kc`
-          : `${Math.round(totalBudget)} Kc`,
+          ? `${Math.round(totalBudget / 1000)}k Kč`
+          : `${Math.round(totalBudget)} Kč`,
       color: 'from-emerald-500 to-emerald-600',
       textColor: 'text-emerald-400',
       bgColor: 'bg-emerald-500/10',

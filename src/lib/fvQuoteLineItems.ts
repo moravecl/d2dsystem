@@ -288,7 +288,7 @@ export function buildFvQuoteLineItems(
       category: 'labor',
       name: 'Montáž, administrativa, revize',
       qty: 1,
-      unit: 'pausal',
+      unit: 'paušál',
       unitPrice: laborPrice,
       unitCost: laborCost,
       totalPrice: laborPrice,

@@ -141,7 +141,7 @@ export default function DueItemsPage() {
         {(filterStatus || filterType || search) && (
           <button
             onClick={() => { setFilterStatus(''); setFilterType(''); setSearch(''); }}
-            className="px-3 py-2.5 rounded-xl text-sm text-red-400 hover:bg-red-500/100/10 transition"
+            className="px-3 py-2.5 rounded-xl text-sm text-red-400 hover:bg-red-500/10 transition"
           >
             Zrušit filtry
           </button>

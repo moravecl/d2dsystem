@@ -54,7 +54,7 @@ export default function MountingGroupEditModal({
   };
 
   const getTypeName = (typeId: string): string => {
-    return elementTypes.find((t) => t.id === typeId)?.name ?? 'Neznamy';
+    return elementTypes.find((t) => t.id === typeId)?.name ?? 'Neznámý';
   };
 
   const selectedSeries = useMemo(() => {
@@ -243,7 +243,7 @@ export default function MountingGroupEditModal({
 
           <div>
             <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
-              Designova řada
+              Designová řada
             </label>
             <div className="relative">
               <button
@@ -411,7 +411,7 @@ export default function MountingGroupEditModal({
                 disabled={saving}
                 className="px-4 py-2.5 rounded-xl bg-teal-600 text-white text-sm font-bold hover:bg-teal-700 transition disabled:opacity-50 flex items-center gap-2"
               >
-                {saving ? 'Ukladam...' : 'Ulozit zmeny'}
+                {saving ? 'Ukládám...' : 'Uložit změny'}
               </button>
             </div>
           </div>

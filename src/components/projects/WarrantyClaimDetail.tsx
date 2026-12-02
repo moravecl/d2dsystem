@@ -40,23 +40,23 @@ interface Props {
 }
 
 const DEVICE_TYPE_LABELS: Record<string, string> = {
-  stridac: 'Stridac',
+  stridac: 'Střídač',
   baterie: 'Baterie',
   wallbox: 'Wallbox',
-  tepelne_cerpadlo: 'Tepelne cerpadlo',
+  tepelne_cerpadlo: 'Tepelné čerpadlo',
   rekuperace: 'Rekuperace',
-  other: 'Ostatni',
+  other: 'Ostatní',
 };
 
 function buildPrintHtml(claim: ClaimData, project: { project_name: string; client_name: string; address: string }) {
   const date = new Date(claim.claim_date).toLocaleDateString('cs-CZ');
-  const typeLabel = claim.claim_type === 'repair' ? 'Oprava' : 'Vymena';
+  const typeLabel = claim.claim_type === 'repair' ? 'Oprava' : 'Výměna';
   const devType = DEVICE_TYPE_LABELS[claim.original_device_type] || claim.original_device_type;
 
   let html = `
     <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1e293b;max-width:700px;margin:0 auto;">
       <div style="text-align:center;margin-bottom:24px;">
-        <h1 style="font-size:20px;margin:0 0 4px;">REKLAMACNI PROTOKOL</h1>
+        <h1 style="font-size:20px;margin:0 0 4px;">REKLAMAČNÍ PROTOKOL</h1>
         <div style="font-size:14px;font-weight:700;color:#334155;">${claim.claim_number}</div>
       </div>
 
@@ -76,7 +76,7 @@ function buildPrintHtml(claim: ClaimData, project: { project_name: string; clien
         <tr>
           <td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;">Typ</td>
           <td style="padding:6px 8px;border:1px solid #e2e8f0;">${typeLabel}</td>
-          <td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;">Zaruka</td>
+          <td style="padding:6px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;">Záruka</td>
           <td style="padding:6px 8px;border:1px solid #e2e8f0;">${claim.is_warranty ? 'Ano' : 'Ne'}</td>
         </tr>
         ${project.address ? `<tr>
@@ -85,67 +85,67 @@ function buildPrintHtml(claim: ClaimData, project: { project_name: string; clien
         </tr>` : ''}
       </table>
 
-      <h2 style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:4px;margin:16px 0 8px;">Puvodni zarizeni</h2>
+      <h2 style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:4px;margin:16px 0 8px;">Původní zařízení</h2>
       <table style="width:100%;border-collapse:collapse;margin-bottom:16px;font-size:12px;">
         <tr>
           <td style="padding:5px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;width:25%;">Typ</td>
           <td style="padding:5px 8px;border:1px solid #e2e8f0;">${devType}</td>
-          <td style="padding:5px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;width:25%;">Nazev</td>
+          <td style="padding:5px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;width:25%;">Název</td>
           <td style="padding:5px 8px;border:1px solid #e2e8f0;">${claim.original_device_name}</td>
         </tr>
         <tr>
-          <td style="padding:5px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;">Vyrobce</td>
+          <td style="padding:5px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;">Výrobce</td>
           <td style="padding:5px 8px;border:1px solid #e2e8f0;">${claim.original_manufacturer || '-'}</td>
-          <td style="padding:5px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;">Vyrobni cislo</td>
+          <td style="padding:5px 8px;border:1px solid #e2e8f0;background:#f8fafc;font-weight:700;">Výrobní číslo</td>
           <td style="padding:5px 8px;border:1px solid #e2e8f0;font-family:monospace;">${claim.original_serial_number || '-'}</td>
         </tr>
       </table>`;
 
   if (claim.claim_type === 'replacement' && claim.replacement_device_name) {
     html += `
-      <h2 style="font-size:12px;font-weight:700;color:#b45309;text-transform:uppercase;border-bottom:2px solid #fde68a;padding-bottom:4px;margin:16px 0 8px;">Nahradni zarizeni</h2>
+      <h2 style="font-size:12px;font-weight:700;color:#b45309;text-transform:uppercase;border-bottom:2px solid #fde68a;padding-bottom:4px;margin:16px 0 8px;">Náhradní zařízení</h2>
       <table style="width:100%;border-collapse:collapse;margin-bottom:16px;font-size:12px;">
         <tr>
-          <td style="padding:5px 8px;border:1px solid #fde68a;background:#fffbeb;font-weight:700;width:25%;">Nazev</td>
+          <td style="padding:5px 8px;border:1px solid #fde68a;background:#fffbeb;font-weight:700;width:25%;">Název</td>
           <td style="padding:5px 8px;border:1px solid #fde68a;">${claim.replacement_device_name}</td>
-          <td style="padding:5px 8px;border:1px solid #fde68a;background:#fffbeb;font-weight:700;width:25%;">Vyrobce</td>
+          <td style="padding:5px 8px;border:1px solid #fde68a;background:#fffbeb;font-weight:700;width:25%;">Výrobce</td>
           <td style="padding:5px 8px;border:1px solid #fde68a;">${claim.replacement_manufacturer || '-'}</td>
         </tr>
         <tr>
-          <td style="padding:5px 8px;border:1px solid #fde68a;background:#fffbeb;font-weight:700;">Vyrobni cislo</td>
+          <td style="padding:5px 8px;border:1px solid #fde68a;background:#fffbeb;font-weight:700;">Výrobní číslo</td>
           <td colspan="3" style="padding:5px 8px;border:1px solid #fde68a;font-family:monospace;">${claim.replacement_serial_number || '-'}</td>
         </tr>
       </table>`;
   }
 
   html += `
-    <h2 style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:4px;margin:16px 0 8px;">Popis zavady</h2>
+    <h2 style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:4px;margin:16px 0 8px;">Popis závady</h2>
     <div style="font-size:12px;line-height:1.6;white-space:pre-wrap;margin-bottom:12px;padding:8px;border:1px solid #e2e8f0;border-radius:4px;">${claim.fault_description}</div>`;
 
   if (claim.resolution_description) {
     html += `
-      <h2 style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:4px;margin:16px 0 8px;">Provedene reseni</h2>
+      <h2 style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:4px;margin:16px 0 8px;">Provedené řešení</h2>
       <div style="font-size:12px;line-height:1.6;white-space:pre-wrap;margin-bottom:12px;padding:8px;border:1px solid #e2e8f0;border-radius:4px;">${claim.resolution_description}</div>`;
   }
 
   if (claim.notes) {
     html += `
-      <h2 style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:4px;margin:16px 0 8px;">Poznamky</h2>
+      <h2 style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:4px;margin:16px 0 8px;">Poznámky</h2>
       <div style="font-size:12px;line-height:1.6;white-space:pre-wrap;margin-bottom:12px;padding:8px;border:1px solid #e2e8f0;border-radius:4px;">${claim.notes}</div>`;
   }
 
   if (Number(claim.total_cost) > 0) {
     html += `
-      <h2 style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:4px;margin:16px 0 8px;">Naklady</h2>
+      <h2 style="font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:2px solid #e2e8f0;padding-bottom:4px;margin:16px 0 8px;">Náklady</h2>
       <table style="width:50%;border-collapse:collapse;margin-bottom:16px;font-size:12px;">
-        ${Number(claim.labor_cost) > 0 ? `<tr><td style="padding:4px 8px;">Prace</td><td style="padding:4px 8px;text-align:right;font-weight:600;">${Number(claim.labor_cost).toLocaleString('cs-CZ')} Kc</td></tr>` : ''}
-        ${Number(claim.material_cost) > 0 ? `<tr><td style="padding:4px 8px;">Material</td><td style="padding:4px 8px;text-align:right;font-weight:600;">${Number(claim.material_cost).toLocaleString('cs-CZ')} Kc</td></tr>` : ''}
+        ${Number(claim.labor_cost) > 0 ? `<tr><td style="padding:4px 8px;">Práce</td><td style="padding:4px 8px;text-align:right;font-weight:600;">${Number(claim.labor_cost).toLocaleString('cs-CZ')} Kč</td></tr>` : ''}
+        ${Number(claim.material_cost) > 0 ? `<tr><td style="padding:4px 8px;">Materiál</td><td style="padding:4px 8px;text-align:right;font-weight:600;">${Number(claim.material_cost).toLocaleString('cs-CZ')} Kč</td></tr>` : ''}
         <tr style="border-top:2px solid #1e293b;">
           <td style="padding:6px 8px;font-weight:800;">Celkem</td>
-          <td style="padding:6px 8px;text-align:right;font-weight:800;font-size:14px;">${Number(claim.total_cost).toLocaleString('cs-CZ')} Kc</td>
+          <td style="padding:6px 8px;text-align:right;font-weight:800;font-size:14px;">${Number(claim.total_cost).toLocaleString('cs-CZ')} Kč</td>
         </tr>
       </table>
-      ${claim.is_warranty ? '<div style="font-size:11px;color:#059669;font-weight:600;">Zarucni oprava - bez uctu zakaznikovi</div>' : ''}`;
+      ${claim.is_warranty ? '<div style="font-size:11px;color:#059669;font-weight:600;">Záruční oprava - bez účtu zákazníkovi</div>' : ''}`;
   }
 
   html += `
@@ -159,7 +159,7 @@ function buildPrintHtml(claim: ClaimData, project: { project_name: string; clien
         </div>
       </div>
       <div style="flex:1;border:1px solid #e2e8f0;border-radius:6px;padding:12px;">
-        <div style="font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:8px;">Zakaznik</div>
+        <div style="font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;margin-bottom:8px;">Zákazník</div>
         ${claim.customer_signature ? `<img src="${claim.customer_signature}" style="max-height:70px;margin-bottom:6px;" />` : '<div style="height:70px;"></div>'}
         <div style="border-top:1px solid #1e293b;padding-top:4px;">
           <div style="font-size:12px;font-weight:700;">${claim.customer_name}</div>
@@ -196,7 +196,7 @@ export default function WarrantyClaimDetail({ open, onClose, claimId, projectId 
   const printContent = (autoPrint: boolean) => {
     if (!claim) return;
     const html = buildPrintHtml(claim, projectInfo);
-    const fullDoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Reklamacni protokol ${claim.claim_number}</title>
+    const fullDoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Reklamační protokol ${claim.claim_number}</title>
       <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; padding: 24px; color: #1e293b; }
@@ -284,34 +284,34 @@ export default function WarrantyClaimDetail({ open, onClose, claimId, projectId 
   const handleExportCSV = () => {
     if (!claim) return;
     const rows = [
-      ['Reklamacni protokol', claim.claim_number],
+      ['Reklamační protokol', claim.claim_number],
       ['Projekt', projectInfo.project_name],
       ['Klient', projectInfo.client_name],
       ['Datum', new Date(claim.claim_date).toLocaleDateString('cs-CZ')],
       ['Technik', claim.technician_name],
-      ['Typ', claim.claim_type === 'repair' ? 'Oprava' : 'Vymena'],
-      ['Zarucni', claim.is_warranty ? 'Ano' : 'Ne'],
+      ['Typ', claim.claim_type === 'repair' ? 'Oprava' : 'Výměna'],
+      ['Záruční', claim.is_warranty ? 'Ano' : 'Ne'],
       [],
-      ['Puvodni zarizeni'],
-      ['Nazev', claim.original_device_name],
-      ['Vyrobce', claim.original_manufacturer],
-      ['Vyrobni cislo', claim.original_serial_number],
+      ['Původní zařízení'],
+      ['Název', claim.original_device_name],
+      ['Výrobce', claim.original_manufacturer],
+      ['Výrobní číslo', claim.original_serial_number],
       [],
-      ['Popis zavady'],
+      ['Popis závady'],
       [claim.fault_description],
       [],
-      ['Reseni'],
+      ['Řešení'],
       [claim.resolution_description],
     ];
     if (claim.claim_type === 'replacement') {
-      rows.push([], ['Nahradni zarizeni']);
-      rows.push(['Nazev', claim.replacement_device_name]);
-      rows.push(['Vyrobce', claim.replacement_manufacturer]);
-      rows.push(['Vyrobni cislo', claim.replacement_serial_number]);
+      rows.push([], ['Náhradní zařízení']);
+      rows.push(['Název', claim.replacement_device_name]);
+      rows.push(['Výrobce', claim.replacement_manufacturer]);
+      rows.push(['Výrobní číslo', claim.replacement_serial_number]);
     }
-    rows.push([], ['Naklady']);
-    rows.push(['Prace', String(claim.labor_cost)]);
-    rows.push(['Material', String(claim.material_cost)]);
+    rows.push([], ['Náklady']);
+    rows.push(['Práce', String(claim.labor_cost)]);
+    rows.push(['Materiál', String(claim.material_cost)]);
     rows.push(['Celkem', String(claim.total_cost)]);
 
     const csv = rows.map(r => r.map(c => `"${(c || '').replace(/"/g, '""')}"`).join(';')).join('\n');
@@ -334,7 +334,7 @@ export default function WarrantyClaimDetail({ open, onClose, claimId, projectId 
             </div>
             <div>
               <h2 className="text-base font-bold text-white">{claim?.claim_number || 'Protokol'}</h2>
-              {claim && <p className="text-[11px] text-slate-400">{claim.claim_type === 'repair' ? 'Oprava' : 'Vymena'} | {new Date(claim.claim_date).toLocaleDateString('cs-CZ')}</p>}
+              {claim && <p className="text-[11px] text-slate-400">{claim.claim_type === 'repair' ? 'Oprava' : 'Výměna'} | {new Date(claim.claim_date).toLocaleDateString('cs-CZ')}</p>}
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -456,18 +456,18 @@ export default function WarrantyClaimDetail({ open, onClose, claimId, projectId 
                     {Number(claim.labor_cost) > 0 && (
                       <div className="flex justify-between text-xs">
                         <span className="text-slate-500">Práce</span>
-                        <span className="font-medium text-slate-300">{Number(claim.labor_cost).toLocaleString('cs-CZ')} Kc</span>
+                        <span className="font-medium text-slate-300">{Number(claim.labor_cost).toLocaleString('cs-CZ')} Kč</span>
                       </div>
                     )}
                     {Number(claim.material_cost) > 0 && (
                       <div className="flex justify-between text-xs">
                         <span className="text-slate-500">Materiál</span>
-                        <span className="font-medium text-slate-300">{Number(claim.material_cost).toLocaleString('cs-CZ')} Kc</span>
+                        <span className="font-medium text-slate-300">{Number(claim.material_cost).toLocaleString('cs-CZ')} Kč</span>
                       </div>
                     )}
                     <div className="flex justify-between pt-2 border-t border-white/[0.08]">
                       <span className="text-sm text-slate-500">Celkem</span>
-                      <span className="text-lg font-extrabold text-white">{Number(claim.total_cost).toLocaleString('cs-CZ')} Kc</span>
+                      <span className="text-lg font-extrabold text-white">{Number(claim.total_cost).toLocaleString('cs-CZ')} Kč</span>
                     </div>
                     {claim.is_warranty && (
                       <div className="text-[11px] text-emerald-400 font-medium text-right">Záruční oprava - bez účtu</div>

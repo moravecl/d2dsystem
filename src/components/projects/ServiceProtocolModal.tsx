@@ -188,11 +188,11 @@ export default function ServiceProtocolModal({
     <Modal open={open} onClose={onClose} title="Servisní protokol" size="xl" footer={
       <>
         <div className="flex-1 text-sm font-semibold text-slate-300">
-          Celkem: {grandTotal.toLocaleString('cs-CZ')} Kc
+          Celkem: {grandTotal.toLocaleString('cs-CZ')} Kč
         </div>
         <button onClick={onClose} className="px-4 py-2 text-sm font-medium text-slate-300 hover:bg-white/[0.06] rounded-lg transition">Zrušit</button>
         <button onClick={handleSave} disabled={saving || !form.technician_name.trim() || !form.description.trim()} className="px-5 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition disabled:opacity-50">
-          {saving ? 'Ukladam...' : 'Ulozit protokol'}
+          {saving ? 'Ukládám...' : 'Uložit protokol'}
         </button>
       </>
     }>
@@ -209,7 +209,7 @@ export default function ServiceProtocolModal({
             </div>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1">Popis provedených práci *</label>
+            <label className="block text-xs font-semibold text-slate-400 mb-1">Popis provedených prací *</label>
             <textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} rows={3} className="w-full px-3 py-2 rounded-xl border border-white/[0.08] text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30" />
           </div>
           <div>
@@ -234,17 +234,17 @@ export default function ServiceProtocolModal({
                 <div className="rounded-xl border border-white/[0.08] divide-y divide-white/[0.06]">
                   {laborItems.map((item, idx) => (
                     <div key={idx} className="flex items-center justify-between px-4 py-2.5">
-                      <span className="text-sm text-white">{item.description || 'Prace'}</span>
+                      <span className="text-sm text-white">{item.description || 'Práce'}</span>
                       <div className="flex items-center gap-4">
                         <span className="text-xs text-slate-400">{item.quantity} {item.unit}</span>
-                        <span className="text-xs text-slate-400">{item.unit_price.toLocaleString('cs-CZ')} Kc/{item.unit}</span>
-                        <span className="text-sm font-bold text-blue-400">{item.total_price.toLocaleString('cs-CZ')} Kc</span>
+                        <span className="text-xs text-slate-400">{item.unit_price.toLocaleString('cs-CZ')} Kč/{item.unit}</span>
+                        <span className="text-sm font-bold text-blue-400">{item.total_price.toLocaleString('cs-CZ')} Kč</span>
                       </div>
                     </div>
                   ))}
                 </div>
                 <div className="text-right text-xs font-bold text-blue-400">
-                  Práce celkem: {laborTotal.toLocaleString('cs-CZ')} Kc
+                  Práce celkem: {laborTotal.toLocaleString('cs-CZ')} Kč
                 </div>
               </div>
             )}
@@ -257,24 +257,24 @@ export default function ServiceProtocolModal({
                 <div className="rounded-xl border border-white/[0.08] divide-y divide-white/[0.06]">
                   {materialItems.map((item, idx) => (
                     <div key={idx} className="flex items-center justify-between px-4 py-2.5">
-                      <span className="text-sm text-white">{item.description || 'Polozka'}</span>
+                      <span className="text-sm text-white">{item.description || 'Položka'}</span>
                       <div className="flex items-center gap-4">
                         <span className="text-xs text-slate-400">{item.quantity} {item.unit}</span>
-                        <span className="text-xs text-slate-400">{item.unit_price.toLocaleString('cs-CZ')} Kc/{item.unit}</span>
-                        <span className="text-sm font-bold text-amber-400">{item.total_price.toLocaleString('cs-CZ')} Kc</span>
+                        <span className="text-xs text-slate-400">{item.unit_price.toLocaleString('cs-CZ')} Kč/{item.unit}</span>
+                        <span className="text-sm font-bold text-amber-400">{item.total_price.toLocaleString('cs-CZ')} Kč</span>
                       </div>
                     </div>
                   ))}
                 </div>
                 <div className="text-right text-xs font-bold text-amber-400">
-                  Materiál celkem: {materialTotal.toLocaleString('cs-CZ')} Kc
+                  Materiál celkem: {materialTotal.toLocaleString('cs-CZ')} Kč
                 </div>
               </div>
             )}
 
             <div className="flex items-center justify-between p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
               <span className="text-sm font-bold text-emerald-400">Celková částka</span>
-              <span className="text-lg font-bold text-emerald-400">{grandTotal.toLocaleString('cs-CZ')} Kc</span>
+              <span className="text-lg font-bold text-emerald-400">{grandTotal.toLocaleString('cs-CZ')} Kč</span>
             </div>
           </div>
         )}

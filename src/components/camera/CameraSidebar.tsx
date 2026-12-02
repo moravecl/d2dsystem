@@ -176,7 +176,7 @@ export default function CameraSidebar({
         setMapSetup({
           lat: parseFloat(lat),
           lon: parseFloat(lon),
-          name: display_name.split(',')[0] || 'Satelitni mapa',
+          name: display_name.split(',')[0] || 'Satelitní mapa',
         });
       }
     } catch {
@@ -190,10 +190,10 @@ export default function CameraSidebar({
       setMapSetup({
         lat: projectLat,
         lon: projectLon,
-        name: projectAddress?.split(',')[0] || 'Satelitni mapa',
+        name: projectAddress?.split(',')[0] || 'Satelitní mapa',
       });
     } else {
-      setMapSetup({ lat: 50.0755, lon: 14.4378, name: 'Satelitni mapa' });
+      setMapSetup({ lat: 50.0755, lon: 14.4378, name: 'Satelitní mapa' });
     }
   };
 
@@ -445,7 +445,7 @@ export default function CameraSidebar({
                     <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${CAMERA_TYPE_COLORS[cam.camera_type]}`} />
                     <div className="flex-1 min-w-0">
                       <div className="font-bold text-white truncate">{cam.name}</div>
-                      <div className="text-[10px] text-slate-400">{cam.resolution_label} · FOV {cam.h_fov_deg}° · <span className="text-red-500 font-bold">IR {cam.ir_range_m}m</span> · {cam.price.toLocaleString('cs-CZ')} Kc</div>
+                      <div className="text-[10px] text-slate-400">{cam.resolution_label} · FOV {cam.h_fov_deg}° · <span className="text-red-500 font-bold">IR {cam.ir_range_m}m</span> · {cam.price.toLocaleString('cs-CZ')} Kč</div>
                     </div>
                   </button>
                 ))}
@@ -465,7 +465,7 @@ export default function CameraSidebar({
                     <Monitor className="w-4 h-4 text-slate-500 shrink-0" />
                     <div className="flex-1 min-w-0">
                       <div className="font-bold text-white truncate">{nvr.name}</div>
-                      <div className="text-[10px] text-slate-400">{nvr.channels}ch · {nvr.poe_ports} PoE · {nvr.hdd_bays} HDD · {nvr.price.toLocaleString('cs-CZ')} Kc</div>
+                      <div className="text-[10px] text-slate-400">{nvr.channels}ch · {nvr.poe_ports} PoE · {nvr.hdd_bays} HDD · {nvr.price.toLocaleString('cs-CZ')} Kč</div>
                     </div>
                   </button>
                 ))}
@@ -484,7 +484,7 @@ export default function CameraSidebar({
                     <Network className="w-4 h-4 text-emerald-500 shrink-0" />
                     <div className="flex-1 min-w-0">
                       <div className="font-bold text-white truncate">{sw.name}</div>
-                      <div className="text-[10px] text-slate-400">{sw.poe_ports} PoE · {sw.poe_budget_w}W · {sw.price.toLocaleString('cs-CZ')} Kc</div>
+                      <div className="text-[10px] text-slate-400">{sw.poe_ports} PoE · {sw.poe_budget_w}W · {sw.price.toLocaleString('cs-CZ')} Kč</div>
                     </div>
                   </button>
                 ))}
@@ -510,7 +510,7 @@ export default function CameraSidebar({
               </div>
               <div className="bg-white/[0.06] rounded-xl p-3 text-center">
                 <div className="text-lg font-extrabold text-slate-300">{totalPrice.toLocaleString('cs-CZ')}</div>
-                <div className="text-[10px] font-bold text-slate-500 uppercase">Cena (Kc)</div>
+                <div className="text-[10px] font-bold text-slate-500 uppercase">Cena (Kč)</div>
               </div>
             </div>
 
@@ -542,7 +542,7 @@ export default function CameraSidebar({
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase block mb-0.5">Dnu retence</label>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase block mb-0.5">Dnů retence</label>
                     <input
                       type="number" min={1} max={365}
                       value={designData.storageConfig.retentionDays}
@@ -585,11 +585,11 @@ export default function CameraSidebar({
                   <span className="font-bold text-slate-300">{storage.recommendedHddCount * storage.recommendedHddSizeTb} TB</span>
                 </div>
                 <div className="border-t border-white/[0.06] pt-1.5 flex justify-between text-xs">
-                  <span className="text-green-400 font-bold">Výdrž zaznamu</span>
+                  <span className="text-green-400 font-bold">Výdrž záznamu</span>
                   <span className="font-extrabold text-green-400">
                     {storage.dailyStorageGb > 0
                       ? Math.floor(storage.recommendedHddCount * storage.recommendedHddSizeTb * 1024 / storage.dailyStorageGb)
-                      : 0} dni
+                      : 0} dní
                   </span>
                 </div>
               </div>
@@ -610,7 +610,7 @@ export default function CameraSidebar({
                       onChange={e => onUpdateAccessory(acc.id, parseInt(e.target.value) || 0)}
                       className="w-14 border border-white/10 rounded-lg px-2 py-1 text-center bg-white/[0.06]"
                     />
-                    <span className="text-slate-400 w-16 text-right">{acc.price.toLocaleString('cs-CZ')} Kc</span>
+                    <span className="text-slate-400 w-16 text-right">{acc.price.toLocaleString('cs-CZ')} Kč</span>
                   </div>
                 );
               })}

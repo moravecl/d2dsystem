@@ -226,7 +226,7 @@ export default function SuppliersPage({ embedded }: Props) {
                       </button>
                       <button
                         onClick={() => handleDelete(s)}
-                        className="p-1.5 rounded-lg hover:bg-red-500/100/10 text-slate-400 hover:text-red-500 transition"
+                        className="p-1.5 rounded-lg hover:bg-red-500/10 text-slate-400 hover:text-red-500 transition"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

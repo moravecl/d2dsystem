@@ -177,7 +177,10 @@ Deno.serve(async (req: Request) => {
       const { error: insertError } = await supabase.from("service_tickets").insert({
         organization_id: form.organization_id,
         inquiry_form_id: form_id,
-        title: `Formulář: ${titleParts.join(" - ") || "Nový požadavek"}`.slice(0, 300),
+        // Text je zapsany pres \u sekvence zamerne: funkce se nasazuje pres schranku a pri
+        // spatnem kodovani schranky se diakritika v nazvech tiketu rozbila (misto dvou pismen ctyri nesmyslne znaky).
+        // "Formul\u00e1\u0159" = Formular s diakritikou, "Nov\u00fd po\u017eadavek" = Novy pozadavek.
+        title: `Formul\u00e1\u0159: ${titleParts.join(" - ") || "Nov\u00fd po\u017eadavek"}`.slice(0, 300),
         description: message,
         status: "open",
         priority: "normal",
