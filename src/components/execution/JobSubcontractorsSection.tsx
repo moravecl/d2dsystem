@@ -126,7 +126,8 @@ export default function JobSubcontractorsSection({ jobId, projectId }: Props) {
     setGeneratingId(row.id);
     try {
       const [{ data: proj }, { data: companyRow }, { data: authUser }] = await Promise.all([
-        supabase.from('projects').select('*').eq('id', projectId).maybeSingle(),
+        // Jen sloupce pro dokument; cely radek nese i obrazky puvodniho navrhu.
+        supabase.from('projects').select('id, name, project_name, client_id, status, description, address, deadline, responsible_user_id, created_at').eq('id', projectId).maybeSingle(),
         supabase.from('company_info').select('*').limit(1).maybeSingle(),
         supabase.auth.getUser(),
       ]);

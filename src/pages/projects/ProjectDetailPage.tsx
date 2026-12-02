@@ -14,14 +14,7 @@ import AddressAutocomplete from '../../components/ui/AddressAutocomplete';
 import ProjectTypeSelect from '../../components/ui/ProjectTypeSelect';
 import { supabase } from '../../lib/supabase';
 import { logAudit } from '../../lib/auditLog';
-import { useCatalogData } from '../../hooks/useCatalogData';
-import { useMaterials } from '../../hooks/useMaterials';
-import { useHeatingSystems } from '../../hooks/useHeatingSystems';
-import { useProjectDesignElements } from '../../hooks/useProjectDesignElements';
-import { useProductAssignments } from '../../hooks/useProductAssignments';
-import { useMountingGroups } from '../../hooks/useMountingGroups';
-import { useDesignSeriesLinks } from '../../hooks/useDesignSeriesLinks';
-import { useDesignElementTypes } from '../../hooks/useDesignElementTypes';
+import ProjectSelectionDataLoader, { EMPTY_SELECTION_DATA } from '../../components/projects/ProjectSelectionDataLoader';
 import { resolveAllAssignments, computeAssignmentStats } from '../../lib/assignmentResolver';
 import { loadProjectById } from '../../components/catalog/SaveLoadModals';
 import { fetchActiveFloorIds, onActiveFloors } from '../../lib/projectFloors';
@@ -133,6 +126,12 @@ export interface EpsSummaryData {
   zones: number;
 }
 
+/**
+ * Sloupce, které detail projektu opravdu používá. Celý řádek se nenačítá:
+ * nese i původní návrh s obrázky půdorysu (floorplan_url, až jednotky MB).
+ */
+const PROJECT_DETAIL_COLUMNS = 'id, project_name, client_name, client_id, status, phase, address, address_lat, address_lon, description, deadline, responsible_user_id, created_at, updated_at';
+
 interface ProjectData {
   id: string;
   project_name: string;
@@ -194,8 +193,14 @@ export default function ProjectDetailPage() {
     setActiveTab(WORKFLOW_STEP_TAB[step]);
   };
 
-  // po prepnuti zalozky obnovit odvozene stavy (lehke count dotazy)
-  useEffect(() => { workflow.refresh(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [activeTab]);
+  // po prepnuti zalozky obnovit odvozene stavy (lehke count dotazy); prvni nacteni dela hook sam
+  const workflowTabRef = useRef(activeTab);
+  useEffect(() => {
+    if (workflowTabRef.current === activeTab) return;
+    workflowTabRef.current = activeTab;
+    workflow.refresh();
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [activeTab]);
   const handleWorkflowStepClick = (step: ProjectWorkflowStep) => {
     const missing = workflow.incompletePredecessors(step);
     if (workflow.enforcement === 'confirm' && missing.length > 0 && !workflow.steps[step].isComplete) {
@@ -277,17 +282,18 @@ export default function ProjectDetailPage() {
     return () => window.removeEventListener('open-document-modal', handler);
   }, []);
 
-  const { products, categories, designModules, loading: catalogLoading } = useCatalogData();
-  const { materials } = useMaterials();
-  const { systems: heatingSystems } = useHeatingSystems();
-
-  const { elements: designElements, loading: designElementsLoading } = useProjectDesignElements(id);
-  const { assignments: productAssignments, productKindMap, loading: assignmentsLoading } = useProductAssignments(id);
-  const { groupsWithSlots: mountingGroups, loading: mountingGroupsLoading } = useMountingGroups(id);
-  const { links: designSeriesLinks, loading: linksLoading } = useDesignSeriesLinks();
-  const { types: elementTypes, loading: elementTypesLoading } = useDesignElementTypes();
-
-  const schematicDataLoading = designElementsLoading || assignmentsLoading || mountingGroupsLoading || linksLoading || elementTypesLoading;
+  // Katalog a značky potřebuje jen Výběr produktů a sestavení nabídky. Načtou se,
+  // až když je uživatel otevře (nebo přijde na záložku Nabídky), a pak už zůstanou.
+  const [selectionData, setSelectionData] = useState(EMPTY_SELECTION_DATA);
+  const [selectionDataWanted, setSelectionDataWanted] = useState(false);
+  useEffect(() => {
+    if (activeTab === 'selection' || activeTab === 'quotes' || showQuoteBuilder) setSelectionDataWanted(true);
+  }, [activeTab, showQuoteBuilder]);
+  const {
+    products, categories, designModules, catalogLoading, materials, heatingSystems,
+    designElements, productAssignments, productKindMap, mountingGroups, designSeriesLinks, elementTypes,
+    schematicDataLoading,
+  } = selectionData;
 
   const resolvedAssignments = useMemo(() => {
     if (!designElements.length) return new Map();
@@ -301,7 +307,7 @@ export default function ProjectDetailPage() {
   const loadData = useCallback(async () => {
     if (!id) return;
     const [projectRes, profilesRes, auditRes, typesRes, assignmentsRes] = await Promise.all([
-      supabase.from('projects').select('*').eq('id', id).maybeSingle(),
+      supabase.from('projects').select(PROJECT_DETAIL_COLUMNS).eq('id', id).maybeSingle(),
       supabase.from('profiles').select('*'),
       supabase.from('audit_log').select('*').eq('entity_type', 'project').eq('entity_id', id).order('created_at', { ascending: false }).limit(20),
       supabase.from('project_types').select('id, name, color, is_active').order('sort_order'),
@@ -349,21 +355,25 @@ export default function ProjectDetailPage() {
         designElementCount: elements.length,
         warningCount,
         quotesCount,
+        ...(elements.length === 0 ? { unassignedCount: 0 } : {}),
       }));
     };
     loadWorkflowBadges();
   }, [id]);
 
+  // Počet značek bez produktu vychází z celého výkazu (katalog, pravidla, řady).
+  // Počítá se jen u projektu, který značky má, a až po načtení samotného detailu.
+  const hasDesignMarks = (workflowBadges.designElementCount ?? 0) > 0;
   useEffect(() => {
-    if (!id || catalogLoading) return;
+    if (!id || loading || !hasDesignMarks) return;
     let cancelled = false;
-    loadBoq(id, { products })
+    loadBoq(id)
       .then(({ boq }) => {
         if (!cancelled) setWorkflowBadges((prev) => ({ ...prev, unassignedCount: boq.stats.unassignedPieces }));
       })
       .catch(() => { /* odznak je jen informativni */ });
     return () => { cancelled = true; };
-  }, [id, catalogLoading, products]);
+  }, [id, loading, hasDesignMarks]);
 
   useEffect(() => {
     if ((activeTab === 'selection' || activeTab === 'quotes') && !designLoading && id) {
@@ -1130,7 +1140,7 @@ export default function ProjectDetailPage() {
               materials={materials}
               heatingSystems={heatingSystems}
               designModules={designModules}
-              loading={selectedVersionId ? versionLoading : designLoading}
+              loading={(selectedVersionId ? versionLoading : designLoading) || catalogLoading}
               projectName={project.project_name}
               clientName={project.client_name}
               projectId={project.id}
@@ -1364,8 +1374,19 @@ export default function ProjectDetailPage() {
         </div>
       </Modal>
 
+      {selectionDataWanted && <ProjectSelectionDataLoader projectId={project.id} onChange={setSelectionData} />}
+
+      {showQuoteBuilder && catalogLoading && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="status">
+          <div className="flex items-center gap-3 px-5 py-3 rounded-xl bg-navy-800 border border-white/10 text-sm text-slate-200">
+            <div className="animate-spin rounded-full h-5 w-5 border-2 border-blue-500 border-t-transparent" />
+            Načítám katalog…
+          </div>
+        </div>
+      )}
+
       <QuoteBuilder
-        open={showQuoteBuilder}
+        open={showQuoteBuilder && !catalogLoading}
         onClose={() => setShowQuoteBuilder(false)}
         products={products}
         categories={categories}
