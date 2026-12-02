@@ -1,8 +1,19 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 import type { ProjectDesignElement } from '../types/designElements';
+import { fetchActiveFloorIds, onActiveFloors } from '../lib/projectFloors';
 
-export function useProjectDesignElements(projectId: string | undefined) {
+export interface DesignScopeOptions {
+  /**
+   * 'active' (vychozi) = jen znacky platneho navrhu: ma-li projekt novy navrh,
+   * znacky puvodniho se vynechaji. 'all' = vsechny znacky projektu (navrhar,
+   * ktery umi zobrazit i puvodni navrh a tridi si je sam).
+   */
+  scope?: 'active' | 'all';
+}
+
+export function useProjectDesignElements(projectId: string | undefined, options: DesignScopeOptions = {}) {
+  const scope = options.scope ?? 'active';
   const [elements, setElements] = useState<ProjectDesignElement[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -15,21 +26,24 @@ export function useProjectDesignElements(projectId: string | undefined) {
     }
     setLoading(true);
     setError(null);
-    const { data, error: err } = await supabase
-      .from('project_design_elements')
-      .select('*, element_type:design_element_types(*)')
-      .eq('project_id', projectId)
-      .order('floor_id')
-      .order('sort_order');
+    const [{ data, error: err }, activeFloorIds] = await Promise.all([
+      supabase
+        .from('project_design_elements')
+        .select('*, element_type:design_element_types(*)')
+        .eq('project_id', projectId)
+        .order('floor_id')
+        .order('sort_order'),
+      scope === 'active' ? fetchActiveFloorIds(projectId) : Promise.resolve(null),
+    ]);
 
     if (err) {
       setError(err.message);
       setElements([]);
     } else {
-      setElements((data as ProjectDesignElement[]) || []);
+      setElements(onActiveFloors((data as ProjectDesignElement[]) || [], activeFloorIds));
     }
     setLoading(false);
-  }, [projectId]);
+  }, [projectId, scope]);
 
   useEffect(() => {
     fetchElements();

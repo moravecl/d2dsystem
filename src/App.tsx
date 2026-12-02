@@ -152,7 +152,6 @@ const SidebarSettingsPage = lazyPage(() => import('./pages/admin/SidebarSettings
 const ResourceGroupsPage = lazyPage(() => import('./pages/admin/ResourceGroupsPage'));
 const InquiryFormsPage = lazyPage(() => import('./pages/admin/InquiryFormsPage'));
 const DesignElementTypesPage = lazyPage(() => import('./pages/admin/DesignElementTypesPage'));
-const DesignerConfigPage = lazyPage(() => import('./pages/admin/DesignerConfigPage'));
 const CompatibilityPage = lazyPage(() => import('./pages/admin/CompatibilityPage'));
 const DesignSeriesLinksPage = lazyPage(() => import('./pages/admin/DesignSeriesLinksPage'));
 const LeadsPage = lazyPage(() => import('./pages/leads/LeadsPage'));
@@ -314,7 +313,7 @@ export default function App() {
               <Route path="camera-katalog" element={<CameraCatalogPage />} />
               <Route path="eps-katalog" element={<EpsCatalogPage />} />
               <Route path="design-element-types" element={<DesignElementTypesPage />} />
-              <Route path="designer-config" element={<DesignerConfigPage />} />
+              <Route path="designer-config" element={<Navigate to="/admin/design-element-types" replace />} />
               <Route path="compatibility" element={<CompatibilityPage />} />
               <Route path="design-series-links" element={<DesignSeriesLinksPage />} />
               <Route path="project-types" element={<ProjectTypesPage />} />

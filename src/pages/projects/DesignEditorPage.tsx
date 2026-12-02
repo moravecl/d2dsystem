@@ -1,27 +1,26 @@
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { Upload, Trash2, RotateCcw, Redo2, Check, Plus, Pencil, X, Copy, DoorOpen, Image as ImageIcon, ArrowLeft, PanelRightOpen, ChevronDown, ChevronUp, Square, Sun, Layers, Package, Save, File as FileEdit } from 'lucide-react';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { Upload, Trash2, RotateCcw, Redo2, Check, Plus, Pencil, X, Copy, DoorOpen, Image as ImageIcon, ArrowLeft, PanelRightOpen, ChevronDown, ChevronUp, Square, Sun, Layers, Printer, History, Loader2, Lock, AlertTriangle, Magnet } from 'lucide-react';
 import { useDesignVersions } from '../../hooks/useDesignVersions';
 import { useDesignElementTypes } from '../../hooks/useDesignElementTypes';
 import { useProjectDesignElements } from '../../hooks/useProjectDesignElements';
-import SchematicElementPanel from '../../components/editor/SchematicElementPanel';
+import SymbolPalette from '../../components/editor/SymbolPalette';
+import ElementTypeGlyph from '../../components/editor/ElementTypeGlyph';
+import FloorImportDialog from '../../components/editor/FloorImportDialog';
 import { useCategoryColors } from '../../hooks/useCategoryColors';
 import type { DesignVersion } from '../../hooks/useDesignVersions';
-import SaveVersionButton from '../../components/ui/SaveVersionButton';
 import VersionHistoryDrawer from '../../components/ui/VersionHistoryDrawer';
 import type { VersionItem } from '../../components/ui/VersionHistoryDrawer';
-import VersionPickerModal from '../../components/ui/VersionPickerModal';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useToast } from '../../components/ui/Toast';
 import { supabase } from '../../lib/supabase';
 import { useCatalogData } from '../../hooks/useCatalogData';
 import { useProjectState } from '../../hooks/useProjectState';
-import { useMaterialSettings } from '../../hooks/useMaterialSettings';
 import { useMaterials } from '../../hooks/useMaterials';
 import { useHeatingSystems } from '../../hooks/useHeatingSystems';
 import { useLightingNorms, calculateRequiredLumens } from '../../hooks/useLightingNorms';
 import { loadProjectById } from '../../components/catalog/SaveLoadModals';
-import type { Placement, CircuitType, Room } from '../../hooks/useProjectState';
+import type { CircuitType, Floor, Room } from '../../hooks/useProjectState';
 import type { ToolMode } from '../../components/catalog/floorplan/FloorplanToolbar';
 import FloorplanToolbar from '../../components/catalog/floorplan/FloorplanToolbar';
 import FloorplanCanvas from '../../components/catalog/floorplan/FloorplanCanvas';
@@ -33,68 +32,102 @@ import HeatingSection from '../../components/catalog/floorplan/HeatingSection';
 import LightingSection from '../../components/catalog/floorplan/LightingSection';
 import VentilationSection from '../../components/catalog/floorplan/VentilationSection';
 import FvSection from '../../components/fv/FvSection';
-import DesignBuilder from '../../components/catalog/DesignBuilder';
-import IconPicker from '../../components/catalog/floorplan/IconPicker';
 import { listAllPins } from '../../components/catalog/floorplan/pinUtils';
-import type { PinData } from '../../components/catalog/floorplan/pinUtils';
 import { renderPinIcon } from '../../components/catalog/floorplan/iconLibrary';
-import { findRoomAtPoint, polygonAreaM2, polygonCentroid, findClosestWall, closestPointOnSegment, distanceBetween, getNearestWallAngle } from '../../components/catalog/floorplan/geometry';
-import EditorCatalogPanel from '../../components/editor/EditorCatalogPanel';
-import UsedElementsPanel from '../../components/editor/UsedElementsPanel';
+import { findRoomAtPoint, polygonAreaM2, polygonCentroid, findClosestWall, closestPointOnSegment, getWallFacingRotation } from '../../components/catalog/floorplan/geometry';
 import UsedSchematicPanel from '../../components/editor/UsedSchematicPanel';
-import ObjectDetailDrawer from '../../components/editor/ObjectDetailDrawer';
-import PinDetailDrawer from '../../components/editor/PinDetailDrawer';
 import SchematicElementDrawer from '../../components/editor/SchematicElementDrawer';
-import { createDefaultObject, getObjectSizeNormalized } from '../../components/catalog/floorplan/floorplanObjects';
-import type { FloorplanObjectData } from '../../components/catalog/floorplan/floorplanObjects';
-import type { FloorplanSymbol } from '../../types/database';
 import type { BathroomSymbol } from '../../components/catalog/floorplan/BathroomDesigner';
-import { computeSnap, createDimensionsFromSnap } from '../../components/catalog/floorplan/snapEngine';
+import { computeSnap } from '../../components/catalog/floorplan/snapEngine';
 import type { SnapGuide } from '../../components/catalog/floorplan/snapEngine';
 import DesignWorkflowStepper, { type WorkflowStep } from '../../components/editor/DesignWorkflowStepper';
 import WorkflowCtaBanner, { type WorkflowContextStats } from '../../components/editor/WorkflowCtaBanner';
 import { useDesignWorkflow } from '../../hooks/useDesignWorkflow';
 import { useProductAssignments } from '../../hooks/useProductAssignments';
 import { useMountingGroups } from '../../hooks/useMountingGroups';
-import type { MountingOrientation } from '../../types/designElements';
+import type { MountingOrientation, ProjectDesignElement } from '../../types/designElements';
 import MountingGroupModal from '../../components/editor/MountingGroupModal';
 import MountingGroupEditModal from '../../components/editor/MountingGroupEditModal';
-
-const pendingSavePromise: Promise<void> | null = null;
+import { createFloor, fetchDesignSnapshot, isNewFormatVersion, onFloors, restoreDesignSnapshot, saveDesignFloors, snapshotElements, toStoredFloors, uploadFloorImage } from '../../lib/projectFloors';
+import type { DesignFormat } from '../../lib/projectFloors';
+import type { ImportedFloorPage } from '../../lib/floorImport';
+import { countByDiscipline, inkColor } from '../../lib/designDisciplines';
+import { printFloorplans } from '../../lib/floorplanPrint';
+import { plural } from '../../lib/money';
 
 type ScaleStep = 'idle' | 'point1' | 'point2' | 'input';
-type RightTab = 'catalog' | 'schematic' | 'used' | 'rooms';
-type DesignMode = 'catalog' | 'schematic';
+type RightTab = 'schematic' | 'used' | 'rooms';
+type SaveStatus = 'saved' | 'dirty' | 'saving' | 'error';
 
-interface DragState {
-  productId: string;
-  placementId: string;
+/** Stav značky, který se vrací při Zpět a Znovu. */
+type ElementState = Pick<ProjectDesignElement,
+  'id' | 'project_id' | 'element_type_id' | 'floor_id' | 'room_id' | 'x' | 'y' | 'rotation'
+  | 'label' | 'note' | 'circuit_id' | 'mounting_height' | 'quantity' | 'params' | 'sort_order'>;
+type ElementPatch = Partial<Omit<ElementState, 'id' | 'project_id'>>;
+
+type UndoAction =
+  | { type: 'add' | 'remove'; element: ElementState }
+  | { type: 'update'; id: string; before: ElementPatch; after: ElementPatch };
+
+interface ElementDrag {
+  id: string;
   x: number;
   y: number;
+  startClientX: number;
+  startClientY: number;
+  moved: boolean;
 }
 
-interface ObjectDragState {
-  objectId: string;
-  x: number;
-  y: number;
-  startX: number;
-  startY: number;
+/** Výpočtové a kreslicí nástroje, které nejsou potřeba k osazení značek. */
+const SECONDARY_TOOLS: ToolMode[] = ['cable', 'dimension', 'heating', 'lighting', 'ventilation'];
+/** Umístění se spouští výběrem značky v paletě, samostatný nástroj nedává smysl. */
+const HIDDEN_TOOLS: ToolMode[] = ['place'];
+const AUTOSAVE_DELAY_MS = 800;
+const DRAG_THRESHOLD_PX = 4;
+/** Tloušťka čáry značek na výkresu (v jednotkách kresby 48×48); silnější než v paletě, aby byly čitelné i malé. */
+const MARK_STROKE = 2.6;
+
+function elementStateOf(el: ProjectDesignElement): ElementState {
+  return {
+    id: el.id,
+    project_id: el.project_id,
+    element_type_id: el.element_type_id,
+    floor_id: el.floor_id,
+    room_id: el.room_id,
+    x: el.x,
+    y: el.y,
+    rotation: el.rotation,
+    label: el.label,
+    note: el.note,
+    circuit_id: el.circuit_id,
+    mounting_height: el.mounting_height,
+    quantity: el.quantity,
+    params: el.params,
+    sort_order: el.sort_order,
+  };
 }
 
-interface UndoAction {
-  type: 'add_placement' | 'remove_placement';
-  payload: Record<string, unknown>;
+/** Píše uživatel právě do pole? Pak klávesy R, G a Delete patří textu, ne půdorysu. */
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable;
+}
+
+function serializeFloors(floors: Floor[]): string {
+  return JSON.stringify(toStoredFloors(floors));
 }
 
 export default function DesignEditorPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const viewLegacy = searchParams.get('puvodni') === '1';
+  const legacyVersionId = viewLegacy ? searchParams.get('verze') : null;
   const { setConfig } = useHeader();
   const { toast } = useToast();
 
-  const { categories, products, designModules, designPresets, productColors, loading: catalogLoading } = useCatalogData();
-  const project = useProjectState();
-  const materialSettings = useMaterialSettings();
+  const { products, productColors, loading: catalogLoading } = useCatalogData();
+  const project = useProjectState({ persist: false });
   const { materials } = useMaterials();
   const { systems: heatingSystems } = useHeatingSystems();
   const { norms: lightingNorms } = useLightingNorms();
@@ -102,12 +135,23 @@ export default function DesignEditorPage() {
   const { types: elementTypes, getTypeById } = useDesignElementTypes();
   const { colorMap: categoryColorMap } = useCategoryColors();
   const {
-    elements: designElements,
+    elements: allDesignElements,
     addElement: addDesignElement,
     updateElement: updateDesignElement,
     removeElement: removeDesignElement,
-    getElementsByFloor,
-  } = useProjectDesignElements(id);
+    refetch: refetchDesignElements,
+  } = useProjectDesignElements(id, { scope: 'all' });
+
+  // Značky projektu patří buď novému, nebo původnímu návrhu. Rozlišuje je patro,
+  // na kterém leží, takže se oba návrhy nikdy nesmíchají.
+  const designElements = useMemo(
+    () => onFloors(allDesignElements, project.floors),
+    [allDesignElements, project.floors],
+  );
+  const getElementsByFloor = useCallback(
+    (floorId: string) => designElements.filter((e) => e.floor_id === floorId),
+    [designElements],
+  );
 
   const {
     assignments,
@@ -136,17 +180,13 @@ export default function DesignEditorPage() {
 
   const [workflowStep, setWorkflowStep] = useState<WorkflowStep>('design');
 
-  const [designerConfig, setDesignerConfig] = useState<{
-    enableProducts: boolean;
-    enableSchematic: boolean;
-    defaultMode: 'products' | 'schematic';
-    loaded: boolean;
-  }>({ enableProducts: true, enableSchematic: true, defaultMode: 'products', loaded: false });
-
-  const [designMode, setDesignMode] = useState<DesignMode>('catalog');
   const [placingElementTypeId, setPlacingElementTypeId] = useState<string | null>(null);
+  /** Ruční pootočení značky „v ruce" (klávesa R); přičítá se k natočení ke stěně. */
+  const [placingRotation, setPlacingRotation] = useState(0);
+  const [ghostPos, setGhostPos] = useState<{ x: number; y: number } | null>(null);
+  const [snapEnabled, setSnapEnabled] = useState(true);
   const [activeElementId, setActiveElementId] = useState<string | null>(null);
-  const [draggingElement, setDraggingElement] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [draggingElement, setDraggingElement] = useState<ElementDrag | null>(null);
   const [placementDefaults, setPlacementDefaults] = useState<{ circuitId: string | null; mountingHeight: string | null }>({ circuitId: null, mountingHeight: null });
   const [bulkAssignDialog, setBulkAssignDialog] = useState<{ elementIds: string[]; productId: string; alreadyAssigned: string[] } | null>(null);
 
@@ -170,12 +210,17 @@ export default function DesignEditorPage() {
     updateSlot: updateMountingSlot,
     disbandGroup,
     removeElementFromSlot,
-  } = useMountingGroups(id);
+  } = useMountingGroups(id, { scope: 'all' });
+
+  const designMountingGroups = useMemo(
+    () => onFloors(mountingGroups, project.floors),
+    [mountingGroups, project.floors],
+  );
 
   const designContextStats = useMemo((): WorkflowContextStats => {
     const elementsWithoutRoom = designElements.filter((el) => !el.room_id).length;
     const elementsInGroupSet = new Set<string>();
-    for (const group of mountingGroups) {
+    for (const group of designMountingGroups) {
       for (const slot of group.slots) {
         if (slot.element_id) elementsInGroupSet.add(slot.element_id);
       }
@@ -189,7 +234,7 @@ export default function DesignEditorPage() {
       assignedCount: workflow.assignedCount,
       inheritedCount: workflow.inheritedCount,
     };
-  }, [designElements, mountingGroups, workflow]);
+  }, [designElements, designMountingGroups, workflow]);
 
   const [projectLoaded, setProjectLoaded] = useState(false);
   const projectLoadedRef = useRef(false);
@@ -201,104 +246,153 @@ export default function DesignEditorPage() {
     });
   }, []);
 
-  useEffect(() => {
-    const loadDesignerConfig = async () => {
-      const { data } = await supabase
-        .from('designer_config')
-        .select('enable_products, enable_schematic, default_mode')
-        .maybeSingle();
+  // ── Načtení návrhu a průběžné ukládání ──────────────────────────────────────
+  const [designFormat, setDesignFormat] = useState<DesignFormat>('new');
+  const [hasLegacyDesign, setHasLegacyDesign] = useState(false);
+  const [hasNewDesign, setHasNewDesign] = useState(false);
+  const [legacyVersionLabel, setLegacyVersionLabel] = useState<string | null>(null);
+  /** Původní návrh (piny, obrázek v řádku projektu) se jen zobrazuje. */
+  const readOnly = designFormat === 'legacy';
 
-      if (data) {
-        setDesignerConfig({
-          enableProducts: data.enable_products,
-          enableSchematic: data.enable_schematic,
-          defaultMode: data.default_mode,
-          loaded: true,
-        });
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const latestFloorsRef = useRef<Floor[]>(project.floors);
+  latestFloorsRef.current = project.floors;
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
+  /** Podoba pater (bez obrázků), která je uložená v databázi. */
+  const savedSerializedRef = useRef<string | null>(null);
+  /** Patra, která už databáze zná. Na jiné patro se značka umístit nesmí. */
+  const savedFloorIdsRef = useRef<Set<string>>(new Set());
+  const saveChainRef = useRef<Promise<boolean> | null>(null);
+  /** Po importu podkladu se ukládá hned, bez čekání na další změny. */
+  const flushNextRef = useRef(false);
+
+  const loadKey = `${id ?? ''}|${viewLegacy ? 'puvodni' : 'novy'}|${legacyVersionId ?? ''}`;
+  const loadedKeyRef = useRef<string | null>(null);
+  const { loadState } = project;
+
+  const loadDesign = useCallback(async () => {
+    if (!id) return;
+    projectLoadedRef.current = false;
+    setProjectLoaded(false);
+    const result = await loadProjectById(id, { legacy: viewLegacy });
+    if (result) {
+      let floorsOrFp = result.floorsOrFp;
+      let selectedState = result.selected;
+      let versionLabel: string | null = null;
+      if (result.format === 'legacy' && legacyVersionId) {
+        // Starší verze původního návrhu se jen zobrazí; do projektu se nezapisuje.
+        const { data: version } = await supabase
+          .from('design_versions')
+          .select('version_number, label, selection_data, floorplan_data')
+          .eq('id', legacyVersionId)
+          .eq('project_id', id)
+          .maybeSingle();
+        if (version && Array.isArray(version.floorplan_data) && !isNewFormatVersion(version.selection_data)) {
+          floorsOrFp = version.floorplan_data as Floor[];
+          selectedState = (version.selection_data ?? {}) as typeof result.selected;
+          versionLabel = `V${version.version_number}${version.label ? `: ${version.label}` : ''}`;
+        }
+      }
+      loadState(selectedState, result.meta, floorsOrFp);
+      setDesignFormat(result.format);
+      setHasLegacyDesign(result.hasLegacy);
+      setHasNewDesign(result.hasNew);
+      setLegacyVersionLabel(versionLabel);
+      if (result.format === 'new' && Array.isArray(floorsOrFp)) {
+        // Výchozí prázdné patro nového projektu se při pouhém otevření nezapisuje;
+        // uloží se až s první změnou.
+        savedSerializedRef.current = serializeFloors(floorsOrFp);
+        savedFloorIdsRef.current = new Set(result.persisted ? floorsOrFp.map((f) => f.id) : []);
       } else {
-        setDesignerConfig((prev) => ({ ...prev, loaded: true }));
+        savedSerializedRef.current = null;
+        savedFloorIdsRef.current = new Set();
       }
+      setSaveStatus('saved');
+      setSaveError(null);
+    }
+    setProjectLoaded(true);
+    projectLoadedRef.current = true;
+  }, [id, viewLegacy, legacyVersionId, loadState]);
+
+  useEffect(() => {
+    if (!id || loadedKeyRef.current === loadKey) return;
+    loadedKeyRef.current = loadKey;
+    void loadDesign();
+  }, [id, loadKey, loadDesign]);
+
+  const persistFloors = useCallback(async (): Promise<boolean> => {
+    if (!id || readOnlyRef.current || !projectLoadedRef.current) return true;
+    for (;;) {
+      const floorsNow = latestFloorsRef.current;
+      const serialized = serializeFloors(floorsNow);
+      const allKnown = floorsNow.every((f) => savedFloorIdsRef.current.has(f.id));
+      if (serialized === savedSerializedRef.current && allKnown) {
+        setSaveStatus('saved');
+        return true;
+      }
+      setSaveStatus('saving');
+      const { error } = await saveDesignFloors(id, floorsNow);
+      if (error) {
+        setSaveStatus('error');
+        setSaveError(error);
+        return false;
+      }
+      savedSerializedRef.current = serialized;
+      savedFloorIdsRef.current = new Set(floorsNow.map((f) => f.id));
+      setSaveError(null);
+    }
+  }, [id]);
+
+  /** Uloží patra hned. Volání se řadí za sebe, takže dvě uložení neběží souběžně. */
+  const saveNow = useCallback((): Promise<boolean> => {
+    const previous = saveChainRef.current ?? Promise.resolve(true);
+    const run = previous.then(persistFloors, persistFloors);
+    saveChainRef.current = run;
+    void run.finally(() => {
+      if (saveChainRef.current === run) saveChainRef.current = null;
+    });
+    return run;
+  }, [persistFloors]);
+
+  useEffect(() => {
+    if (!projectLoaded || readOnly || !id) return;
+    const floorsNow = project.floors;
+    if (serializeFloors(floorsNow) === savedSerializedRef.current) return;
+    // Přidané nebo smazané patro a nový podklad se ukládají hned, aby značka
+    // nikdy neodkazovala na patro, které databáze nezná. Ostatní změny počkají.
+    const structural = floorsNow.length !== savedFloorIdsRef.current.size
+      || floorsNow.some((f) => !savedFloorIdsRef.current.has(f.id));
+    if (structural || flushNextRef.current) {
+      flushNextRef.current = false;
+      void saveNow();
+      return;
+    }
+    setSaveStatus((prev) => (prev === 'saving' ? prev : 'dirty'));
+    const timer = setTimeout(() => { void saveNow(); }, AUTOSAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [project.floors, projectLoaded, readOnly, id, saveNow]);
+
+  // Odchod ze stránky uprostřed čekání na uložení: uložit hned.
+  const saveNowRef = useRef(saveNow);
+  saveNowRef.current = saveNow;
+  useEffect(() => () => { void saveNowRef.current(); }, []);
+
+  useEffect(() => {
+    if (saveStatus === 'saved') return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+      return '';
     };
-    loadDesignerConfig();
-  }, []);
-
-  const loadedRef = useRef<string | null>(null);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [saveStatus]);
 
   useEffect(() => {
-    if (id && id !== loadedRef.current) {
-      loadedRef.current = id;
-      const doLoad = async () => {
-        if (pendingSavePromise) {
-          try { await pendingSavePromise; } catch { /* save failed, load anyway */ }
-        }
-        const result = await loadProjectById(id);
-        if (result) {
-          project.loadState(result.selected, result.meta, result.floorsOrFp);
-        }
-        setProjectLoaded(true);
-        projectLoadedRef.current = true;
-      };
-      doLoad();
-    }
-  }, [id]);
-
-  const hasProductPlacements = useMemo(() => {
-    if (!project.floors || !Array.isArray(project.floors)) return false;
-    return project.floors.some((floor) =>
-      floor?.rooms?.some((room) => room?.placements && room.placements.length > 0)
-    );
-  }, [project.floors]);
-
-  const hasSchematicElements = designElements.length > 0;
-
-  const effectiveEnableProducts = designerConfig.enableProducts || hasProductPlacements;
-  const effectiveEnableSchematic = designerConfig.enableSchematic || hasSchematicElements;
-
-  const initialModeSetRef = useRef(false);
-  useEffect(() => {
-    if (!designerConfig.loaded || !projectLoaded || initialModeSetRef.current) return;
-    initialModeSetRef.current = true;
-
-    if (hasSchematicElements && !hasProductPlacements) {
-      setDesignMode('schematic');
-      setRightTab('schematic');
-    } else if (hasProductPlacements && !hasSchematicElements) {
-      setDesignMode('catalog');
-      setRightTab('catalog');
-    } else {
-      const defaultMode = designerConfig.defaultMode === 'schematic' ? 'schematic' : 'catalog';
-      if (defaultMode === 'schematic' && effectiveEnableSchematic) {
-        setDesignMode('schematic');
-        setRightTab('schematic');
-      } else if (effectiveEnableProducts) {
-        setDesignMode('catalog');
-        setRightTab('catalog');
-      } else if (effectiveEnableSchematic) {
-        setDesignMode('schematic');
-        setRightTab('schematic');
-      }
-    }
-  }, [designerConfig.loaded, projectLoaded, hasSchematicElements, hasProductPlacements, designerConfig.defaultMode, effectiveEnableProducts, effectiveEnableSchematic]);
-
-  const latestRef = useRef({ selected: project.selected, floors: project.floors });
-  latestRef.current = { selected: project.selected, floors: project.floors };
-  const savingRef = useRef(false);
-
-  const saveToDb = useCallback(async () => {
-    if (!id || savingRef.current || !projectLoadedRef.current) return;
-    savingRef.current = true;
-    const { selected: sel, floors: fls } = latestRef.current;
-
-    try {
-      await supabase.from('projects').update({
-        floorplan_url: JSON.stringify(fls),
-        selection_data: sel,
-        updated_at: new Date().toISOString(),
-      }).eq('id', id);
-    } finally {
-      savingRef.current = false;
-    }
-  }, [id]);
+    if (saveError) toast(saveError, 'error');
+  }, [saveError, toast]);
 
   useEffect(() => {
     setConfig({
@@ -315,13 +409,9 @@ export default function DesignEditorPage() {
     };
   }, [setConfig, project.meta.project, id]);
 
-  const [designBuilderState, setDesignBuilderState] = useState({ frameSize: 1, modules: ['Zasuvka'] });
-  const [designColor, setDesignColor] = useState<{ name: string; hex: string } | null>(null);
-  const [regularProductColor, setRegularProductColor] = useState<{ name: string; hex: string } | null>(null);
   const [activeFloorId, setActiveFloorId] = useState(project.floors[0]?.id ?? '');
   const [editingFloorId, setEditingFloorId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
-  const [activePinId, setActivePinId] = useState<string | null>(null);
   const [toolMode, setToolMode] = useState<ToolMode>('pointer');
   const [scaleStep, setScaleStep] = useState<ScaleStep>('idle');
   const [scaleTempPoints, setScaleTempPoints] = useState<{ x: number; y: number }[]>([]);
@@ -330,8 +420,6 @@ export default function DesignEditorPage() {
   const [activeCircuitId, setActiveCircuitId] = useState<string | null>(null);
   const [isDrawingCable, setIsDrawingCable] = useState(false);
   const [cableDrawingPoints, setCableDrawingPoints] = useState<{ x: number; y: number }[]>([]);
-  const [dragging, setDragging] = useState<DragState | null>(null);
-  const [iconPickerPin, setIconPickerPin] = useState<PinData | null>(null);
   const [activeMaterialName, setActiveMaterialName] = useState<string>('');
   const [showGrid, setShowGrid] = useState(false);
   const [dimTempPoints, setDimTempPoints] = useState<{ x: number; y: number }[]>([]);
@@ -342,30 +430,23 @@ export default function DesignEditorPage() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [undoStack, setUndoStack] = useState<UndoAction[]>([]);
   const [redoStack, setRedoStack] = useState<UndoAction[]>([]);
-  const [placingProductId, setPlacingProductId] = useState<string | null>(null);
-  const [rightTab, setRightTab] = useState<RightTab>('catalog');
-
-  const handleDesignModeChange = useCallback((mode: DesignMode) => {
-    setDesignMode(mode);
-    setPlacingProductId(null);
-    setPlacingElementTypeId(null);
-    setToolMode('pointer');
-    if (mode === 'catalog') {
-      setRightTab('catalog');
-    } else {
-      setRightTab('schematic');
-    }
-  }, []);
+  const undoBusyRef = useRef(false);
+  const [rightTab, setRightTab] = useState<RightTab>('schematic');
+  const [importOpen, setImportOpen] = useState(false);
+  const [importFiles, setImportFiles] = useState<File[] | undefined>(undefined);
+  const [dropActive, setDropActive] = useState(false);
+  const [versionBusy, setVersionBusy] = useState(false);
 
   const handleStartPlacingElement = useCallback((typeId: string) => {
     if (typeId !== placingElementTypeId) {
       setPlacementDefaults({ circuitId: null, mountingHeight: null });
+      setPlacingRotation(0);
     }
     setPlacingElementTypeId(typeId);
-    setPlacingProductId(null);
     setToolMode('place');
     setActiveElementId(null);
     setSelectedElementIds(new Set());
+    setMobileSidebarOpen(false);
   }, [placingElementTypeId]);
 
   const handleElementSelect = useCallback((elementId: string, shiftKey: boolean) => {
@@ -439,9 +520,6 @@ export default function DesignEditorPage() {
     },
     [disbandGroup, toast]
   );
-  const [highlightProductId, setHighlightProductId] = useState<string | null>(null);
-  const [activeObjectId, setActiveObjectId] = useState<string | null>(null);
-  const [draggingObject, setDraggingObject] = useState<ObjectDragState | null>(null);
   const [roomsExpanded, setRoomsExpanded] = useState(false);
   const [visibleLayers, setVisibleLayers] = useState<Record<CircuitType, boolean>>({
     electric: true, water: true, heating: true, recuperation: true,
@@ -453,22 +531,10 @@ export default function DesignEditorPage() {
   const [draggingLabel, setDraggingLabel] = useState<{ roomId: string; startX: number; startY: number; origOffX: number; origOffY: number } | null>(null);
   const [showFvDesigner, setShowFvDesigner] = useState(false);
   const [versionDrawerOpen, setVersionDrawerOpen] = useState(false);
-  const [showQuickVersionSave, setShowQuickVersionSave] = useState(false);
-  const [quickVersionNote, setQuickVersionNote] = useState('');
-  const [showVersionPicker, setShowVersionPicker] = useState(true);
-  const { versions, loading: versionsLoading, fetched: versionsFetched, createVersion, updateVersion } = useDesignVersions(id);
-
-  const [activeVersionId, setActiveVersionId] = useState<string | null>(null);
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-  const hasUnsavedChangesRef = useRef(false);
-  const [showExitConfirm, setShowExitConfirm] = useState(false);
-  const [pendingNavigation, setPendingNavigation] = useState<(() => void) | null>(null);
-  const [saveVersionNote, setSaveVersionNote] = useState('');
-  const initialDataRef = useRef<string | null>(null);
+  const { versions, loading: versionsLoading, createVersion } = useDesignVersions(id);
 
   const imgRef = useRef<HTMLImageElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [canvasAspectRatio, setCanvasAspectRatio] = useState(1);
   const [baseImageSize, setBaseImageSize] = useState<{ w: number; h: number } | null>(null);
@@ -485,24 +551,6 @@ export default function DesignEditorPage() {
   }, [activeFloor, activeFloorId]);
 
   useEffect(() => {
-    if (activePinId && toolMode === 'place') {
-      const timer = setTimeout(() => setActivePinId(null), 2000);
-      return () => clearTimeout(timer);
-    }
-  }, [activePinId, toolMode]);
-
-  useEffect(() => {
-    if (highlightProductId) {
-      const timer = setTimeout(() => setHighlightProductId(null), 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [highlightProductId]);
-
-  useEffect(() => {
-    if (placingProductId) setToolMode('place');
-  }, [placingProductId]);
-
-  useEffect(() => {
     const img = imgRef.current;
     if (img && img.complete && img.naturalWidth && img.naturalHeight) {
       setCanvasAspectRatio(img.naturalWidth / img.naturalHeight);
@@ -516,58 +564,145 @@ export default function DesignEditorPage() {
     project.setFloorScale(activeFloor.id, { ...activeFloor.scale, aspectRatio: canvasAspectRatio });
   }, [canvasAspectRatio, activeFloor?.id]);
 
+  // ── Zpět a Znovu pro značky ─────────────────────────────────────────────────
+  const pushUndo = (action: UndoAction) => {
+    if (action.type === 'update' && JSON.stringify(action.before) === JSON.stringify(action.after)) return;
+    setUndoStack((prev) => [...prev.slice(-49), action]);
+    setRedoStack([]);
+  };
+
+  const applyUndoAction = async (action: UndoAction, direction: 'undo' | 'redo'): Promise<boolean> => {
+    if (action.type === 'update') {
+      const res = await updateDesignElement(action.id, direction === 'undo' ? action.before : action.after);
+      return !res.error;
+    }
+    // Značka se vrací se stejným id, takže na ni dál platí přiřazení produktu.
+    const shouldExist = (action.type === 'add') === (direction === 'redo');
+    const res = shouldExist ? await addDesignElement(action.element) : await removeDesignElement(action.element.id);
+    return !res.error;
+  };
+
+  const handleUndo = async () => {
+    if (readOnly || undoBusyRef.current || undoStack.length === 0) return;
+    undoBusyRef.current = true;
+    const action = undoStack[undoStack.length - 1];
+    setUndoStack((prev) => prev.slice(0, -1));
+    const ok = await applyUndoAction(action, 'undo');
+    if (ok) setRedoStack((prev) => [...prev, action]);
+    else toast('Krok zpět se nepodařilo provést.', 'error');
+    undoBusyRef.current = false;
+  };
+
+  const handleRedo = async () => {
+    if (readOnly || undoBusyRef.current || redoStack.length === 0) return;
+    undoBusyRef.current = true;
+    const action = redoStack[redoStack.length - 1];
+    setRedoStack((prev) => prev.slice(0, -1));
+    const ok = await applyUndoAction(action, 'redo');
+    if (ok) setUndoStack((prev) => [...prev, action]);
+    else toast('Krok znovu se nepodařilo provést.', 'error');
+    undoBusyRef.current = false;
+  };
+
+  const stopPlacing = () => {
+    setPlacingElementTypeId(null);
+    setPlacingRotation(0);
+    setGhostPos(null);
+    setSnapGuides([]);
+    setPlacementDefaults({ circuitId: null, mountingHeight: null });
+    setToolMode('pointer');
+  };
+
+  const rotateElements = async (ids: string[]) => {
+    for (const elId of ids) {
+      const el = designElements.find((item) => item.id === elId);
+      if (!el) continue;
+      const rotation = ((el.rotation || 0) + 90) % 360;
+      const res = await updateDesignElement(el.id, { rotation });
+      if (res.error) { toast(`Značku se nepodařilo otočit: ${res.error}`, 'error'); return; }
+      pushUndo({ type: 'update', id: el.id, before: { rotation: el.rotation || 0 }, after: { rotation } });
+    }
+  };
+
+  const deleteElements = async (ids: string[]) => {
+    for (const elId of ids) {
+      const el = designElements.find((item) => item.id === elId);
+      if (!el) continue;
+      const res = await removeDesignElement(el.id);
+      if (res.error) { toast(`Značku se nepodařilo smazat: ${res.error}`, 'error'); return; }
+      pushUndo({ type: 'remove', element: elementStateOf(el) });
+    }
+    setActiveElementId((prev) => (prev && ids.includes(prev) ? null : prev));
+    setSelectedElementIds((prev) => {
+      if (!ids.some((elId) => prev.has(elId))) return prev;
+      const next = new Set(prev);
+      for (const elId of ids) next.delete(elId);
+      return next;
+    });
+  };
+
+  const updateElementWithUndo = async (el: ProjectDesignElement, updates: Partial<ProjectDesignElement>) => {
+    const { id: _id, project_id: _project, org_id: _org, created_at: _created, updated_at: _updated, element_type: _type, ...patch } = updates;
+    const before: Record<string, unknown> = {};
+    for (const key of Object.keys(patch)) before[key] = (el as unknown as Record<string, unknown>)[key];
+    const res = await updateDesignElement(el.id, patch);
+    if (res.error) { toast(`Změnu se nepodařilo uložit: ${res.error}`, 'error'); return; }
+    pushUndo({ type: 'update', id: el.id, before: before as ElementPatch, after: patch as ElementPatch });
+  };
+
+  // Obsluha kláves čte vždy aktuální stav, proto je v ref a posluchač se váže jen jednou.
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyHandlerRef.current = (e: KeyboardEvent) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (e.key === 'Escape') {
+      if (placingElementTypeId) stopPlacing();
+      if (activeElementId) setActiveElementId(null);
+      if (selectedElementIds.size > 0) setSelectedElementIds(new Set());
+      return;
+    }
+    if (mod && (e.key === '=' || e.key === '+')) {
+      e.preventDefault();
+      setZoom((z) => Math.min(4, +(z * 1.25).toFixed(2)));
+      return;
+    }
+    if (mod && e.key === '-') {
+      e.preventDefault();
+      setZoom((z) => Math.max(0.25, +(z / 1.25).toFixed(2)));
+      return;
+    }
+    if (mod && e.key === '0') {
+      e.preventDefault();
+      setZoom(1);
+      return;
+    }
+    if (readOnly || isTypingTarget(e.target)) return;
+
+    const key = e.key.toLowerCase();
+    if (mod && key === 'z' && !e.shiftKey) { e.preventDefault(); void handleUndo(); return; }
+    if (mod && (key === 'y' || (e.shiftKey && key === 'z'))) { e.preventDefault(); void handleRedo(); return; }
+    if (mod || e.altKey) return;
+
+    if (key === 'g') {
+      if (selectedElementIds.size >= 2) { e.preventDefault(); setShowMountingGroupModal(true); }
+      return;
+    }
+    const targetIds = selectedElementIds.size > 0 ? Array.from(selectedElementIds) : activeElementId ? [activeElementId] : [];
+    if (key === 'r') {
+      if (placingElementTypeId) { e.preventDefault(); setPlacingRotation((r) => (r + 90) % 360); }
+      else if (targetIds.length > 0) { e.preventDefault(); void rotateElements(targetIds); }
+      return;
+    }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && targetIds.length > 0) {
+      e.preventDefault();
+      void deleteElements(targetIds);
+    }
+  };
+
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (placingProductId) { setPlacingProductId(null); setToolMode('pointer'); }
-        if (placingElementTypeId) { setPlacingElementTypeId(null); setToolMode('pointer'); setPlacementDefaults({ circuitId: null, mountingHeight: null }); }
-        if (activeObjectId) setActiveObjectId(null);
-        if (activeElementId) setActiveElementId(null);
-        if (selectedElementIds.size > 0) setSelectedElementIds(new Set());
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
-        e.preventDefault();
-        handleUndo();
-      }
-      if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'z'))) {
-        e.preventDefault();
-        handleRedo();
-      }
-      if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) {
-        e.preventDefault();
-        setZoom(z => Math.min(4, +(z * 1.25).toFixed(2)));
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === '-') {
-        e.preventDefault();
-        setZoom(z => Math.max(0.25, +(z / 1.25).toFixed(2)));
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === '0') {
-        e.preventDefault();
-        setZoom(1);
-      }
-      if (selectedElementIds.size >= 2 && e.key === 'g' && !e.ctrlKey && !e.metaKey) {
-        e.preventDefault();
-        setShowMountingGroupModal(true);
-      }
-      if (activeObjectId && activeFloor) {
-        const obj = (activeFloor.objects ?? []).find(o => o.id === activeObjectId);
-        if (obj) {
-          if (e.key === 'r' || e.key === 'R') {
-            project.updateFloorObject(obj.floorId, obj.id, { rotation: (obj.rotation + 90) % 360 });
-          }
-          if (e.key === 'f' || e.key === 'F') {
-            project.updateFloorObject(obj.floorId, obj.id, { flipX: !obj.flipX });
-          }
-          if (e.key === 'Delete' || e.key === 'Backspace') {
-            project.removeFloorObject(obj.floorId, obj.id);
-            setActiveObjectId(null);
-          }
-        }
-      }
-    };
+    const handler = (e: KeyboardEvent) => keyHandlerRef.current(e);
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [undoStack, redoStack, placingProductId, activeObjectId, activeFloor, project, selectedElementIds]);
+  }, []);
 
   const handleWheel = useCallback((e: React.WheelEvent) => {
     if (e.ctrlKey || e.metaKey) {
@@ -633,8 +768,6 @@ export default function DesignEditorPage() {
     return result;
   }, [rooms, allFloorPins]);
 
-  const placingProduct = placingProductId ? products.find((p) => p.id === placingProductId) : null;
-  const isDesignSeries = placingProduct?.kind === 'design_series';
   const floorPins = allFloorPins.filter((pin) => {
     const trade = (pin.product.trade || 'electric') as CircuitType;
     return visibleLayers[trade];
@@ -654,35 +787,6 @@ export default function DesignEditorPage() {
     });
   }, [floorplanObjects, activeFloor, products, visibleLayers]);
 
-  const pushUndo = (action: UndoAction) => {
-    setUndoStack(prev => [...prev.slice(-49), action]);
-    setRedoStack([]);
-  };
-
-  const handleUndo = () => {
-    if (undoStack.length === 0) return;
-    const action = undoStack[undoStack.length - 1];
-    setUndoStack(prev => prev.slice(0, -1));
-    setRedoStack(prev => [...prev, action]);
-    if (action.type === 'add_placement') {
-      project.removePlacement(action.payload.productId as string, action.payload.placementId as string);
-    } else if (action.type === 'remove_placement') {
-      project.addPlacement(action.payload.productId as string, action.payload.placement as Placement);
-    }
-  };
-
-  const handleRedo = () => {
-    if (redoStack.length === 0) return;
-    const action = redoStack[redoStack.length - 1];
-    setRedoStack(prev => prev.slice(0, -1));
-    setUndoStack(prev => [...prev, action]);
-    if (action.type === 'add_placement') {
-      project.addPlacement(action.payload.productId as string, action.payload.placement as Placement);
-    } else if (action.type === 'remove_placement') {
-      project.removePlacement(action.payload.productId as string, action.payload.placementId as string);
-    }
-  };
-
   const getClickCoords = (e: React.MouseEvent<HTMLElement>): { x: number; y: number } | null => {
     const img = imgRef.current;
     if (!img) return null;
@@ -694,7 +798,7 @@ export default function DesignEditorPage() {
   };
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLImageElement>) => {
-    if (!activeFloor?.floorplanImg || dragging) return;
+    if (!activeFloor?.floorplanImg || readOnly) return;
     const pt = getClickCoords(e);
     if (!pt) return;
 
@@ -731,210 +835,74 @@ export default function DesignEditorPage() {
       return;
     }
 
-    if (toolMode === 'place' && placingElementTypeId && designMode === 'schematic') {
-      handlePlaceSchematicElement(pt.x, pt.y);
+    if (toolMode === 'place' && placingElementTypeId) {
+      const target = snapEnabled && ghostPos ? ghostPos : pt;
+      void handlePlaceSchematicElement(target.x, target.y);
       return;
     }
 
-    if (toolMode === 'place' && placingProductId) {
-      const sym = placingProduct?.floorplan_symbol as FloorplanSymbol | null;
-      if (sym && sym.type !== 'pin' && activeFloor) {
-        const obj = createDefaultObject(placingProductId, activeFloor.id, pt.x, pt.y, sym);
-        const roomId = findRoomAtPoint(pt, rooms);
-        if (roomId) obj.roomId = roomId;
-        project.addFloorObject(activeFloor.id, obj);
-        setActiveObjectId(obj.id);
-        setActivePinId(null);
-        setToolMode('pointer');
-        setPlacingProductId(null);
-      } else {
-        const isLight = placingProduct ? placingProduct.lumens > 0 : false;
-        const otherPins = floorPins
-          .filter(p => !isLight || p.product.lumens > 0)
-          .map(p => ({ x: p.placement.x, y: p.placement.y }));
-        const snap = computeSnap(pt, {
-          wallThreshold: 0.03,
-          alignThreshold: isLight ? 0.012 : 0.008,
-          rooms,
-          otherPins,
-          lightMode: isLight,
-          scale: activeFloor?.scale,
-        });
-        const sp = snap.snapped;
-        const placement: Placement = { id: crypto.randomUUID(), x: sp.x, y: sp.y, note: '', ts: Date.now(), floorId: activeFloor.id };
-        if (isDesignSeries) {
-          placement.config = { frameSize: designBuilderState.frameSize, modules: [...designBuilderState.modules], ...(designColor ? { colorName: designColor.name, colorHex: designColor.hex } : {}) };
-        } else if (regularProductColor) {
-          placement.colorName = regularProductColor.name;
-          placement.colorHex = regularProductColor.hex;
-        }
-        const roomId = findRoomAtPoint(sp, rooms);
-        if (roomId) placement.room = roomId;
-        let resolvedIcon: string | undefined;
-        if (isDesignSeries && designBuilderState.modules.length > 0) {
-          const firstModuleName = designBuilderState.modules[0];
-          const dm = designModules.find((m) => m.name === firstModuleName);
-          if (dm?.icon_url) resolvedIcon = dm.icon_url;
-        }
-        if (!resolvedIcon) {
-          resolvedIcon = materialSettings.defaultIcons[placingProductId] || placingProduct?.default_icon || undefined;
-        }
-        if (resolvedIcon) placement.icon = resolvedIcon;
-        project.addPlacement(placingProductId, placement);
-        pushUndo({ type: 'add_placement', payload: { productId: placingProductId, placementId: placement.id, placement } });
-        setActivePinId(placement.id);
-        setActiveObjectId(null);
-
-        if (activeFloor) {
-          const newDims = createDimensionsFromSnap(sp, rooms, activeFloor.scale);
-          for (const dim of newDims) {
-            project.addDimension(activeFloor.id, { id: crypto.randomUUID(), p1: dim.p1, p2: dim.p2 });
-          }
-        }
-      }
-      return;
-    }
-
-    setActivePinId(null);
-    setActiveObjectId(null);
+    setActiveElementId(null);
+    setSelectedElementIds((prev) => (prev.size > 0 ? new Set() : prev));
+    setActiveMountingGroupId(null);
   };
 
-  const handlePinPointerDown = (e: React.PointerEvent, pin: PinData) => {
-    if (toolMode === 'cable' && isDrawingCable) {
-      e.preventDefault(); e.stopPropagation();
-      setCableDrawingPoints((prev) => [...prev, { x: pin.placement.x, y: pin.placement.y }]);
-      if (activeCircuitId) project.updatePlacementCircuit(pin.productId, pin.placement.id, activeCircuitId);
-      return;
-    }
-    if (toolMode !== 'pointer') { e.stopPropagation(); setActivePinId(pin.placement.id); setActiveObjectId(null); return; }
-    e.preventDefault(); e.stopPropagation();
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    setDragging({ productId: pin.productId, placementId: pin.placement.id, x: pin.placement.x, y: pin.placement.y });
-    setActivePinId(pin.placement.id);
-    setActiveObjectId(null);
-  };
-
-  const handlePinPointerMove = (e: React.PointerEvent) => {
-    if (!dragging) return;
-    const img = imgRef.current;
-    if (!img) return;
-    const rect = img.getBoundingClientRect();
-    const rawX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const rawY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-
-    const dragProduct = products.find(p => p.id === dragging.productId);
-    const isLight = dragProduct ? dragProduct.lumens > 0 : false;
-    const otherPins = floorPins
-      .filter(p => p.placement.id !== dragging.placementId)
-      .filter(p => !isLight || p.product.lumens > 0)
-      .map(p => ({ x: p.placement.x, y: p.placement.y }));
-
-    const snap = computeSnap({ x: rawX, y: rawY }, {
-      wallThreshold: 0.03,
-      alignThreshold: isLight ? 0.012 : 0.008,
-      rooms,
-      otherPins,
-      lightMode: isLight,
-      scale: activeFloor?.scale,
-    });
-
-    setDragging(prev => prev ? { ...prev, x: snap.snapped.x, y: snap.snapped.y } : null);
-    setSnapGuides(snap.guides);
-  };
-
-  const handlePinPointerUp = () => {
-    if (!dragging) return;
-    project.updatePlacementPosition(dragging.productId, dragging.placementId, dragging.x, dragging.y);
-    project.updatePlacementRoom(dragging.productId, dragging.placementId, findRoomAtPoint({ x: dragging.x, y: dragging.y }, rooms));
-
-    if (activeFloor) {
-      const newDims = createDimensionsFromSnap({ x: dragging.x, y: dragging.y }, rooms, activeFloor.scale);
-      const existingDims = activeFloor.dimensions ?? [];
-      for (const dim of newDims) {
-        const alreadyExists = existingDims.some(d =>
-          distanceBetween(d.p1, dim.p1) < 0.005 && distanceBetween(d.p2, dim.p2) < 0.005
-        );
-        if (!alreadyExists) {
-          project.addDimension(activeFloor.id, { id: crypto.randomUUID(), p1: dim.p1, p2: dim.p2 });
-        }
-      }
-    }
-
-    setDragging(null);
-    setSnapGuides([]);
-  };
-
-  const handleObjectPointerDown = (e: React.PointerEvent, obj: FloorplanObjectData) => {
-    if (toolMode !== 'pointer') { e.stopPropagation(); setActiveObjectId(obj.id); return; }
-    e.preventDefault(); e.stopPropagation();
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    setDraggingObject({ objectId: obj.id, x: obj.x, y: obj.y, startX: obj.x, startY: obj.y });
-  };
-
-  const handleObjectPointerMove = (e: React.PointerEvent) => {
-    if (!draggingObject) return;
-    const img = imgRef.current;
-    if (!img) return;
-    const rect = img.getBoundingClientRect();
-    setDraggingObject((prev) => prev ? {
-      ...prev,
-      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
-      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
-    } : null);
-  };
-
-  const handleObjectPointerUp = () => {
-    if (!draggingObject) return;
-    const dx = Math.abs(draggingObject.x - draggingObject.startX);
-    const dy = Math.abs(draggingObject.y - draggingObject.startY);
-    const wasClick = dx < 0.003 && dy < 0.003;
-    if (activeFloor) {
-      project.updateFloorObject(activeFloor.id, draggingObject.objectId, { x: draggingObject.x, y: draggingObject.y });
-    }
-    if (wasClick) {
-      setActiveObjectId(prev => prev === draggingObject.objectId ? null : draggingObject.objectId);
-    } else {
-      setActiveObjectId(draggingObject.objectId);
-    }
-    setActivePinId(null);
-    setDraggingObject(null);
+  const handleElementPointerDown = (e: React.PointerEvent, el: ProjectDesignElement) => {
+    if (readOnly || toolMode !== 'pointer' || e.button !== 0 || e.shiftKey) return;
+    e.stopPropagation();
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setDraggingElement({ id: el.id, x: el.x, y: el.y, startClientX: e.clientX, startClientY: e.clientY, moved: false });
+    setActiveElementId(el.id);
   };
 
   const handleElementPointerMove = (e: React.PointerEvent) => {
     if (!draggingElement) return;
     const img = imgRef.current;
     if (!img) return;
+    // Drobný pohyb ruky při kliknutí ještě není přesun.
+    if (!draggingElement.moved
+      && Math.hypot(e.clientX - draggingElement.startClientX, e.clientY - draggingElement.startClientY) < DRAG_THRESHOLD_PX) return;
     const rect = img.getBoundingClientRect();
-    const rawX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const rawY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-    const snap = computeSnap({ x: rawX, y: rawY }, {
-      wallThreshold: 0.025,
-      alignThreshold: 0.01,
-      rooms,
-      otherPins: currentFloorElements.filter(el => el.id !== draggingElement.id).map(el => ({ x: el.x, y: el.y })),
-      lightMode: false,
-      scale: activeFloor?.scale,
-    });
-    setDraggingElement(prev => prev ? { ...prev, x: snap.snapped.x, y: snap.snapped.y } : null);
-    setSnapGuides(snap.guides);
+    let next = {
+      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
+    };
+    if (snapEnabled) {
+      const snap = computeSnap(next, {
+        wallThreshold: 0.025,
+        alignThreshold: 0.01,
+        rooms,
+        otherPins: currentFloorElements.filter((el) => el.id !== draggingElement.id).map((el) => ({ x: el.x, y: el.y })),
+        lightMode: false,
+        scale: activeFloor?.scale,
+      });
+      next = snap.snapped;
+      setSnapGuides(snap.guides);
+    }
+    setDraggingElement((prev) => (prev ? { ...prev, x: next.x, y: next.y, moved: true } : null));
   };
 
   const handleElementPointerUp = async () => {
-    if (!draggingElement) return;
-    const roomId = findRoomAtPoint({ x: draggingElement.x, y: draggingElement.y }, rooms);
-    const wallAngle = getNearestWallAngle({ x: draggingElement.x, y: draggingElement.y }, rooms);
-    await updateDesignElement(draggingElement.id, {
-      x: draggingElement.x,
-      y: draggingElement.y,
-      room_id: roomId ?? null,
-      rotation: wallAngle,
-    });
+    const drag = draggingElement;
+    if (!drag) return;
+    // Pouhý klik značku jen vybere; do databáze se zapisuje až skutečný přesun.
+    if (!drag.moved) { setDraggingElement(null); return; }
+    const el = designElements.find((item) => item.id === drag.id);
+    if (el) {
+      const point = { x: drag.x, y: drag.y };
+      const wall = snapEnabled ? getWallFacingRotation(point, rooms, canvasAspectRatio) : null;
+      const before: ElementPatch = { x: el.x, y: el.y, room_id: el.room_id, rotation: el.rotation || 0 };
+      const after: ElementPatch = { x: drag.x, y: drag.y, room_id: findRoomAtPoint(point, rooms) ?? null, rotation: wall ?? (el.rotation || 0) };
+      const res = await updateDesignElement(drag.id, after);
+      if (res.error) toast(`Značku se nepodařilo přesunout: ${res.error}`, 'error');
+      else pushUndo({ type: 'update', id: drag.id, before, after });
+    }
     setDraggingElement(null);
     setSnapGuides([]);
   };
 
   const handleDoorPointerDown = (e: React.PointerEvent, roomId: string, doorId: string, x: number, y: number) => {
-    if (toolMode !== 'pointer' && toolMode !== 'room') return;
+    if (readOnly || (toolMode !== 'pointer' && toolMode !== 'room')) return;
     e.preventDefault(); e.stopPropagation();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     setDraggingDoor({ roomId, doorId, x, y });
@@ -971,7 +939,7 @@ export default function DesignEditorPage() {
   };
 
   const handleLabelPointerDown = (e: React.PointerEvent, room: Room) => {
-    if (toolMode !== 'pointer') return;
+    if (readOnly || toolMode !== 'pointer') return;
     e.preventDefault(); e.stopPropagation();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
     const img = imgRef.current;
@@ -999,6 +967,7 @@ export default function DesignEditorPage() {
   };
 
   const handleToolModeChange = (mode: ToolMode | 'fv') => {
+    if (readOnly) return;
     if (mode === 'fv') {
       setShowFvDesigner(true);
       return;
@@ -1010,7 +979,11 @@ export default function DesignEditorPage() {
     setIsPlacingDoor(false);
     setIsDrawingCable(false); setCableDrawingPoints([]);
     setDimTempPoints([]);
-    if (mode !== 'place') setPlacingProductId(null);
+    if (mode !== 'place') {
+      setPlacingElementTypeId(null);
+      setPlacingRotation(0);
+      setGhostPos(null);
+    }
   };
 
   const handleStartScale = () => { setToolMode('scale'); setScaleStep('point1'); setScaleTempPoints([]); };
@@ -1041,30 +1014,31 @@ export default function DesignEditorPage() {
     };
   }, [canvasAspectRatio]);
 
-  const handleCanvasMouseMove = useCallback((e: React.MouseEvent<HTMLImageElement>) => {
+  const handleCanvasMouseMove = (e: React.MouseEvent<HTMLImageElement>) => {
     const img = imgRef.current;
-    if (!img) return;
+    if (!img || readOnly) return;
     const rect = img.getBoundingClientRect();
     const raw = {
       x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
       y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
     };
 
-    if (toolMode === 'place' && placingProductId) {
-      const isLight = placingProduct ? placingProduct.lumens > 0 : false;
-      const otherPins = floorPins
-        .filter(p => !isLight || p.product.lumens > 0)
-        .map(p => ({ x: p.placement.x, y: p.placement.y }));
-      const snap = computeSnap(raw, {
-        wallThreshold: 0.03,
-        alignThreshold: isLight ? 0.012 : 0.008,
-        rooms,
-        otherPins,
-        lightMode: isLight,
-        scale: activeFloor?.scale,
-      });
-      setSnapGuides(snap.guides);
-      setSnappedMousePos(snap.snapped);
+    if (toolMode === 'place' && placingElementTypeId) {
+      if (snapEnabled) {
+        const snap = computeSnap(raw, {
+          wallThreshold: 0.025,
+          alignThreshold: 0.01,
+          rooms,
+          otherPins: currentFloorElements.map((el) => ({ x: el.x, y: el.y })),
+          lightMode: false,
+          scale: activeFloor?.scale,
+        });
+        setSnapGuides(snap.guides);
+        setGhostPos(snap.snapped);
+      } else {
+        setSnapGuides([]);
+        setGhostPos(raw);
+      }
       return;
     }
 
@@ -1077,7 +1051,7 @@ export default function DesignEditorPage() {
     } else {
       setSnappedMousePos(raw);
     }
-  }, [isDrawingCable, isDrawingRoom, cableDrawingPoints, roomDrawingPoints, snapToAngle, toolMode, placingProductId, placingProduct, floorPins, rooms, activeFloor]);
+  };
 
   const handleStartRoomDraw = () => { setToolMode('room'); setIsDrawingRoom(true); setRoomDrawingPoints([]); setIsPlacingDoor(false); setIsPlacingDistributor(false); };
   const handleFinishRoomDraw = (name: string) => {
@@ -1099,37 +1073,27 @@ export default function DesignEditorPage() {
   };
   const handleCancelCableDraw = () => { setIsDrawingCable(false); setCableDrawingPoints([]); setToolMode('pointer'); };
 
-  const handleStartPlacing = useCallback((productId: string, color?: { name: string; hex: string }) => {
-    setPlacingProductId(productId);
-    setPlacingElementTypeId(null);
-    setToolMode('place');
-    const prod = products.find(p => p.id === productId);
-    if (prod?.kind !== 'design_series') {
-      if (color) {
-        setRegularProductColor(color);
-      } else {
-        const colors = productColors.filter(c => c.product_id === productId);
-        if (colors.length > 0) {
-          setRegularProductColor({ name: colors[0].name, hex: colors[0].hex_code });
-        } else {
-          setRegularProductColor(null);
-        }
-      }
-    }
-  }, [products, productColors]);
+  /** Natočení značky v daném bodě: ke stěně (když je zapnuté přichytávání) plus ruční pootočení. */
+  const placementRotation = (point: { x: number; y: number }): number => {
+    const wall = snapEnabled ? getWallFacingRotation(point, rooms, canvasAspectRatio) : null;
+    return ((wall ?? 0) + placingRotation) % 360;
+  };
 
-  const handlePlaceSchematicElement = useCallback(async (x: number, y: number) => {
-    if (!placingElementTypeId || !activeFloor || !id) return;
-    const roomId = findRoomAtPoint({ x, y }, rooms) ?? null;
-    const wallAngle = getNearestWallAngle({ x, y }, rooms);
+  const handlePlaceSchematicElement = async (x: number, y: number) => {
+    if (!placingElementTypeId || !activeFloor || !id || readOnly) return;
+    // Značka smí odkazovat jen na patro, které už je v databázi.
+    if (!savedFloorIdsRef.current.has(activeFloor.id) && !(await saveNow())) {
+      toast('Značku se nepodařilo umístit, protože se neuložilo patro.', 'error');
+      return;
+    }
     const result = await addDesignElement({
       project_id: id,
       element_type_id: placingElementTypeId,
       floor_id: activeFloor.id,
-      room_id: roomId,
+      room_id: findRoomAtPoint({ x, y }, rooms) ?? null,
       x,
       y,
-      rotation: wallAngle,
+      rotation: placementRotation({ x, y }),
       label: null,
       note: null,
       circuit_id: placementDefaults.circuitId || activeCircuitId,
@@ -1138,11 +1102,12 @@ export default function DesignEditorPage() {
       params: {},
       sort_order: currentFloorElements.length,
     });
-    if (result.error) {
-      console.error('Failed to add design element:', result.error);
-      toast(`Chyba: ${result.error}`);
+    if (result.error || !result.data) {
+      toast(`Značku se nepodařilo umístit: ${result.error ?? 'neznámá chyba'}`, 'error');
+      return;
     }
-  }, [placingElementTypeId, activeFloor, id, rooms, activeCircuitId, placementDefaults, currentFloorElements.length, addDesignElement, toast]);
+    pushUndo({ type: 'add', element: elementStateOf(result.data) });
+  };
 
   const assignProductToElement = useCallback(async (elementId: string, productId: string | null) => {
     if (!productId) {
@@ -1157,28 +1122,88 @@ export default function DesignEditorPage() {
     });
   }, [assignProduct]);
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !activeFloor) return;
-    const reader = new FileReader();
-    reader.onload = () => { project.setFloorImage(activeFloor.id, reader.result as string); e.target.value = ''; };
-    reader.readAsDataURL(file);
+  // ── Podklad a patra ─────────────────────────────────────────────────────────
+  const openImport = (files?: File[]) => {
+    if (readOnly) return;
+    setImportFiles(files && files.length > 0 ? files : undefined);
+    setImportOpen(true);
   };
 
-  const handleFrameSize = (n: number) => {
-    const clamped = Math.max(1, Math.min(5, n));
-    const mods = [...designBuilderState.modules];
-    while (mods.length < clamped) mods.push(designModules[0]?.name ?? 'Zasuvka');
-    setDesignBuilderState({ frameSize: clamped, modules: mods.slice(0, clamped) });
+  /**
+   * Nahraje připravené stránky do úložiště a založí z nich patra. První stránka
+   * doplní aktivní patro, pokud ještě nemá podklad; ostatní přibudou jako nová.
+   * Chybu vyhazuje ven, dialog importu ji uživateli ukáže.
+   */
+  const handleImportPages = async (pages: ImportedFloorPage[]) => {
+    if (!id || pages.length === 0 || readOnly) return;
+    const current = latestFloorsRef.current;
+    const active = current.find((f) => f.id === activeFloorId) ?? current[0];
+    const fillId = active && !active.floorplanImg ? active.id : null;
+
+    const uploaded: { page: ImportedFloorPage; patch: Partial<Floor> }[] = [];
+    for (const page of pages) {
+      const { path, dataUrl } = await uploadFloorImage(id, page.blob);
+      uploaded.push({
+        page,
+        patch: {
+          floorplanImg: dataUrl,
+          imagePath: path,
+          imageWidth: page.width,
+          imageHeight: page.height,
+          sourceName: page.sourceName,
+          sourcePage: page.sourcePage,
+        },
+      });
+    }
+
+    const [first, ...rest] = uploaded;
+    const added: Floor[] = (fillId ? rest : uploaded).map((u) => ({ ...createFloor(u.page.name), ...u.patch }));
+    let scaleDropped = false;
+    if (fillId && active?.scale?.aspectRatio && first.page.height > 0) {
+      // Měřítko je zaměřené na starém podkladu; u obrázku s jiným poměrem stran by počítalo špatně.
+      const ratio = first.page.width / first.page.height;
+      scaleDropped = Math.abs(ratio - active.scale.aspectRatio) / active.scale.aspectRatio > 0.01;
+    }
+
+    flushNextRef.current = true;
+    project.setFloors((prev) => [
+      ...prev.map((f) => (f.id === fillId
+        ? { ...f, ...first.patch, name: first.page.name.trim() || f.name, ...(scaleDropped ? { scale: undefined } : {}) }
+        : f)),
+      ...added,
+    ]);
+    setActiveFloorId(fillId ?? added[0]?.id ?? activeFloorId);
+    setZoom(1);
+    toast(
+      scaleDropped
+        ? 'Půdorys je nahraný. Měřítko patra bylo zrušeno, protože nový podklad má jiný poměr stran.'
+        : pages.length > 1 ? `Nahráno: ${plural(pages.length, 'půdorys', 'půdorysy', 'půdorysů')}` : 'Půdorys je nahraný',
+      'success',
+    );
   };
-  const handleSlotChange = (idx: number, val: string) => {
-    const mods = [...designBuilderState.modules];
-    mods[idx] = val;
-    setDesignBuilderState({ ...designBuilderState, modules: mods });
+
+  const handleRemoveUnderlay = () => {
+    if (!activeFloor || readOnly || !activeFloor.floorplanImg) return;
+    if (!confirm(`Odebrat podklad patra „${activeFloor.name}“? Značky a místnosti zůstanou a zobrazí se po nahrání nového podkladu.`)) return;
+    project.setFloors((prev) => prev.map((f) => (f.id === activeFloor.id
+      ? { ...f, floorplanImg: null, imagePath: null, imageWidth: undefined, imageHeight: undefined, sourceName: undefined, sourcePage: undefined }
+      : f)));
   };
-  const applyPreset = (preset: { frame_size: number; modules: unknown }) => {
-    const mods = Array.isArray(preset.modules) ? preset.modules as string[] : [];
-    setDesignBuilderState({ frameSize: preset.frame_size, modules: [...mods] });
+
+  const handleRemoveFloor = async (floor: Floor) => {
+    if (readOnly || !id || floors.length <= 1) return;
+    const marks = designElements.filter((el) => el.floor_id === floor.id).length;
+    const detail = marks > 0 ? ` včetně ${plural(marks, 'značky', 'značek', 'značek')}` : '';
+    if (!confirm(`Smazat patro „${floor.name}“${detail}? Tento krok nejde vrátit.`)) return;
+    if (marks > 0) {
+      const { error } = await supabase.from('project_design_elements').delete().eq('project_id', id).eq('floor_id', floor.id);
+      if (error) { toast(`Patro se nepodařilo smazat: ${error.message}`, 'error'); return; }
+      await refetchDesignElements();
+    }
+    project.removeFloor(floor.id);
+    // Kroky zpět by vracely značky na patro, které už neexistuje.
+    setUndoStack([]);
+    setRedoStack([]);
   };
 
   const startRename = (floor: typeof activeFloor) => {
@@ -1190,177 +1215,104 @@ export default function DesignEditorPage() {
     setEditingFloorId(null);
   };
 
-  const getPinPos = (pin: PinData) => {
-    if (dragging && dragging.placementId === pin.placement.id) return { x: dragging.x, y: dragging.y };
-    return { x: pin.placement.x, y: pin.placement.y };
-  };
-
   const cursorForMode = (): string => {
+    if (readOnly) return 'default';
     if (toolMode === 'scale' && (scaleStep === 'point1' || scaleStep === 'point2')) return 'crosshair';
     if (toolMode === 'room' && (isDrawingRoom || isPlacingDistributor || isPlacingDoor)) return 'crosshair';
     if (toolMode === 'cable' && isDrawingCable) return 'crosshair';
     if (toolMode === 'dimension') return 'crosshair';
-    if (toolMode === 'place' && placingProductId) return 'crosshair';
+    if (toolMode === 'place' && placingElementTypeId) return 'crosshair';
     return 'default';
   };
 
-  const handleHighlightProduct = (productId: string) => {
-    setHighlightProductId(productId);
+  // ── Verze, odchod, původní návrh ────────────────────────────────────────────
+  const handleSaveVersion = async (note: string) => {
+    if (!id || readOnly) return;
+    setVersionBusy(true);
+    try {
+      if (!(await saveNow())) {
+        toast('Verzi nejde uložit, dokud se neuloží návrh.', 'error');
+        return;
+      }
+      // Snímek se bere z databáze, aby obsahoval přesně to, co je uložené: patra i značky.
+      const snapshot = await fetchDesignSnapshot(id);
+      if (!snapshot) {
+        toast('Verzi se nepodařilo uložit, návrh se nenačetl z databáze.', 'error');
+        return;
+      }
+      const created = await createVersion({
+        note: note.trim() || `Verze ${versions.length + 1}`,
+        selectionData: snapshot.selectionData,
+        floorplanData: snapshot.floorplanData,
+      });
+      if (created) toast('Verze byla uložena', 'success');
+      else toast('Verzi se nepodařilo uložit.', 'error');
+    } finally {
+      setVersionBusy(false);
+    }
   };
 
-  const handleRemoveAll = (productId: string) => {
-    project.removeAllPlacements(productId);
-    toast('Všechny instance smazány');
+  const handleRestoreVersion = async (version: DesignVersion) => {
+    if (!id || readOnly) return;
+    if (!isNewFormatVersion(version.selection_data)) {
+      toast('Verze z původního návrháře nejde obnovit do nového návrhu. Zobrazíte ji z karty Návrh u projektu.', 'error');
+      return;
+    }
+    setVersionBusy(true);
+    try {
+      // Rozpracované změny se nejdřív uloží, aby obnovený stav hned nepřepsaly.
+      await saveNow();
+      const { error } = await restoreDesignSnapshot(id, version.selection_data, version.floorplan_data);
+      if (error) { toast(error, 'error'); return; }
+      setUndoStack([]);
+      setRedoStack([]);
+      setActiveElementId(null);
+      setSelectedElementIds(new Set());
+      setVersionDrawerOpen(false);
+      await Promise.all([loadDesign(), refetchDesignElements()]);
+      toast(`Verze V${version.version_number} je obnovená`, 'success');
+    } finally {
+      setVersionBusy(false);
+    }
   };
 
-  const handleSaveVersion = useCallback(async (note: string) => {
-    await saveToDb();
-    const { selected: sel, floors: fls } = latestRef.current;
-    const newVersion = await createVersion({
-      note,
-      selectionData: sel as unknown as Record<string, unknown>,
-      floorplanData: fls as unknown as unknown[],
+  /** Odchod z návrháře: nejdřív doukládat, potom teprve pryč. */
+  const leaveTo = async (path: string) => {
+    if (!readOnly && !(await saveNow())
+      && !confirm('Poslední změny se nepodařilo uložit. Opustit návrhář i tak?')) return;
+    navigate(path);
+  };
+
+  const showLegacyDesign = async () => {
+    if (!(await saveNow())
+      && !confirm('Poslední změny se nepodařilo uložit. Přejít na původní návrh i tak?')) return;
+    setSearchParams({ puvodni: '1' });
+  };
+
+  const handleStartNewDesign = async () => {
+    if (!id) return;
+    if (!confirm('Začít nový návrh? Původní návrh zůstane uložený a půjde kdykoli zobrazit, upravovat ho ale už nepůjde.')) return;
+    const { error } = await saveDesignFloors(id, [createFloor('1. NP')]);
+    if (error) { toast(error, 'error'); return; }
+    await loadDesign();
+  };
+
+  const handlePrint = () => {
+    const opened = printFloorplans({
+      title: project.meta.project || 'Půdorys',
+      client: project.meta.client,
+      floors,
+      elements: designElements,
+      getType: (el) => getTypeById(el.element_type_id) ?? el.element_type,
+      colorOf: (type) => markColor(type.category),
     });
-    if (newVersion) {
-      setActiveVersionId(newVersion.id);
-    }
-    initialDataRef.current = JSON.stringify({ selected: sel, floors: fls });
-    setHasUnsavedChanges(false);
-    hasUnsavedChangesRef.current = false;
-    toast('Verze byla uložena');
-  }, [saveToDb, createVersion, toast]);
+    if (!opened) toast('Tisk se nepodařilo otevřít. Povolte pro tuto stránku vyskakovací okna.', 'error');
+  };
 
-  const handleSaveCurrentVersion = useCallback(async () => {
-    await saveToDb();
-    const { selected: sel, floors: fls } = latestRef.current;
-
-    if (activeVersionId) {
-      await updateVersion(activeVersionId, {
-        selectionData: sel as unknown as Record<string, unknown>,
-        floorplanData: fls as unknown as unknown[],
-      });
-      toast('Verze byla aktualizována');
-    } else {
-      const newVersion = await createVersion({
-        note: `Verze ${versions.length + 1}`,
-        selectionData: sel as unknown as Record<string, unknown>,
-        floorplanData: fls as unknown as unknown[],
-      });
-      if (newVersion) {
-        setActiveVersionId(newVersion.id);
-      }
-      toast('Nová verze byla uložena');
-    }
-
-    initialDataRef.current = JSON.stringify({ selected: sel, floors: fls });
-    setHasUnsavedChanges(false);
-    hasUnsavedChangesRef.current = false;
-  }, [saveToDb, activeVersionId, updateVersion, createVersion, versions.length, toast]);
-
-  const handleRestoreVersion = useCallback((version: DesignVersion) => {
-    project.restoreFromSnapshot(
-      version.selection_data,
-      version.floorplan_data,
-    );
-    setActiveVersionId(version.id);
-    initialDataRef.current = JSON.stringify({ selected: version.selection_data, floors: version.floorplan_data });
-    setHasUnsavedChanges(false);
-    hasUnsavedChangesRef.current = false;
-  }, [project]);
-
-  const handleStartNewConfig = useCallback(() => {
-    initialDataRef.current = JSON.stringify({ selected: project.selected, floors: project.floors });
-    setActiveVersionId(null);
-    setHasUnsavedChanges(false);
-    hasUnsavedChangesRef.current = false;
-    setShowVersionPicker(false);
-  }, [project.selected, project.floors]);
-
-  const activeVersion = useMemo(() => {
-    return versions.find(v => v.id === activeVersionId) ?? null;
-  }, [versions, activeVersionId]);
-
-  useEffect(() => {
-    if (!projectLoaded) return;
-    if (!initialDataRef.current) return;
-    const currentData = JSON.stringify({ selected: project.selected, floors: project.floors });
-    const changed = currentData !== initialDataRef.current;
-    console.log('[DesignEditor] Change detection:', { changed, hasInitial: !!initialDataRef.current, projectLoaded, refValue: hasUnsavedChangesRef.current });
-    if (changed && !hasUnsavedChangesRef.current) {
-      console.log('[DesignEditor] Setting hasUnsavedChanges to TRUE');
-      setHasUnsavedChanges(true);
-      hasUnsavedChangesRef.current = true;
-    }
-  }, [project.selected, project.floors, projectLoaded]);
-
-  const handleNavigateAway = useCallback((callback: () => void) => {
-    console.log('[DesignEditor] handleNavigateAway called, hasUnsavedChangesRef:', hasUnsavedChangesRef.current, 'hasUnsavedChanges state:', hasUnsavedChanges);
-    if (hasUnsavedChangesRef.current) {
-      console.log('[DesignEditor] Showing exit confirm modal');
-      setPendingNavigation(() => callback);
-      setShowExitConfirm(true);
-    } else {
-      console.log('[DesignEditor] No unsaved changes, navigating directly');
-      callback();
-    }
-  }, [hasUnsavedChanges]);
-
-  const handleSaveAndExit = useCallback(async (mode: 'overwrite' | 'new') => {
-    await saveToDb();
-    const { selected: sel, floors: fls } = latestRef.current;
-
-    if (mode === 'overwrite' && activeVersionId) {
-      await updateVersion(activeVersionId, {
-        selectionData: sel as unknown as Record<string, unknown>,
-        floorplanData: fls as unknown as unknown[],
-      });
-      toast('Verze byla aktualizována');
-    } else {
-      const newVersion = await createVersion({
-        note: saveVersionNote || `Verze ${versions.length + 1}`,
-        selectionData: sel as unknown as Record<string, unknown>,
-        floorplanData: fls as unknown as unknown[],
-      });
-      if (newVersion) {
-        setActiveVersionId(newVersion.id);
-        toast('Nová verze byla uložena');
-      }
-    }
-
-    initialDataRef.current = JSON.stringify({ selected: sel, floors: fls });
-    setHasUnsavedChanges(false);
-    hasUnsavedChangesRef.current = false;
-    setShowExitConfirm(false);
-    setSaveVersionNote('');
-
-    if (pendingNavigation) {
-      pendingNavigation();
-      setPendingNavigation(null);
-    }
-  }, [saveToDb, activeVersionId, updateVersion, createVersion, versions.length, saveVersionNote, pendingNavigation, toast]);
-
-  const handleDiscardAndExit = useCallback(() => {
-    setShowExitConfirm(false);
-    setHasUnsavedChanges(false);
-    hasUnsavedChangesRef.current = false;
-    if (pendingNavigation) {
-      pendingNavigation();
-      setPendingNavigation(null);
-    }
-  }, [pendingNavigation]);
-
-  useEffect(() => {
-    if (!hasUnsavedChanges) return;
-
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-      return '';
-    };
-
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [hasUnsavedChanges]);
+  const disciplineTotals = useMemo(
+    () => countByDiscipline(designElements, getTypeById),
+    [designElements, getTypeById],
+  );
 
   if (catalogLoading || !projectLoaded) {
     return (
@@ -1483,10 +1435,222 @@ export default function DesignEditorPage() {
   const fullPanelTool = toolContent && ['ventilation', 'heating', 'lighting', 'cable', 'dimension', 'scale'].includes(toolMode);
   const showTabbedPanel = !fullPanelTool;
 
+  const placingType = placingElementTypeId ? getTypeById(placingElementTypeId) ?? null : null;
+  const totalMarks = disciplineTotals.reduce((sum, d) => sum + d.count, 0);
+  const activeFloorMarks = currentFloorElements.reduce((sum, el) => sum + (el.quantity || 1), 0);
+  // Barvy kategorií jsou laděné na tmavé pozadí; na bílém výkresu se kreslí tmavším odstínem.
+  const markColor = (category: string) => inkColor(categoryColorMap[category]);
+  const topButton = 'bg-navy-800/60 border border-white/[0.08] p-2 rounded-xl transition';
+
+  const legacyPins = new Map<string, { name: string; count: number }>();
+  if (readOnly) {
+    for (const pin of floorPins) {
+      const entry = legacyPins.get(pin.productId);
+      if (entry) entry.count += 1;
+      else legacyPins.set(pin.productId, { name: pin.product.name, count: 1 });
+    }
+  }
+  const legacyMarks = new Map<string, { name: string; count: number }>();
+  if (readOnly) {
+    for (const el of currentFloorElements) {
+      const type = getTypeById(el.element_type_id) ?? el.element_type;
+      const entry = legacyMarks.get(el.element_type_id);
+      if (entry) entry.count += el.quantity || 1;
+      else legacyMarks.set(el.element_type_id, { name: type?.name ?? 'Neznámá značka', count: el.quantity || 1 });
+    }
+  }
+
+  const panelBody = readOnly ? (
+    <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div className="flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-widest text-amber-300">
+        <Lock className="w-3.5 h-3.5" /> Původní návrh · {activeFloor?.name ?? 'patro'}
+      </div>
+      {legacyPins.size === 0 && legacyMarks.size === 0 && (
+        <p className="text-xs text-slate-500">Na tomto patře nejsou žádné produkty ani značky.</p>
+      )}
+      {legacyPins.size > 0 && (
+        <section>
+          <h3 className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-2">Produkty</h3>
+          <ul className="space-y-1">
+            {Array.from(legacyPins.entries()).map(([productId, entry]) => (
+              <li key={productId} className="flex items-center gap-2 text-xs text-slate-300 bg-white/[0.04] border border-white/[0.06] rounded-lg px-2.5 py-1.5">
+                <span className="flex-1 truncate">{entry.name}</span>
+                <span className="font-extrabold text-white tabular-nums">{entry.count}×</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {legacyMarks.size > 0 && (
+        <section>
+          <h3 className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-2">Značky</h3>
+          <ul className="space-y-1">
+            {Array.from(legacyMarks.entries()).map(([typeId, entry]) => (
+              <li key={typeId} className="flex items-center gap-2 text-xs text-slate-300 bg-white/[0.04] border border-white/[0.06] rounded-lg px-2.5 py-1.5">
+                <span className="flex-1 truncate">{entry.name}</span>
+                <span className="font-extrabold text-white tabular-nums">{entry.count}×</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  ) : (
+    <>
+      {designElements.length > 0 && (
+        <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-white/10 shrink-0">
+          <span className="text-[11px] text-slate-400">
+            {workflow.unassignedCount > 0
+              ? `Bez produktu: ${workflow.unassignedCount} z ${designElements.length}`
+              : 'Všechny značky mají produkt'}
+          </span>
+          <button
+            onClick={() => void leaveTo(`/projekty/${id}/prirazeni`)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 transition"
+          >
+            Přiřazení produktů
+          </button>
+        </div>
+      )}
+      <div className="flex border-b border-white/10 shrink-0">
+        {(['schematic', 'used', 'rooms'] as RightTab[]).map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setRightTab(tab)}
+            className={`flex-1 px-3 py-2.5 text-[11px] font-extrabold uppercase tracking-wider transition border-b-2 ${
+              rightTab === tab
+                ? 'text-blue-400 border-blue-600 bg-blue-500/10'
+                : 'text-slate-500 border-transparent hover:text-slate-300 hover:bg-white/[0.04]'
+            }`}
+          >
+            {tab === 'schematic' ? 'Značky' : tab === 'used' ? 'Použité' : 'Místnosti'}
+          </button>
+        ))}
+      </div>
+      <div className="flex-1 overflow-hidden">
+        {rightTab === 'schematic' && (
+          <SymbolPalette
+            elementTypes={elementTypes}
+            placedElements={designElements}
+            activeTypeId={placingElementTypeId}
+            onStartPlacing={handleStartPlacingElement}
+          />
+        )}
+        {rightTab === 'used' && (
+          <UsedSchematicPanel
+            elements={currentFloorElements}
+            elementTypes={elementTypes}
+            rooms={rooms}
+            products={products}
+            assignments={assignments}
+            productKindMap={productKindMap}
+            categoryColorMap={categoryColorMap}
+            onSelectElement={(elId) => { setActiveElementId(elId); handleToolModeChange('pointer'); }}
+            onDeleteElement={(elId) => { void deleteElements([elId]); }}
+            onAssignProduct={assignProductToElement}
+            onBulkAssignProduct={(elementIds, productId) => {
+              if (!productId) return;
+              const alreadyAssigned = elementIds.filter((elId) => {
+                const el = designElements.find((item) => item.id === elId);
+                const resolved = resolveForElement(elId, el?.element_type_id || '', el?.room_id || null);
+                return resolved.sourceLevel === 'element' && resolved.effectiveProductId;
+              });
+              if (alreadyAssigned.length > 0) {
+                setBulkAssignDialog({ elementIds, productId, alreadyAssigned });
+              } else {
+                for (const elId of elementIds) {
+                  assignProductToElement(elId, productId);
+                }
+              }
+            }}
+            activeElementId={activeElementId}
+          />
+        )}
+                {rightTab === 'rooms' && (
+                  <div className="overflow-auto h-full">
+                    <div className="border-b border-white/10">
+                      <button
+                        onClick={() => setRoomsExpanded(!roomsExpanded)}
+                        className="w-full px-4 py-3 flex items-center gap-2 hover:bg-white/[0.04] transition"
+                      >
+                        <Square className="w-3.5 h-3.5 text-teal-500" />
+                        <span className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400 flex-1 text-left">
+                          Místnosti
+                        </span>
+                        {rooms.length > 0 && (
+                          <span className="text-[10px] font-extrabold bg-white/[0.06] text-slate-500 px-1.5 py-0.5 rounded">
+                            {rooms.length}
+                            {activeFloor?.scale && (
+                              <span className="ml-1 text-teal-600">
+                                {rooms.reduce((sum, r) => sum + polygonAreaM2(r.points, activeFloor.scale!), 0).toFixed(0)} m2
+                              </span>
+                            )}
+                          </span>
+                        )}
+                        {roomsExpanded ? <ChevronUp className="w-3.5 h-3.5 text-slate-400" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400" />}
+                      </button>
+                      {!roomsExpanded && !isDrawingRoom && (
+                        <div className="px-4 pb-3">
+                          <button
+                            onClick={handleStartRoomDraw}
+                            className="w-full bg-white/[0.06] text-slate-300 py-2 rounded-xl font-extrabold text-xs hover:bg-white/[0.08] transition flex items-center justify-center gap-2"
+                          >
+                            <Plus className="w-3 h-3" /> Nakreslit místnost
+                          </button>
+                        </div>
+                      )}
+                      {(roomsExpanded || isDrawingRoom) && (
+                        <RoomEditor
+                          rooms={rooms}
+                          drawingPoints={roomDrawingPoints}
+                          isDrawing={isDrawingRoom}
+                          scale={activeFloor?.scale}
+                          onStartDraw={handleStartRoomDraw}
+                          onFinishDraw={handleFinishRoomDraw}
+                          onCancelDraw={handleCancelRoomDraw}
+                          onRemoveRoom={(roomId) => { if (activeFloor) project.removeRoom(activeFloor.id, roomId); }}
+                          onRenameRoom={(roomId, name) => { if (activeFloor) project.renameRoom(activeFloor.id, roomId, name); }}
+                          onUpdateBathroomLayout={(roomId, layout) => { if (activeFloor) project.updateRoomBathroomLayout(activeFloor.id, roomId, layout); }}
+                          onUpdateRoomLabel={(roomId, updates) => { if (activeFloor) project.updateRoomLabel(activeFloor.id, roomId, updates); }}
+                        />
+                      )}
+                    </div>
+                    <CableEditor
+                      circuits={circuits}
+                      cables={cables}
+                      scale={activeFloor?.scale}
+                      activeCircuitId={activeCircuitId}
+                      isDrawing={isDrawingCable}
+                      drawingPoints={cableDrawingPoints}
+                      materials={materials}
+                      hiddenCircuitIds={hiddenCircuitIds}
+                      onToggleCircuitVisibility={(circuitId) => {
+                        setHiddenCircuitIds(prev => {
+                          const next = new Set(prev);
+                          if (next.has(circuitId)) next.delete(circuitId);
+                          else next.add(circuitId);
+                          return next;
+                        });
+                      }}
+                      onAddCircuit={(circuit) => { if (activeFloor) { project.addCircuit(activeFloor.id, circuit); setActiveCircuitId(circuit.id); } }}
+                      onRemoveCircuit={(circuitId) => { if (activeFloor) project.removeCircuit(activeFloor.id, circuitId); }}
+                      onUpdateCircuit={(circuitId, updates) => { if (activeFloor) project.updateCircuit(activeFloor.id, circuitId, updates); }}
+                      onSelectCircuit={setActiveCircuitId}
+                      onStartDraw={handleStartCableDraw}
+                      onFinishCable={handleFinishCable}
+                      onCancelDraw={handleCancelCableDraw}
+                      onRemoveCable={(cableId) => { if (activeFloor) project.removeCable(activeFloor.id, cableId); }}
+                    />
+                  </div>
+                )}
+      </div>
+    </>
+  );
+
   return (
     <div className="flex flex-col h-full">
-      <div className="h-12 bg-white/[0.06] border-b flex items-center px-3 gap-2 shrink-0  relative z-30">
-        <button onClick={() => handleNavigateAway(() => navigate(id ? `/projekty/${id}` : '/projekty'))} className="flex items-center gap-1.5 text-slate-500 hover:text-white transition px-2 py-1.5 rounded-xl hover:bg-white/[0.06] shrink-0">
+      <div className="h-12 bg-white/[0.06] border-b flex items-center px-3 gap-2 shrink-0 relative z-30">
+        <button onClick={() => void leaveTo(id ? `/projekty/${id}` : '/projekty')} className="flex items-center gap-1.5 text-slate-500 hover:text-white transition px-2 py-1.5 rounded-xl hover:bg-white/[0.06] shrink-0">
           <ArrowLeft className="w-4 h-4" />
           <span className="text-sm font-extrabold hidden sm:inline">Zpět</span>
         </button>
@@ -1496,97 +1660,133 @@ export default function DesignEditorPage() {
           {floors.map((floor) => (
             <div key={floor.id} className="flex items-center gap-0.5 shrink-0">
               {editingFloorId === floor.id ? (
-                <input autoFocus value={editingName} onChange={(e) => setEditingName(e.target.value)} onBlur={commitRename} onKeyDown={(e) => { if (e.key === 'Enter') commitRename(); }} className="px-2 py-1 rounded-lg border border-blue-300 text-sm font-extrabold focus:outline-none focus:ring-2 focus:ring-blue-500/20 w-20" />
+                <input autoFocus value={editingName} onChange={(e) => setEditingName(e.target.value)} onBlur={commitRename} onKeyDown={(e) => { if (e.key === 'Enter') commitRename(); }} className="px-2 py-1 rounded-lg border border-blue-300 text-sm font-extrabold focus:outline-none focus:ring-2 focus:ring-blue-500/20 w-24" />
               ) : (
                 <button onClick={() => setActiveFloorId(floor.id)} className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${activeFloor?.id === floor.id ? 'bg-slate-900 text-white shadow' : 'bg-white/[0.06] text-slate-400 hover:bg-white/[0.08]'}`}>
                   {floor.name}
                   {floor.floorplanImg && <span className="ml-1 w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />}
                 </button>
               )}
-              <button onClick={() => startRename(floor)} className="p-0.5 rounded text-slate-400 hover:text-slate-400 transition" title="Přejmenovat"><Pencil className="w-2.5 h-2.5" /></button>
-              <button onClick={() => { const newId = project.duplicateFloor(floor.id); if (newId) setActiveFloorId(newId); }} className="p-0.5 rounded text-slate-400 hover:text-blue-500 transition" title="Kopírovat patro"><Copy className="w-2.5 h-2.5" /></button>
-              {floors.length > 1 && (
-                <button onClick={() => { if (confirm(`Smazat "${floor.name}"?`)) project.removeFloor(floor.id); }} className="p-0.5 rounded text-slate-400 hover:text-red-500 transition" title="Smazat"><X className="w-2.5 h-2.5" /></button>
+              {!readOnly && activeFloor?.id === floor.id && (
+                <>
+                  <button onClick={() => startRename(floor)} className="p-0.5 rounded text-slate-400 hover:text-slate-200 transition" title="Přejmenovat patro"><Pencil className="w-2.5 h-2.5" /></button>
+                  <button onClick={() => { const newId = project.duplicateFloor(floor.id); if (newId) setActiveFloorId(newId); }} className="p-0.5 rounded text-slate-400 hover:text-blue-500 transition" title="Kopírovat patro (podklad, místnosti a trasy, bez značek)"><Copy className="w-2.5 h-2.5" /></button>
+                  {floors.length > 1 && (
+                    <button onClick={() => void handleRemoveFloor(floor)} className="p-0.5 rounded text-slate-400 hover:text-red-500 transition" title="Smazat patro"><X className="w-2.5 h-2.5" /></button>
+                  )}
+                </>
               )}
             </div>
           ))}
-          <button onClick={project.addFloor} className="px-2 py-1.5 rounded-xl bg-white/[0.06] text-slate-400 hover:bg-white/[0.08] transition flex items-center gap-1 text-xs font-extrabold shrink-0">
-            <Plus className="w-3 h-3" /> Patro
-          </button>
+          {!readOnly && (
+            <button onClick={project.addFloor} className="px-2 py-1.5 rounded-xl bg-white/[0.06] text-slate-400 hover:bg-white/[0.08] transition flex items-center gap-1 text-xs font-extrabold shrink-0">
+              <Plus className="w-3 h-3" /> Patro
+            </button>
+          )}
         </div>
 
         <div className="flex-1" />
 
-        <div className="shrink-0">
-          <DesignWorkflowStepper
-            currentStep={workflowStep}
-            onStepClick={(step) => {
-              if (step === 'assign' || step === 'quote') {
-                handleNavigateAway(() => {
-                  setWorkflowStep(step);
-                  if (step === 'assign') {
-                    navigate(`/projekty/${id}/prirazeni`);
-                  } else if (step === 'quote') {
-                    navigate(`/projekty/${id}?tab=quotes`);
-                  }
-                });
-              } else {
+        {/* Průvodce kroky se na užších oknech skrývá, aby zbylo místo na záložky pater;
+            k přiřazení produktů vede i tlačítko nad výkresem a v pravém panelu. */}
+        {!readOnly && (
+          <div className="shrink-0 hidden 2xl:block">
+            <DesignWorkflowStepper
+              currentStep={workflowStep}
+              onStepClick={(step) => {
                 setWorkflowStep(step);
-              }
-            }}
-            completedSteps={workflow.completedSteps}
-            unassignedCount={workflow.unassignedCount}
-            canProceed={workflow.canProceed}
-          />
-        </div>
+                if (step === 'assign') void leaveTo(`/projekty/${id}/prirazeni`);
+                else if (step === 'quote') void leaveTo(`/projekty/${id}?tab=quotes`);
+              }}
+              completedSteps={workflow.completedSteps}
+              unassignedCount={workflow.unassignedCount}
+              canProceed={workflow.canProceed}
+            />
+          </div>
+        )}
 
         <div className="flex-1 hidden lg:block" />
 
-        {toolMode === 'place' && placingProduct && (
-          <div className="flex items-center gap-2 bg-blue-500/10 border border-blue-200 rounded-xl px-3 py-1.5 shrink-0">
-            <span className="text-xs font-extrabold text-blue-400 truncate max-w-[140px]">{placingProduct.name}</span>
-            {!isDesignSeries && regularProductColor && (
-              <span className="flex items-center gap-1 text-[10px] font-extrabold text-slate-400 bg-navy-800/60 border border-white/[0.08] px-1.5 py-0.5 rounded">
-                <span className="w-2.5 h-2.5 rounded-full border border-slate-300" style={{ backgroundColor: regularProductColor.hex }} />
-                {regularProductColor.name}
-              </span>
-            )}
-            <span className="text-[10px] font-extrabold bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded">
-              {project.qtyOf(placingProductId!) || 0}x
-            </span>
-            <button onClick={() => { setPlacingProductId(null); setToolMode('pointer'); }} className="bg-white/[0.06] border border-blue-200 text-blue-400 px-2 py-1 rounded-lg font-extrabold text-[11px] hover:bg-blue-500/10 transition flex items-center gap-1">
+        {!readOnly && toolMode === 'place' && placingType && (
+          <div className="flex items-center gap-2 bg-blue-500/10 border border-blue-200 rounded-xl px-3 py-1.5 shrink-0 text-blue-300">
+            <ElementTypeGlyph type={placingType} size={18} />
+            <span className="text-xs font-extrabold truncate max-w-[140px]">{placingType.name}</span>
+            <button onClick={stopPlacing} className="bg-white/[0.06] border border-blue-200 text-blue-400 px-2 py-1 rounded-lg font-extrabold text-[11px] hover:bg-blue-500/10 transition flex items-center gap-1" title="Ukončit umisťování (Esc)">
               <Check className="w-3 h-3" /> Hotovo
             </button>
           </div>
         )}
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <button onClick={handleUndo} disabled={undoStack.length === 0} className={`bg-navy-800/60 border border-white/[0.08] p-2 rounded-xl transition ${undoStack.length === 0 ? 'text-slate-300 cursor-not-allowed' : 'text-slate-500 hover:bg-white/[0.04]'}`} title="Zpět (Ctrl+Z)">
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
-          <button onClick={handleRedo} disabled={redoStack.length === 0} className={`bg-navy-800/60 border border-white/[0.08] p-2 rounded-xl transition ${redoStack.length === 0 ? 'text-slate-300 cursor-not-allowed' : 'text-slate-500 hover:bg-white/[0.04]'}`} title="Znovu (Ctrl+Y)">
-            <Redo2 className="w-3.5 h-3.5" />
-          </button>
-          <label className="bg-navy-800/60 border border-white/[0.08] text-slate-500 p-2 rounded-xl hover:bg-white/[0.04] transition cursor-pointer" title="Nahrát půdorys">
-            <Upload className="w-3.5 h-3.5" />
-            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleFileUpload} />
-          </label>
-          <button onClick={() => { if (activeFloor && confirm('Smazat půdorys?')) project.setFloorImage(activeFloor.id, null); }} className="bg-navy-800/60 border border-white/[0.08] text-slate-500 p-2 rounded-xl hover:bg-white/[0.04] transition" title="Smazat půdorys">
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-          <div className="w-px h-6 bg-white/[0.08]" />
-          <SaveVersionButton
-            onSave={handleSaveCurrentVersion}
-            onOpenVersions={() => setVersionDrawerOpen(true)}
-            onSaveAsNewVersion={() => { setQuickVersionNote(''); setShowQuickVersionSave(true); }}
-            versionCount={versions.length}
-            variant="light"
-          />
-          <button onClick={() => setMobileSidebarOpen(true)} className="md:hidden bg-navy-800/60 border border-white/[0.08] text-slate-500 p-2 rounded-xl hover:bg-white/[0.04] transition">
+          {!readOnly && (
+            <>
+              {saveStatus === 'error' ? (
+                <button onClick={() => void saveNow()} title={saveError ?? 'Návrh se nepodařilo uložit'} className="hidden sm:flex items-center gap-1 text-[11px] font-extrabold text-red-300 bg-red-500/10 border border-red-400/40 px-2 py-1.5 rounded-xl hover:bg-red-500/20 transition">
+                  <AlertTriangle className="w-3 h-3" /> Neuloženo, zkusit znovu
+                </button>
+              ) : (
+                <span className="hidden sm:flex items-center gap-1 text-[11px] font-semibold text-slate-400 px-1" aria-live="polite">
+                  {saveStatus === 'saved'
+                    ? <><Check className="w-3 h-3 text-emerald-400" /> Uloženo</>
+                    : <><Loader2 className="w-3 h-3 animate-spin" /> Ukládám…</>}
+                </span>
+              )}
+              <button onClick={() => void handleUndo()} disabled={undoStack.length === 0} className={`${topButton} ${undoStack.length === 0 ? 'text-slate-600 cursor-not-allowed' : 'text-slate-400 hover:bg-white/[0.04]'}`} title="Zpět (Ctrl+Z)">
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+              <button onClick={() => void handleRedo()} disabled={redoStack.length === 0} className={`${topButton} ${redoStack.length === 0 ? 'text-slate-600 cursor-not-allowed' : 'text-slate-400 hover:bg-white/[0.04]'}`} title="Znovu (Ctrl+Y)">
+                <Redo2 className="w-3.5 h-3.5" />
+              </button>
+              <button onClick={() => setSnapEnabled((v) => !v)} aria-pressed={snapEnabled} className={`${topButton} ${snapEnabled ? 'text-blue-300 border-blue-400/40 bg-blue-500/10' : 'text-slate-500 hover:bg-white/[0.04]'}`} title={snapEnabled ? 'Přichytávání ke stěnám a zarovnání je zapnuté' : 'Přichytávání je vypnuté'}>
+                <Magnet className="w-3.5 h-3.5" />
+              </button>
+              <div className="w-px h-6 bg-white/[0.08]" />
+              <button onClick={() => openImport()} className={`${topButton} text-slate-400 hover:bg-white/[0.04]`} title="Nahrát půdorys (PDF nebo obrázek)">
+                <Upload className="w-3.5 h-3.5" />
+              </button>
+              {activeFloor?.floorplanImg && (
+                <button onClick={handleRemoveUnderlay} className={`${topButton} text-slate-400 hover:bg-white/[0.04]`} title="Odebrat podklad tohoto patra">
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button onClick={handlePrint} className={`${topButton} text-slate-400 hover:bg-white/[0.04]`} title="Tisk nebo PDF s legendou značek">
+                <Printer className="w-3.5 h-3.5" />
+              </button>
+              <button onClick={() => setVersionDrawerOpen(true)} className={`${topButton} text-slate-400 hover:bg-white/[0.04] flex items-center gap-1.5`} title="Historie verzí a uložení verze">
+                <History className="w-3.5 h-3.5" />
+                {versions.length > 0 && <span className="text-[10px] font-extrabold tabular-nums">{versions.length}</span>}
+              </button>
+              {hasLegacyDesign && (
+                <button onClick={() => void showLegacyDesign()} className="hidden lg:block text-[11px] font-semibold text-slate-400 hover:text-white px-2 py-1.5 rounded-xl hover:bg-white/[0.06] transition" title="Zobrazit původní návrh s piny (jen ke čtení)">
+                  Původní návrh
+                </button>
+              )}
+            </>
+          )}
+          <button onClick={() => setMobileSidebarOpen(true)} className={`md:hidden ${topButton} text-slate-400 hover:bg-white/[0.04]`} title="Otevřít panel">
             <PanelRightOpen className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
+
+      {readOnly && (
+        <div className="shrink-0 bg-amber-500/10 border-b border-amber-400/30 px-4 py-2.5 flex items-center gap-3 flex-wrap">
+          <Lock className="w-4 h-4 text-amber-300 shrink-0" />
+          <div className="text-xs text-amber-100 flex-1 min-w-[220px]">
+            <span className="font-extrabold">Původní návrh{legacyVersionLabel ? ` (${legacyVersionLabel})` : ''} je jen ke čtení.</span>{' '}
+            Vznikl ve starém návrháři s piny produktů. Zůstává uložený, upravovat ho ale už nejde.
+          </div>
+          {hasNewDesign ? (
+            <button onClick={() => setSearchParams({})} className="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-blue-600 text-white hover:bg-blue-700 transition">
+              Přejít na nový návrh
+            </button>
+          ) : (
+            <button onClick={() => void handleStartNewDesign()} className="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-blue-600 text-white hover:bg-blue-700 transition">
+              Začít nový návrh
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="flex-1 flex overflow-hidden">
         <FloorplanToolbar
@@ -1604,11 +1804,41 @@ export default function DesignEditorPage() {
           onPinSizeChange={setPinSize}
           schematicSymbolScale={schematicSymbolScale}
           onSchematicSymbolScaleChange={setSchematicSymbolScale}
-          isSchematicMode={designMode === 'schematic'}
+          isSchematicMode={!readOnly || floorPins.length === 0}
+          secondaryTools={SECONDARY_TOOLS}
+          hiddenTools={HIDDEN_TOOLS}
+          scaleOptional
+          readOnly={readOnly}
         />
 
-        <div ref={scrollContainerRef} className="flex-1 bg-white/[0.06] overflow-auto relative" onWheel={handleWheel}>
-          {designElements.length > 0 && workflow.nextRecommendedStep && workflow.nextRecommendedStep !== 'design' && (
+        <div
+          ref={scrollContainerRef}
+          className="flex-1 bg-white/[0.06] overflow-auto relative"
+          onWheel={handleWheel}
+          onDragOver={(e) => {
+            if (readOnly || !e.dataTransfer.types.includes('Files')) return;
+            e.preventDefault();
+            setDropActive(true);
+          }}
+          onDragLeave={(e) => {
+            if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+            setDropActive(false);
+          }}
+          onDrop={(e) => {
+            if (readOnly || !e.dataTransfer.types.includes('Files')) return;
+            e.preventDefault();
+            setDropActive(false);
+            openImport(Array.from(e.dataTransfer.files));
+          }}
+        >
+          {dropActive && (
+            <div className="sticky top-3 z-40 h-0 pointer-events-none">
+              <div className="mx-3 rounded-2xl border-2 border-dashed border-blue-400 bg-slate-900/90 text-blue-200 text-sm font-extrabold px-4 py-6 text-center shadow-2xl">
+                Pusťte soubor a půdorys se nahraje
+              </div>
+            </div>
+          )}
+          {!readOnly && designElements.length > 0 && workflow.nextRecommendedStep && workflow.nextRecommendedStep !== 'design' && (
             <div className="px-3 pt-3">
               <WorkflowCtaBanner
                 nextRecommendedStep={workflow.nextRecommendedStep}
@@ -1616,11 +1846,9 @@ export default function DesignEditorPage() {
                 currentStep="design"
                 contextStats={designContextStats}
                 onNavigateToStep={(step) => {
-                  handleNavigateAway(() => {
-                    if (step === 'assign') navigate(`/projekty/${id}/prirazeni`);
-                    else if (step === 'summary') navigate(`/projekty/${id}?tab=selection`);
-                    else if (step === 'quote') navigate(`/projekty/${id}?tab=quotes`);
-                  });
+                  if (step === 'assign') void leaveTo(`/projekty/${id}/prirazeni`);
+                  else if (step === 'summary') void leaveTo(`/projekty/${id}?tab=selection`);
+                  else if (step === 'quote') void leaveTo(`/projekty/${id}?tab=quotes`);
                 }}
                 variant="compact"
               />
@@ -1628,16 +1856,31 @@ export default function DesignEditorPage() {
           )}
           <div className="p-3">
             {!activeFloor?.floorplanImg ? (
-              <div className="bg-navy-800/60 border border-white/[0.08] rounded-3xl p-10 text-center ">
+              <div className={`bg-navy-800/60 border-2 border-dashed rounded-3xl p-10 text-center transition ${dropActive ? 'border-blue-400' : 'border-white/[0.12]'}`}>
                 <div className="w-16 h-16 rounded-2xl bg-white/[0.06] mx-auto flex items-center justify-center mb-4">
                   <ImageIcon className="w-8 h-8 text-slate-400" />
                 </div>
-                <div className="text-lg font-extrabold text-white">Nahraj půdorys</div>
-                <div className="text-sm text-slate-500 mt-1">PNG/JPG pro {activeFloor?.name ?? 'toto patro'}.</div>
-                <label className="mt-4 inline-flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-xl font-extrabold hover:bg-blue-700 transition cursor-pointer">
-                  <Upload className="w-4 h-4" /> Vybrat soubor
-                  <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleFileUpload} />
-                </label>
+                {readOnly ? (
+                  <>
+                    <div className="text-lg font-extrabold text-white">Patro nemá podklad</div>
+                    <div className="text-sm text-slate-500 mt-1">V původním návrhu k patru {activeFloor?.name ?? ''} není nahraný půdorys.</div>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-lg font-extrabold text-white">Nahrajte půdorys</div>
+                    <div className="text-sm text-slate-500 mt-1">
+                      PDF nebo obrázek (PNG, JPG, WebP) pro {activeFloor?.name ?? 'toto patro'}. Soubor sem můžete i přetáhnout.
+                    </div>
+                    <button onClick={() => openImport()} className="mt-4 inline-flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-xl font-extrabold hover:bg-blue-700 transition">
+                      <Upload className="w-4 h-4" /> Vybrat soubor
+                    </button>
+                    {activeFloorMarks > 0 && (
+                      <div className="text-xs text-amber-300 mt-4">
+                        Na patře {activeFloorMarks === 1 ? 'je' : activeFloorMarks < 5 ? 'jsou' : 'je'} {plural(activeFloorMarks, 'značka', 'značky', 'značek')}. Zobrazí se po nahrání podkladu.
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             ) : (
               <div
@@ -1655,11 +1898,11 @@ export default function DesignEditorPage() {
                   ref={imgRef}
                   src={activeFloor.floorplanImg}
                   alt={`Půdorys ${activeFloor.name}`}
-                  className="max-w-full h-auto rounded-2xl shadow border-2 border-white/10 select-none"
+                  className="max-w-full h-auto rounded-2xl shadow border-2 border-white/10 select-none bg-white"
                   draggable={false}
                   onClick={handleCanvasClick}
                   onMouseMove={handleCanvasMouseMove}
-                  onMouseLeave={() => { setSnappedMousePos(null); setSnapGuides([]); }}
+                  onMouseLeave={() => { setSnappedMousePos(null); setSnapGuides([]); setGhostPos(null); }}
                   style={{ cursor: cursorForMode() }}
                   onLoad={(e) => {
                     const img = e.currentTarget;
@@ -1694,8 +1937,8 @@ export default function DesignEditorPage() {
                   dimTempPoints={dimTempPoints}
                   floorplanObjects={visibleFloorObjects}
                   products={products}
-                  activeObjectId={activeObjectId}
-                  draggingObject={draggingObject}
+                  activeObjectId={null}
+                  draggingObject={null}
                   canvasAspectRatio={canvasAspectRatio}
                   bathroomSymbols={bathroomSymbols}
                   snappedMousePos={snappedMousePos}
@@ -1719,7 +1962,7 @@ export default function DesignEditorPage() {
                           left: `${lx * 100}%`,
                           top: `${ly * 100}%`,
                           transform: 'translate(-50%,-50%)',
-                          cursor: toolMode === 'pointer' ? (dl ? 'grabbing' : 'grab') : 'default',
+                          cursor: readOnly ? 'default' : toolMode === 'pointer' ? (dl ? 'grabbing' : 'grab') : 'default',
                           zIndex: dl ? 60 : 2,
                           touchAction: 'none',
                         }}
@@ -1736,64 +1979,24 @@ export default function DesignEditorPage() {
                       </div>
                     );
                   })}
-                  {activeFloor?.scale && visibleFloorObjects.map((obj) => {
-                      const prod = products.find(p => p.id === obj.productId);
-                      const sym = prod?.floorplan_symbol as FloorplanSymbol | null;
-                      if (!sym || !activeFloor.scale) return null;
-                      const size = getObjectSizeNormalized(sym, activeFloor.scale, obj.rotation, canvasAspectRatio);
-                      const isActive = activeObjectId === obj.id;
-                      const isDragObj = draggingObject?.objectId === obj.id;
-                      const ox = isDragObj ? draggingObject.x : obj.x;
-                      const oy = isDragObj ? draggingObject.y : obj.y;
-                      return (
-                        <div
-                          key={obj.id}
-                          className="absolute pointer-events-auto"
-                          style={{
-                            left: `${(ox - size.w / 2) * 100}%`,
-                            top: `${(oy - size.h / 2) * 100}%`,
-                            width: `${size.w * 100}%`,
-                            height: `${size.h * 100}%`,
-                            cursor: isDragObj ? 'grabbing' : toolMode === 'pointer' ? 'grab' : 'default',
-                            zIndex: isDragObj ? 50 : isActive ? 15 : 5,
-                            touchAction: 'none',
-                          }}
-                          onPointerDown={(e) => handleObjectPointerDown(e, obj)}
-                          onPointerMove={handleObjectPointerMove}
-                          onPointerUp={handleObjectPointerUp}
-                        />
-                      );
-                    })}
                   {floorPins.map((pin) => {
-                    const isActive = activePinId === pin.placement.id;
-                    const isDragging = dragging?.placementId === pin.placement.id;
-                    const isHighlighted = highlightProductId === pin.productId;
-                    const pos = getPinPos(pin);
                     const hasIcon = !!pin.placement.icon;
                     const circuitColor = pin.placement.circuitId ? circuits.find((c) => c.id === pin.placement.circuitId)?.color : undefined;
                     return (
                       <div
                         key={pin.placement.id}
-                        onPointerDown={(e) => handlePinPointerDown(e, pin)}
-                        onPointerMove={handlePinPointerMove}
-                        onPointerUp={handlePinPointerUp}
                         className="absolute pointer-events-auto flex flex-col items-center"
+                        title={pin.product.name}
                         style={{
-                          left: `${pos.x * 100}%`,
-                          top: `${pos.y * 100}%`,
-                          transform: `translate(-50%, -50%)${isActive && !isDragging ? ' scale(1.15)' : ''}`,
-                          touchAction: 'none',
-                          zIndex: isDragging ? 50 : isActive ? 10 : 1,
+                          left: `${pin.placement.x * 100}%`,
+                          top: `${pin.placement.y * 100}%`,
+                          transform: 'translate(-50%, -50%)',
+                          zIndex: 1,
                         }}
                       >
                         <div
-                          className={`rounded-full shadow-lg transition-shadow relative ${
-                            isDragging ? 'ring-4 ring-blue-400/50 cursor-grabbing'
-                            : isHighlighted ? 'ring-4 ring-amber-400 shadow-xl animate-pulse'
-                            : isActive ? 'ring-[3px] ring-white shadow-xl'
-                            : `ring-2 ring-white/90 hover:ring-white hover:shadow-xl ${toolMode === 'pointer' ? 'cursor-grab' : 'cursor-pointer'}`
-                          }`}
-                          style={{ backgroundColor: circuitColor ?? '#1e293b', width: pinSize, height: pinSize, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                          className="rounded-full shadow-lg ring-2 ring-white/90 relative"
+                          style={{ backgroundColor: circuitColor ?? '#1e293b', width: pinSize, height: pinSize, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                         >
                           {hasIcon ? (
                             <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'visible' }}>
@@ -1834,7 +2037,7 @@ export default function DesignEditorPage() {
                         key={`group-${group.id}`}
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (!isDraggingThisGroup) {
+                          if (!isDraggingThisGroup && !readOnly) {
                             setActiveMountingGroupId(isActiveGroup ? null : group.id);
                           }
                         }}
@@ -1938,7 +2141,7 @@ export default function DesignEditorPage() {
                     );
                   })}
                   {currentFloorElements.map((el) => {
-                    const elType = getTypeById(el.element_type_id);
+                    const elType = getTypeById(el.element_type_id) ?? el.element_type;
                     if (!elType) return null;
                     const isActive = activeElementId === el.id;
                     const isSelected = selectedElementIds.has(el.id);
@@ -1957,27 +2160,18 @@ export default function DesignEditorPage() {
                         };
                       }
                     }
-                    const rotation = el.rotation || 0;
                     const symSize = schematicSymbolScale;
                     return (
                       <div
                         key={el.id}
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleElementSelect(el.id, e.shiftKey);
+                          if (!readOnly) handleElementSelect(el.id, e.shiftKey);
                         }}
-                        onPointerDown={(e) => {
-                          if (toolMode === 'pointer' && e.button === 0 && !e.shiftKey) {
-                            e.stopPropagation();
-                            e.preventDefault();
-                            (e.target as HTMLElement).setPointerCapture(e.pointerId);
-                            setDraggingElement({ id: el.id, x: el.x, y: el.y });
-                            setActiveElementId(el.id);
-                          }
-                        }}
+                        onPointerDown={(e) => handleElementPointerDown(e, el)}
                         onPointerMove={handleElementPointerMove}
-                        onPointerUp={handleElementPointerUp}
-                        className="absolute pointer-events-auto cursor-pointer"
+                        onPointerUp={() => { void handleElementPointerUp(); }}
+                        className={`absolute pointer-events-auto ${readOnly ? '' : isDrag ? 'cursor-grabbing' : toolMode === 'pointer' ? 'cursor-grab' : 'cursor-pointer'}`}
                         style={{
                           left: `${pos.x * 100}%`,
                           top: `${pos.y * 100}%`,
@@ -1985,20 +2179,20 @@ export default function DesignEditorPage() {
                           touchAction: 'none',
                           zIndex: isDrag ? 50 : isActive ? 10 : isSelected ? 8 : 2,
                         }}
-                        title={`${elType.name}${el.quantity > 1 ? ` x${el.quantity}` : ''}${elementGroup ? ` (v rámečku)` : ''}\nShift+klik pro výběr více prvků`}
+                        title={`${elType.name}${el.quantity > 1 ? ` ×${el.quantity}` : ''}${elementGroup ? ' (v rámečku)' : ''}${readOnly ? '' : '\nShift+klik přidá do výběru, R otáčí, Delete maže'}`}
                       >
                         <div
-                          className={`flex items-center justify-center transition-all ${
-                            isActive ? 'scale-125' : isSelected ? 'scale-115' : 'hover:scale-110'
+                          className={`flex items-center justify-center transition-transform ${
+                            isActive ? 'scale-125' : isSelected ? 'scale-110' : readOnly ? '' : 'hover:scale-110'
                           }`}
                           style={{
                             width: symSize,
                             height: symSize,
-                            transform: `rotate(${rotation}deg)`,
-                            color: categoryColorMap[elType.category] ?? '#6b7280',
+                            // Bílý lem drží značku čitelnou i na hustém výkresu.
+                            filter: 'drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)',
                           }}
                         >
-                          {renderPinIcon(elType.icon || 'dot', Math.round(symSize * 0.9), 'currentColor', categoryColorMap[elType.category] ?? '#6b7280')}
+                          <ElementTypeGlyph type={elType} size={symSize} color={markColor(elType.category)} rotation={el.rotation || 0} strokeWidth={MARK_STROKE} />
                         </div>
                         {el.quantity > 1 && (
                           <div
@@ -2025,6 +2219,14 @@ export default function DesignEditorPage() {
                       </div>
                     );
                   })}
+                  {!readOnly && toolMode === 'place' && placingType && ghostPos && (
+                    <div
+                      className="absolute pointer-events-none opacity-60"
+                      style={{ left: `${ghostPos.x * 100}%`, top: `${ghostPos.y * 100}%`, transform: 'translate(-50%, -50%)', zIndex: 60 }}
+                    >
+                      <ElementTypeGlyph type={placingType} size={schematicSymbolScale} color={markColor(placingType.category)} rotation={placementRotation(ghostPos)} strokeWidth={MARK_STROKE} />
+                    </div>
+                  )}
                   {rooms.map((room) => (room.doors ?? []).map((door) => {
                     const pts = room.points;
                     const isDrag = draggingDoor?.doorId === door.id;
@@ -2051,7 +2253,7 @@ export default function DesignEditorPage() {
                           transform: 'translate(-50%, -50%)',
                           touchAction: 'none',
                           zIndex: isDrag ? 50 : 2,
-                          cursor: isDrag ? 'grabbing' : (toolMode === 'pointer' || toolMode === 'room') ? 'grab' : 'default',
+                          cursor: readOnly ? 'default' : isDrag ? 'grabbing' : (toolMode === 'pointer' || toolMode === 'room') ? 'grab' : 'default',
                         }}
                       >
                         <div className={`rounded-full flex items-center justify-center shadow ${isDrag ? 'ring-2 ring-amber-400' : 'ring-1 ring-white'}`}
@@ -2068,8 +2270,8 @@ export default function DesignEditorPage() {
           </div>
 
           {activeFloor?.floorplanImg && (
-            <div className="sticky bottom-3 left-3 z-30 flex items-center gap-1 pointer-events-none" style={{ marginTop: -40, paddingBottom: 8, paddingLeft: 12 }}>
-              <div className="pointer-events-auto flex items-center gap-1 bg-white/[0.06]/90 backdrop-blur-sm rounded-xl shadow-lg border border-white/10 px-2 py-1.5">
+            <div className="sticky bottom-3 left-3 z-30 flex items-end gap-2 pointer-events-none" style={{ marginTop: -40, paddingBottom: 8, paddingLeft: 12, paddingRight: 12 }}>
+              <div className="pointer-events-auto flex items-center gap-1 bg-slate-900/85 backdrop-blur-sm rounded-xl shadow-lg border border-white/10 px-2 py-1.5 shrink-0">
                 <button
                   onClick={() => setZoom(z => Math.max(0.25, +(z / 1.25).toFixed(2)))}
                   className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-300 hover:bg-white/[0.06] transition"
@@ -2092,477 +2294,54 @@ export default function DesignEditorPage() {
                   <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 </button>
               </div>
+              {totalMarks > 0 && (
+                <div className="pointer-events-auto flex items-center gap-x-3 gap-y-0.5 flex-wrap bg-slate-900/85 backdrop-blur-sm rounded-xl shadow-lg border border-white/10 px-3 py-1.5 text-[11px] text-slate-300 min-w-0">
+                  <span className="font-extrabold text-white">Celkem {plural(totalMarks, 'značka', 'značky', 'značek')}</span>
+                  {floors.length > 1 && <span>toto patro <b className="text-white tabular-nums">{activeFloorMarks}</b></span>}
+                  {disciplineTotals.map((d) => (
+                    <span key={d.id}>{d.name} <b className="text-white tabular-nums">{d.count}</b></span>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
 
-        <div className="w-80 xl:w-96 border-l bg-white/[0.06] overflow-hidden flex flex-col shrink-0 hidden md:flex">
-          {toolContent && !showTabbedPanel ? (
+        <div className="w-80 xl:w-96 border-l bg-white/[0.06] overflow-hidden flex-col shrink-0 hidden md:flex">
+          {!readOnly && toolContent && !showTabbedPanel ? (
             <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">{toolContent}</div>
           ) : (
             <>
-              {toolContent && <div className="shrink-0 border-b border-white/10">{toolContent}</div>}
-              {(effectiveEnableProducts && effectiveEnableSchematic) && (
-                <div className="flex items-center gap-1 px-3 py-2 border-b border-white/10 shrink-0">
-                  <button
-                    onClick={() => handleDesignModeChange('catalog')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition ${
-                      designMode === 'catalog'
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-white/[0.06] text-slate-400 hover:text-slate-200 hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    <Package className="w-3.5 h-3.5" />
-                    Produkty
-                  </button>
-                  <button
-                    onClick={() => handleDesignModeChange('schematic')}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition ${
-                      designMode === 'schematic'
-                        ? 'bg-teal-600 text-white'
-                        : 'bg-white/[0.06] text-slate-400 hover:text-slate-200 hover:bg-white/[0.08]'
-                    }`}
-                  >
-                    <Layers className="w-3.5 h-3.5" />
-                    Schémá
-                  </button>
-                  {designMode === 'schematic' && designElements.length > 0 && (
-                    <button
-                      onClick={() => handleNavigateAway(() => navigate(`/projekty/${id}/prirazeni`))}
-                      className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 transition"
-                    >
-                      Přiřazení
-                    </button>
-                  )}
-                </div>
-              )}
-              {(!effectiveEnableProducts || !effectiveEnableSchematic) && designMode === 'schematic' && designElements.length > 0 && (
-                <div className="flex items-center justify-end px-3 py-2 border-b border-white/10 shrink-0">
-                  <button
-                    onClick={() => handleNavigateAway(() => navigate(`/projekty/${id}/prirazeni`))}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 transition"
-                  >
-                    Přiřazení produktu
-                  </button>
-                </div>
-              )}
-              <div className="flex border-b border-white/10 shrink-0">
-                {(designMode === 'catalog' ? ['catalog', 'used', 'rooms'] : ['schematic', 'used', 'rooms'] as RightTab[]).map((tab) => (
-                  <button
-                    key={tab}
-                    onClick={() => setRightTab(tab as RightTab)}
-                    className={`flex-1 px-3 py-2.5 text-[11px] font-extrabold uppercase tracking-wider transition border-b-2 ${
-                      rightTab === tab
-                        ? 'text-blue-400 border-blue-600 bg-blue-500/10'
-                        : 'text-slate-500 border-transparent hover:text-slate-300 hover:bg-white/[0.04]'
-                    }`}
-                  >
-                    {tab === 'catalog' ? 'Katalog' : tab === 'schematic' ? 'Značky' : tab === 'used' ? 'Použité' : 'Místnosti'}
-                  </button>
-                ))}
-              </div>
-              <div className="flex-1 overflow-hidden">
-                {rightTab === 'catalog' && (
-                  <EditorCatalogPanel
-                    products={products}
-                    categories={categories}
-                    selected={selected}
-                    activeProductId={placingProductId}
-                    onStartPlacing={handleStartPlacing}
-                  />
-                )}
-                {rightTab === 'schematic' && (
-                  <SchematicElementPanel
-                    elementTypes={elementTypes}
-                    placedElements={designElements}
-                    activeTypeId={placingElementTypeId}
-                    onStartPlacing={handleStartPlacingElement}
-                  />
-                )}
-                {rightTab === 'used' && designMode === 'schematic' && (
-                  <UsedSchematicPanel
-                    elements={currentFloorElements}
-                    elementTypes={elementTypes}
-                    rooms={rooms}
-                    products={products}
-                    assignments={assignments}
-                    productKindMap={productKindMap}
-                    categoryColorMap={categoryColorMap}
-                    onSelectElement={(elId) => { setActiveElementId(elId); setToolMode('pointer'); }}
-                    onDeleteElement={async (elId) => {
-                      await removeDesignElement(elId);
-                      if (activeElementId === elId) setActiveElementId(null);
-                    }}
-                    onAssignProduct={assignProductToElement}
-                    onBulkAssignProduct={(elementIds, productId) => {
-                      if (!productId) return;
-                      const alreadyAssigned = elementIds.filter(elId => {
-                        const resolved = resolveForElement(elId, designElements.find(e => e.id === elId)?.element_type_id || '', designElements.find(e => e.id === elId)?.room_id || null);
-                        return resolved.sourceLevel === 'element' && resolved.effectiveProductId;
-                      });
-                      if (alreadyAssigned.length > 0) {
-                        setBulkAssignDialog({ elementIds, productId, alreadyAssigned });
-                      } else {
-                        for (const elId of elementIds) {
-                          assignProductToElement(elId, productId);
-                        }
-                      }
-                    }}
-                    activeElementId={activeElementId}
-                  />
-                )}
-                {rightTab === 'used' && designMode === 'catalog' && (
-                  <UsedElementsPanel
-                    products={products}
-                    categories={categories}
-                    selected={selected}
-                    floors={floors}
-                    rooms={rooms}
-                    activeFloorId={activeFloorId}
-                    onHighlightProduct={handleHighlightProduct}
-                    onRemoveAll={handleRemoveAll}
-                  />
-                )}
-                {rightTab === 'rooms' && (
-                  <div className="overflow-auto h-full">
-                    <div className="border-b border-white/10">
-                      <button
-                        onClick={() => setRoomsExpanded(!roomsExpanded)}
-                        className="w-full px-4 py-3 flex items-center gap-2 hover:bg-white/[0.04] transition"
-                      >
-                        <Square className="w-3.5 h-3.5 text-teal-500" />
-                        <span className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400 flex-1 text-left">
-                          Místnosti
-                        </span>
-                        {rooms.length > 0 && (
-                          <span className="text-[10px] font-extrabold bg-white/[0.06] text-slate-500 px-1.5 py-0.5 rounded">
-                            {rooms.length}
-                            {activeFloor?.scale && (
-                              <span className="ml-1 text-teal-600">
-                                {rooms.reduce((sum, r) => sum + polygonAreaM2(r.points, activeFloor.scale!), 0).toFixed(0)} m2
-                              </span>
-                            )}
-                          </span>
-                        )}
-                        {roomsExpanded ? <ChevronUp className="w-3.5 h-3.5 text-slate-400" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400" />}
-                      </button>
-                      {!roomsExpanded && !isDrawingRoom && (
-                        <div className="px-4 pb-3">
-                          <button
-                            onClick={handleStartRoomDraw}
-                            className="w-full bg-white/[0.06] text-slate-300 py-2 rounded-xl font-extrabold text-xs hover:bg-white/[0.08] transition flex items-center justify-center gap-2"
-                          >
-                            <Plus className="w-3 h-3" /> Nakreslit místnost
-                          </button>
-                        </div>
-                      )}
-                      {(roomsExpanded || isDrawingRoom) && (
-                        <RoomEditor
-                          rooms={rooms}
-                          drawingPoints={roomDrawingPoints}
-                          isDrawing={isDrawingRoom}
-                          scale={activeFloor?.scale}
-                          onStartDraw={handleStartRoomDraw}
-                          onFinishDraw={handleFinishRoomDraw}
-                          onCancelDraw={handleCancelRoomDraw}
-                          onRemoveRoom={(roomId) => { if (activeFloor) project.removeRoom(activeFloor.id, roomId); }}
-                          onRenameRoom={(roomId, name) => { if (activeFloor) project.renameRoom(activeFloor.id, roomId, name); }}
-                          onUpdateBathroomLayout={(roomId, layout) => { if (activeFloor) project.updateRoomBathroomLayout(activeFloor.id, roomId, layout); }}
-                          onUpdateRoomLabel={(roomId, updates) => { if (activeFloor) project.updateRoomLabel(activeFloor.id, roomId, updates); }}
-                        />
-                      )}
-                    </div>
-                    <CableEditor
-                      circuits={circuits}
-                      cables={cables}
-                      scale={activeFloor?.scale}
-                      activeCircuitId={activeCircuitId}
-                      isDrawing={isDrawingCable}
-                      drawingPoints={cableDrawingPoints}
-                      materials={materials}
-                      hiddenCircuitIds={hiddenCircuitIds}
-                      onToggleCircuitVisibility={(circuitId) => {
-                        setHiddenCircuitIds(prev => {
-                          const next = new Set(prev);
-                          if (next.has(circuitId)) next.delete(circuitId);
-                          else next.add(circuitId);
-                          return next;
-                        });
-                      }}
-                      onAddCircuit={(circuit) => { if (activeFloor) { project.addCircuit(activeFloor.id, circuit); setActiveCircuitId(circuit.id); } }}
-                      onRemoveCircuit={(circuitId) => { if (activeFloor) project.removeCircuit(activeFloor.id, circuitId); }}
-                      onUpdateCircuit={(circuitId, updates) => { if (activeFloor) project.updateCircuit(activeFloor.id, circuitId, updates); }}
-                      onSelectCircuit={setActiveCircuitId}
-                      onStartDraw={handleStartCableDraw}
-                      onFinishCable={handleFinishCable}
-                      onCancelDraw={handleCancelCableDraw}
-                      onRemoveCable={(cableId) => { if (activeFloor) project.removeCable(activeFloor.id, cableId); }}
-                    />
-                  </div>
-                )}
-              </div>
+              {!readOnly && toolContent && <div className="shrink-0 border-b border-white/10">{toolContent}</div>}
+              {panelBody}
             </>
           )}
-
-          {isDesignSeries && placingProduct && toolMode === 'place' && (
-            <div className="border-t border-white/10 shrink-0">
-              <DesignBuilder
-                product={placingProduct}
-                designModules={designModules}
-                designPresets={designPresets}
-                productColors={productColors}
-                frameSize={designBuilderState.frameSize}
-                modules={designBuilderState.modules}
-                designColor={designColor}
-                onFrameSize={handleFrameSize}
-                onSlotChange={handleSlotChange}
-                onColorChange={setDesignColor}
-                onApplyPreset={applyPreset}
-              />
-            </div>
-          )}
-
-          {!isDesignSeries && placingProduct && toolMode === 'place' && (() => {
-            const colors = productColors.filter(c => c.product_id === placingProductId);
-            if (colors.length === 0) return null;
-            return (
-              <div className="border-t border-white/10 shrink-0 px-3 py-3">
-                <div className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-2">Barva</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {colors.map(c => (
-                    <button
-                      key={c.id}
-                      onClick={() => setRegularProductColor({ name: c.name, hex: c.hex_code })}
-                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border-2 transition text-[11px] font-extrabold ${
-                        regularProductColor?.name === c.name
-                          ? 'border-blue-500 bg-blue-500/10 text-blue-400 '
-                          : 'border-white/10 bg-white/[0.06] text-slate-400 hover:border-white/[0.12]'
-                      }`}
-                    >
-                      <span className="w-4 h-4 rounded-full border border-slate-300 shrink-0" style={{ backgroundColor: c.hex_code }} />
-                      {c.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })()}
         </div>
       </div>
 
       {mobileSidebarOpen && (
         <div className="fixed inset-0 z-[90] md:hidden flex">
           <div className="flex-1 bg-black/30" onClick={() => setMobileSidebarOpen(false)} />
-          <div className="w-80 bg-white/[0.06] overflow-hidden flex flex-col shadow-2xl animate-slide-in-right">
+          <div className="w-80 max-w-[90vw] bg-slate-900 overflow-hidden flex flex-col shadow-2xl animate-slide-in-right">
             <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 shrink-0">
               <span className="text-sm font-extrabold text-white">Panel</span>
-              <button onClick={() => setMobileSidebarOpen(false)} className="p-1.5 rounded-lg hover:bg-white/[0.06] transition"><X className="w-4 h-4 text-slate-500" /></button>
+              <button onClick={() => setMobileSidebarOpen(false)} className="p-1.5 rounded-lg hover:bg-white/[0.06] transition" title="Zavřít panel"><X className="w-4 h-4 text-slate-500" /></button>
             </div>
-            {(effectiveEnableProducts && effectiveEnableSchematic) && (
-              <div className="flex items-center gap-1 px-3 py-2 border-b border-white/10 shrink-0">
-                <button
-                  onClick={() => handleDesignModeChange('catalog')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition ${
-                    designMode === 'catalog' ? 'bg-blue-600 text-white' : 'bg-white/[0.06] text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <Package className="w-3.5 h-3.5" />
-                  Produkty
-                </button>
-                <button
-                  onClick={() => handleDesignModeChange('schematic')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wider transition ${
-                    designMode === 'schematic' ? 'bg-teal-600 text-white' : 'bg-white/[0.06] text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  Schémá
-                </button>
-              </div>
+            {!readOnly && toolContent && !showTabbedPanel ? (
+              <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">{toolContent}</div>
+            ) : (
+              <>
+                {!readOnly && toolContent && <div className="shrink-0 border-b border-white/10">{toolContent}</div>}
+                {panelBody}
+              </>
             )}
-            <div className="flex border-b border-white/10 shrink-0">
-              {(designMode === 'catalog' ? ['catalog', 'used', 'rooms'] : ['schematic', 'used', 'rooms'] as RightTab[]).map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setRightTab(tab as RightTab)}
-                  className={`flex-1 px-3 py-2.5 text-[11px] font-extrabold uppercase tracking-wider transition border-b-2 ${
-                    rightTab === tab
-                      ? 'text-blue-400 border-blue-600 bg-blue-500/10'
-                      : 'text-slate-500 border-transparent hover:text-slate-300 hover:bg-white/[0.04]'
-                  }`}
-                >
-                  {tab === 'catalog' ? 'Katalog' : tab === 'schematic' ? 'Značky' : tab === 'used' ? 'Použité' : 'Místnosti'}
-                </button>
-              ))}
-            </div>
-            <div className="flex-1 overflow-auto">
-              {rightTab === 'catalog' && (
-                <EditorCatalogPanel
-                  products={products}
-                  categories={categories}
-                  selected={selected}
-                  activeProductId={placingProductId}
-                  onStartPlacing={handleStartPlacing}
-                />
-              )}
-              {rightTab === 'schematic' && (
-                <SchematicElementPanel
-                  elementTypes={elementTypes}
-                  placedElements={designElements}
-                  activeTypeId={placingElementTypeId}
-                  onStartPlacing={handleStartPlacingElement}
-                />
-              )}
-              {rightTab === 'used' && designMode === 'schematic' && (
-                <UsedSchematicPanel
-                  elements={currentFloorElements}
-                  elementTypes={elementTypes}
-                  rooms={rooms}
-                  products={products}
-                  assignments={assignments}
-                  productKindMap={productKindMap}
-                  categoryColorMap={categoryColorMap}
-                  onSelectElement={(elId) => { setActiveElementId(elId); setToolMode('pointer'); }}
-                  onDeleteElement={async (elId) => {
-                    await removeDesignElement(elId);
-                    if (activeElementId === elId) setActiveElementId(null);
-                  }}
-                  onAssignProduct={assignProductToElement}
-                  onBulkAssignProduct={(elementIds, productId) => {
-                    if (!productId) return;
-                    const alreadyAssigned = elementIds.filter(elId => {
-                      const resolved = resolveForElement(elId, designElements.find(e => e.id === elId)?.element_type_id || '', designElements.find(e => e.id === elId)?.room_id || null);
-                      return resolved.sourceLevel === 'element' && resolved.effectiveProductId;
-                    });
-                    if (alreadyAssigned.length > 0) {
-                      setBulkAssignDialog({ elementIds, productId, alreadyAssigned });
-                    } else {
-                      for (const elId of elementIds) {
-                        assignProductToElement(elId, productId);
-                      }
-                    }
-                  }}
-                  activeElementId={activeElementId}
-                />
-              )}
-              {rightTab === 'used' && designMode === 'catalog' && (
-                <UsedElementsPanel
-                  products={products}
-                  categories={categories}
-                  selected={selected}
-                  floors={floors}
-                  rooms={rooms}
-                  activeFloorId={activeFloorId}
-                  onHighlightProduct={handleHighlightProduct}
-                  onRemoveAll={handleRemoveAll}
-                />
-              )}
-              {rightTab === 'rooms' && (
-                <div>
-                  <div className="border-b border-white/10">
-                    <button
-                      onClick={() => setRoomsExpanded(!roomsExpanded)}
-                      className="w-full px-4 py-3 flex items-center gap-2 hover:bg-white/[0.04] transition"
-                    >
-                      <Square className="w-3.5 h-3.5 text-teal-500" />
-                      <span className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400 flex-1 text-left">Místnosti</span>
-                      {rooms.length > 0 && (
-                        <span className="text-[10px] font-extrabold bg-white/[0.06] text-slate-500 px-1.5 py-0.5 rounded">{rooms.length}</span>
-                      )}
-                      {roomsExpanded ? <ChevronUp className="w-3.5 h-3.5 text-slate-400" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400" />}
-                    </button>
-                    {!roomsExpanded && !isDrawingRoom && (
-                      <div className="px-4 pb-3">
-                        <button
-                          onClick={handleStartRoomDraw}
-                          className="w-full bg-white/[0.06] text-slate-300 py-2 rounded-xl font-extrabold text-xs hover:bg-white/[0.08] transition flex items-center justify-center gap-2"
-                        >
-                          <Plus className="w-3 h-3" /> Nakreslit místnost
-                        </button>
-                      </div>
-                    )}
-                    {(roomsExpanded || isDrawingRoom) && (
-                      <RoomEditor
-                        rooms={rooms}
-                        drawingPoints={roomDrawingPoints}
-                        isDrawing={isDrawingRoom}
-                        scale={activeFloor?.scale}
-                        onStartDraw={handleStartRoomDraw}
-                        onFinishDraw={handleFinishRoomDraw}
-                        onCancelDraw={handleCancelRoomDraw}
-                        onRemoveRoom={(roomId) => { if (activeFloor) project.removeRoom(activeFloor.id, roomId); }}
-                        onRenameRoom={(roomId, name) => { if (activeFloor) project.renameRoom(activeFloor.id, roomId, name); }}
-                        onUpdateBathroomLayout={(roomId, layout) => { if (activeFloor) project.updateRoomBathroomLayout(activeFloor.id, roomId, layout); }}
-                        onUpdateRoomLabel={(roomId, updates) => { if (activeFloor) project.updateRoomLabel(activeFloor.id, roomId, updates); }}
-                      />
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
           </div>
         </div>
       )}
 
-      {iconPickerPin && (
-        <IconPicker
-          currentIcon={iconPickerPin.placement.icon}
-          onSelect={(iconId) => { project.updatePlacementIcon(iconPickerPin.productId, iconPickerPin.placement.id, iconId); setIconPickerPin(null); }}
-          onClose={() => setIconPickerPin(null)}
-        />
-      )}
-
-      {activeObjectId && (() => {
-        const obj = floorplanObjects.find(o => o.id === activeObjectId);
-        if (!obj) return null;
-        const prod = products.find(p => p.id === obj.productId) ?? null;
-        return (
-          <ObjectDetailDrawer
-            object={obj}
-            product={prod}
-            rooms={rooms}
-            onUpdate={(updates) => {
-              if (activeFloor) project.updateFloorObject(activeFloor.id, activeObjectId, updates);
-            }}
-            onDelete={() => {
-              if (activeFloor) project.removeFloorObject(activeFloor.id, activeObjectId);
-              setActiveObjectId(null);
-            }}
-            onClose={() => setActiveObjectId(null)}
-          />
-        );
-      })()}
-
-      {activePinId && !activeObjectId && toolMode === 'pointer' && (() => {
-        const pin = allFloorPins.find(p => p.placement.id === activePinId);
-        if (!pin) return null;
-        return (
-          <PinDetailDrawer
-            pin={pin}
-            rooms={rooms}
-            circuits={circuits}
-            products={products}
-            onUpdateNote={(note) => project.updatePlacementNote(pin.productId, pin.placement.id, note)}
-            onUpdateRoom={(room) => project.updatePlacementRoom(pin.productId, pin.placement.id, room)}
-            onUpdateCircuit={(circuitId) => project.updatePlacementCircuit(pin.productId, pin.placement.id, circuitId)}
-            onUpdateMountingHeight={(h) => project.updatePlacementMountingHeight(pin.productId, pin.placement.id, h)}
-            onChangeIcon={() => setIconPickerPin(pin)}
-            onReplaceProduct={(newId) => {
-              project.replacePlacement(pin.productId, pin.placement.id, newId);
-              setActivePinId(null);
-            }}
-            onDelete={() => {
-              project.removePlacement(pin.productId, pin.placement.id);
-              setActivePinId(null);
-            }}
-            onClose={() => setActivePinId(null)}
-          />
-        );
-      })()}
-
-      {activeElementId && !activePinId && !activeObjectId && toolMode === 'pointer' && (() => {
-        const el = designElements.find(e => e.id === activeElementId);
-        const elType = el ? getTypeById(el.element_type_id) : null;
+      {!readOnly && activeElementId && toolMode === 'pointer' && (() => {
+        const el = designElements.find((item) => item.id === activeElementId);
+        const elType = el ? getTypeById(el.element_type_id) ?? el.element_type : undefined;
         if (!el || !elType) return null;
         return (
           <SchematicElementDrawer
@@ -2571,13 +2350,8 @@ export default function DesignEditorPage() {
             rooms={rooms}
             circuits={circuits}
             categoryColorMap={categoryColorMap}
-            onUpdate={async (updates) => {
-              await updateDesignElement(el.id, updates);
-            }}
-            onDelete={async () => {
-              await removeDesignElement(el.id);
-              setActiveElementId(null);
-            }}
+            onUpdate={(updates) => updateElementWithUndo(el, updates)}
+            onDelete={() => { void deleteElements([el.id]); }}
             onClose={() => setActiveElementId(null)}
             onAddCircuit={(name, color) => {
               project.addCircuit(activeFloorId, { id: crypto.randomUUID(), name, color, type: 'electric' });
@@ -2615,114 +2389,40 @@ export default function DesignEditorPage() {
         </div>
       )}
 
-      {showQuickVersionSave && (
-        <>
-          <div className="fixed inset-0 bg-black/20 backdrop-blur-[2px] z-50" onClick={() => setShowQuickVersionSave(false)} />
-          <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 bg-navy-800/60 rounded-2xl shadow-2xl border border-white/10 w-[400px] max-w-[90vw] p-6">
-            <h3 className="text-sm font-extrabold text-white mb-4">Uložit jako novou verzi</h3>
-            <div className="mb-4">
-              <label className="block text-xs font-semibold text-slate-500 mb-1.5">Poznámka k verzi</label>
-              <input
-                type="text"
-                autoFocus
-                value={quickVersionNote}
-                onChange={(e) => setQuickVersionNote(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    handleSaveVersion(quickVersionNote.trim() || `V${versions.length + 1}`);
-                    setShowQuickVersionSave(false);
-                  }
-                }}
-                className="w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition"
-                placeholder={`V${versions.length + 1}`}
-              />
-            </div>
-            <div className="flex items-center gap-2 justify-end">
-              <button
-                onClick={() => setShowQuickVersionSave(false)}
-                className="px-4 py-2 text-sm font-medium text-slate-300 hover:bg-white/[0.06] rounded-xl transition"
-              >
-                Zrušit
-              </button>
-              <button
-                onClick={() => {
-                  handleSaveVersion(quickVersionNote.trim() || `V${versions.length + 1}`);
-                  setShowQuickVersionSave(false);
-                }}
-                className="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition"
-              >
-                Uložit verzi
-              </button>
-            </div>
-          </div>
-        </>
-      )}
-
       <VersionHistoryDrawer<DesignVersion & VersionItem>
         open={versionDrawerOpen}
         onClose={() => setVersionDrawerOpen(false)}
         versions={versions as (DesignVersion & VersionItem)[]}
         loading={versionsLoading}
         onSaveVersion={handleSaveVersion}
-        onRestore={handleRestoreVersion}
+        onRestore={(version) => { void handleRestoreVersion(version); }}
+        saving={versionBusy}
         title="Historie verzí návrhu"
         renderSummary={(v) => {
-          const sel = v.selection_data as Record<string, { placements?: unknown[] }>;
-          const productCount = Object.keys(sel).length;
-          const pinCount = Object.values(sel).reduce((s, p) => s + (p.placements?.length ?? 0), 0);
           const floorCount = Array.isArray(v.floorplan_data) ? v.floorplan_data.length : 0;
+          if (!isNewFormatVersion(v.selection_data)) {
+            return <span className="text-[9px] font-extrabold text-amber-300">původní návrhář, nejde obnovit</span>;
+          }
           return (
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-[9px] font-extrabold text-blue-400">
-                {pinCount} pinů
-              </span>
-              <span className="text-[9px] font-extrabold text-slate-500">
-                {productCount} produktů
+                {plural(snapshotElements(v.selection_data).length, 'značka', 'značky', 'značek')}
               </span>
               <span className="text-[9px] font-extrabold text-emerald-400">
-                {floorCount} pater
+                {plural(floorCount, 'patro', 'patra', 'pater')}
               </span>
             </div>
           );
         }}
       />
 
-      <VersionPickerModal<DesignVersion & { note?: string }>
-        open={showVersionPicker && projectLoaded}
-        onClose={() => {
-          if (!initialDataRef.current) {
-            initialDataRef.current = JSON.stringify({ selected: project.selected, floors: project.floors });
-          }
-          setShowVersionPicker(false);
-        }}
-        versions={versions.map(v => ({ ...v, note: v.label }))}
-        loading={!versionsFetched}
-        onSelectVersion={(version) => {
-          handleRestoreVersion(version);
-          setShowVersionPicker(false);
-        }}
-        onStartNew={handleStartNewConfig}
-        title="Návrhář - vyberte verzi"
-        variant="design"
-        renderSummary={(v) => {
-          const sel = v.selection_data as Record<string, { placements?: unknown[] }>;
-          const productCount = Object.keys(sel).length;
-          const pinCount = Object.values(sel).reduce((s, p) => s + (p.placements?.length ?? 0), 0);
-          const floorCount = Array.isArray(v.floorplan_data) ? v.floorplan_data.length : 0;
-          return (
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[9px] font-extrabold text-blue-400">
-                {pinCount} pinů
-              </span>
-              <span className="text-[9px] font-extrabold text-slate-500">
-                {productCount} produktů
-              </span>
-              <span className="text-[9px] font-extrabold text-emerald-400">
-                {floorCount} pater
-              </span>
-            </div>
-          );
-        }}
+      <FloorImportDialog
+        open={importOpen}
+        existingFloorCount={floors.length}
+        firstPageName={activeFloor && !activeFloor.floorplanImg ? activeFloor.name : undefined}
+        initialFiles={importFiles}
+        onClose={() => { setImportOpen(false); setImportFiles(undefined); }}
+        onImport={handleImportPages}
       />
 
       {bulkAssignDialog && (
@@ -2765,82 +2465,6 @@ export default function DesignEditorPage() {
               >
                 Zrušit
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showExitConfirm && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-sm">
-          <div className="bg-slate-900 border border-white/10 rounded-2xl w-full max-w-md mx-4 shadow-2xl overflow-hidden">
-            <div className="px-6 py-5 border-b border-white/[0.08]">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-500/20 flex items-center justify-center">
-                  <Save className="w-5 h-5 text-amber-400" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-white">Neuložené změny</h3>
-                  <p className="text-xs text-slate-400">
-                    {activeVersion ? `Pracujete s verzí ${activeVersion.version_number}: ${activeVersion.label || 'Bez názvu'}` : 'Nový návrh - zatím bez uložené verze'}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="px-6 py-5">
-              <p className="text-sm text-slate-300 mb-4">
-                Máte neuložen změny v návrhu. Jak chcete postupovat?
-              </p>
-
-              <div className="space-y-3">
-                {activeVersion && (
-                  <button
-                    onClick={() => handleSaveAndExit('overwrite')}
-                    className="w-full flex items-center gap-3 px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold transition"
-                  >
-                    <Save className="w-4 h-4" />
-                    <div className="text-left">
-                      <div className="text-sm">Přepsat aktuální verzi</div>
-                      <div className="text-xs opacity-70">V{activeVersion.version_number}: {activeVersion.label || 'Bez názvu'}</div>
-                    </div>
-                  </button>
-                )}
-
-                <div className="space-y-2">
-                  <input
-                    type="text"
-                    value={saveVersionNote}
-                    onChange={(e) => setSaveVersionNote(e.target.value)}
-                    placeholder="Název nové verze (volitelné)"
-                    className="w-full px-4 py-2 bg-white/[0.04] border border-white/[0.08] rounded-xl text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                  />
-                  <button
-                    onClick={() => handleSaveAndExit('new')}
-                    className="w-full flex items-center gap-3 px-4 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold transition"
-                  >
-                    <FileEdit className="w-4 h-4" />
-                    <div className="text-left">
-                      <div className="text-sm">Uložit jako novou verzi</div>
-                      <div className="text-xs opacity-70">Vytvoří verzi {versions.length + 1}</div>
-                    </div>
-                  </button>
-                </div>
-
-                <div className="pt-2 border-t border-white/[0.08] flex items-center gap-2">
-                  <button
-                    onClick={handleDiscardAndExit}
-                    className="flex-1 px-4 py-2 text-red-400 hover:bg-red-500/10 rounded-xl transition text-sm font-medium"
-                  >
-                    Zahodit změny
-                  </button>
-                  <button
-                    onClick={() => { setShowExitConfirm(false); setPendingNavigation(null); }}
-                    className="flex-1 px-4 py-2 text-slate-400 hover:text-white hover:bg-white/[0.06] rounded-xl transition text-sm font-medium"
-                  >
-                    Zrušit
-                  </button>
-                </div>
-              </div>
             </div>
           </div>
         </div>

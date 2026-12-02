@@ -7,6 +7,8 @@ import { useOrganization } from '../../contexts/OrganizationContext';
 import type { DesignElementType } from '../../types/designElements';
 import { ELEMENT_CATEGORIES, getCategoryName } from '../../types/designElements';
 import { renderPinIcon, FLOORPLAN_ICONS, ICON_CATEGORIES, addCustomIcon, getCustomIcons, updateCustomIcon, removeCustomIcon } from '../../components/catalog/floorplan/iconLibrary';
+import ElementTypeGlyph from '../../components/editor/ElementTypeGlyph';
+import { disciplineName, disciplineOf, legendCodeOf, symbolForType } from '../../lib/designDisciplines';
 import { useCategoryColors } from '../../hooks/useCategoryColors';
 
 const emptyForm = {
@@ -337,7 +339,7 @@ export default function DesignElementTypesPage() {
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-white/10">
-                    <th className="text-left px-4 py-3 text-xs font-bold text-slate-400 uppercase tracking-wider">Ikona</th>
+                    <th className="text-left px-4 py-3 text-xs font-bold text-slate-400 uppercase tracking-wider">Značka</th>
                     <th className="text-left px-4 py-3 text-xs font-bold text-slate-400 uppercase tracking-wider">Název</th>
                     <th className="text-left px-4 py-3 text-xs font-bold text-slate-400 uppercase tracking-wider">Slug</th>
                     <th className="text-left px-4 py-3 text-xs font-bold text-slate-400 uppercase tracking-wider">Kategorie</th>
@@ -358,14 +360,15 @@ export default function DesignElementTypesPage() {
                             className="w-9 h-9 rounded-lg flex items-center justify-center"
                             style={{ backgroundColor: catColor }}
                           >
-                            {renderPinIcon(t.icon || 'dot', 18, 'text-white')}
+                            <ElementTypeGlyph type={t} size={22} className="text-white" />
                           </div>
                         </td>
                         <td className="px-4 py-3">
                           <div className="font-bold text-white">{t.name}</div>
-                          {t.subcategory && (
-                            <div className="text-xs text-slate-500">{t.subcategory}</div>
-                          )}
+                          <div className="text-xs text-slate-500">
+                            {disciplineName(disciplineOf(t))} · kód {legendCodeOf(t)}
+                            {!symbolForType(t) && ' · bez kreslené značky'}
+                          </div>
                         </td>
                         <td className="px-4 py-3">
                           <code className="text-xs text-slate-400 bg-white/[0.06] px-2 py-0.5 rounded">
@@ -424,6 +427,11 @@ export default function DesignElementTypesPage() {
             </div>
 
             <div className="p-6 space-y-4">
+              {symbolForType({ slug: form.slug.trim().toLowerCase(), symbol_key: null }) && (
+                <div className="rounded-xl border border-blue-500/20 bg-blue-500/10 px-3 py-2 text-xs text-blue-200">
+                  Tento typ má v návrháři kreslenou značku z knihovny. Ikona níže se použije jen jako záloha.
+                </div>
+              )}
               <div className="flex gap-4">
                 <div className="shrink-0">
                   <label className="block text-xs font-bold text-slate-400 mb-1.5">Ikona</label>

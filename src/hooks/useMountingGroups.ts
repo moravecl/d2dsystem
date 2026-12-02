@@ -1,12 +1,15 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '../lib/supabase';
 import type { MountingGroup, MountingGroupSlot, MountingOrientation } from '../types/designElements';
+import { fetchActiveFloorIds, onActiveFloors } from '../lib/projectFloors';
+import type { DesignScopeOptions } from './useProjectDesignElements';
 
 export interface MountingGroupWithSlots extends MountingGroup {
   slots: MountingGroupSlot[];
 }
 
-export function useMountingGroups(projectId: string | undefined) {
+export function useMountingGroups(projectId: string | undefined, options: DesignScopeOptions = {}) {
+  const scope = options.scope ?? 'active';
   const [groups, setGroups] = useState<MountingGroup[]>([]);
   const [slots, setSlots] = useState<MountingGroupSlot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -23,11 +26,14 @@ export function useMountingGroups(projectId: string | undefined) {
     setLoading(true);
     setError(null);
 
-    const { data: groupsData, error: groupsErr } = await supabase
-      .from('mounting_groups')
-      .select('*')
-      .eq('project_id', projectId)
-      .order('created_at');
+    const [{ data: groupsData, error: groupsErr }, activeFloorIds] = await Promise.all([
+      supabase
+        .from('mounting_groups')
+        .select('*')
+        .eq('project_id', projectId)
+        .order('created_at'),
+      scope === 'active' ? fetchActiveFloorIds(projectId) : Promise.resolve(null),
+    ]);
 
     if (groupsErr) {
       setError(groupsErr.message);
@@ -35,7 +41,7 @@ export function useMountingGroups(projectId: string | undefined) {
       return;
     }
 
-    const loadedGroups = (groupsData as MountingGroup[]) || [];
+    const loadedGroups = onActiveFloors((groupsData as MountingGroup[]) || [], activeFloorIds);
     setGroups(loadedGroups);
 
     if (loadedGroups.length > 0) {
@@ -56,7 +62,7 @@ export function useMountingGroups(projectId: string | undefined) {
     }
 
     setLoading(false);
-  }, [projectId]);
+  }, [projectId, scope]);
 
   useEffect(() => {
     fetchData();

@@ -14,6 +14,8 @@ import type { ProjectDesignElement } from '../../types/designElements';
 import type { Product } from '../../types/database';
 import { getCategoryColor, getCategoryName } from '../../types/designElements';
 import { renderPinIcon } from '../../components/catalog/floorplan/iconLibrary';
+import ElementTypeGlyph from '../../components/editor/ElementTypeGlyph';
+import { fetchDesignFloors } from '../../lib/projectFloors';
 import {
   buildQuoteSectionsFromAssignments,
   buildQuoteSectionsFromMountingGroups,
@@ -77,25 +79,22 @@ export default function ProductAssignmentPage() {
     if (!id) return;
     const load = async () => {
       setLoading(true);
-      const { data: proj } = await supabase
-        .from('projects')
-        .select('id, name, client_name, floorplan_url')
-        .eq('id', id)
-        .maybeSingle();
+      const [{ data: proj }, design] = await Promise.all([
+        supabase
+          .from('projects')
+          .select('id, name, client_name')
+          .eq('id', id)
+          .maybeSingle(),
+        // Patra platného návrhu (nový má přednost); obrázky tady nejsou potřeba.
+        fetchDesignFloors(id),
+      ]);
       if (proj) {
         setProject({ id: proj.id, name: proj.name, client_name: proj.client_name });
-        try {
-          const parsed = JSON.parse(proj.floorplan_url || '[]');
-          if (Array.isArray(parsed)) {
-            setFloors(parsed.map((f: { id: string; name: string; rooms?: { id: string; name: string }[] }) => ({
-              id: f.id,
-              name: f.name,
-              rooms: f.rooms ?? [],
-            })));
-          }
-        } catch {
-          setFloors([]);
-        }
+        setFloors(design.floors.map((f) => ({
+          id: f.id,
+          name: f.name,
+          rooms: (f.rooms ?? []).map((r) => ({ id: r.id, name: r.name })),
+        })));
       }
       setLoading(false);
     };
@@ -765,7 +764,9 @@ export default function ProductAssignmentPage() {
                                 className="w-8 h-8 rounded-lg flex items-center justify-center"
                                 style={{ backgroundColor: elType ? getCategoryColor(elType.category) : '#6b7280' }}
                               >
-                                {renderPinIcon(elType?.icon || 'dot', 16, 'text-white')}
+                                {elType
+                                  ? <ElementTypeGlyph type={elType} size={18} className="text-white" />
+                                  : renderPinIcon('dot', 16, 'text-white')}
                               </div>
                               <div>
                                 <div className="text-sm font-bold text-white">

@@ -24,6 +24,7 @@ import { useDesignSeriesLinks } from '../../hooks/useDesignSeriesLinks';
 import { useDesignElementTypes } from '../../hooks/useDesignElementTypes';
 import { resolveAllAssignments, computeAssignmentStats } from '../../lib/assignmentResolver';
 import { loadProjectById } from '../../components/catalog/SaveLoadModals';
+import { fetchActiveFloorIds, onActiveFloors } from '../../lib/projectFloors';
 import ProjectHeader from '../../components/projects/ProjectHeader';
 import ProjectOverviewTab from '../../components/projects/ProjectOverviewTab';
 import ProjectDesignTab from '../../components/projects/ProjectDesignTab';
@@ -319,17 +320,25 @@ export default function ProjectDetailPage() {
   useEffect(() => {
     if (!id) return;
     const loadWorkflowBadges = async () => {
-      const [elementsRes, assignmentsRes, quotesRes, groupsRes] = await Promise.all([
-        supabase.from('project_design_elements').select('id, element_type_id, room_id').eq('project_id', id),
+      const [elementsRes, assignmentsRes, quotesRes, groupsRes, activeFloorIds] = await Promise.all([
+        supabase.from('project_design_elements').select('id, element_type_id, room_id, floor_id').eq('project_id', id),
         supabase.from('product_assignments').select('id, scope, scope_ref_id, element_type_id, product_id').eq('project_id', id),
         supabase.from('project_quotes').select('id', { count: 'exact', head: true }).eq('project_id', id),
-        supabase.from('mounting_groups').select('id, design_series_id').eq('project_id', id),
+        supabase.from('mounting_groups').select('id, design_series_id, floor_id').eq('project_id', id),
+        fetchActiveFloorIds(id),
       ]);
 
-      const elements = (elementsRes.data || []) as { id: string; element_type_id: string; room_id: string | null }[];
+      // S novým návrhem se počítají jen značky na jeho patrech (původní návrh je jen ke čtení).
+      const elements = onActiveFloors(
+        (elementsRes.data || []) as { id: string; element_type_id: string; room_id: string | null; floor_id: string | null }[],
+        activeFloorIds,
+      );
       const assignments = (assignmentsRes.data || []) as { id: string; scope: string; scope_ref_id: string | null; element_type_id: string | null; product_id: string | null }[];
       const quotesCount = quotesRes.count ?? 0;
-      const groups = (groupsRes.data || []) as { id: string; design_series_id: string | null }[];
+      const groups = onActiveFloors(
+        (groupsRes.data || []) as { id: string; design_series_id: string | null; floor_id: string | null }[],
+        activeFloorIds,
+      );
 
       let unassignedCount = 0;
       for (const el of elements) {

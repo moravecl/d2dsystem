@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Eye, Trash2, Package, Link, Info } from 'luc
 import type { ProjectDesignElement, DesignElementType, ProductAssignment } from '../../types/designElements';
 import type { Room } from '../../hooks/useProjectState';
 import type { Product } from '../../types/database';
-import { renderPinIcon } from '../catalog/floorplan/iconLibrary';
+import ElementTypeGlyph from './ElementTypeGlyph';
 import { resolveAssignmentForElement, type ResolvedAssignment } from '../../lib/assignmentResolver';
 
 interface Props {
@@ -218,7 +218,7 @@ export default function UsedSchematicPanel({
                               className="w-7 h-7 rounded flex items-center justify-center shrink-0"
                               style={{ backgroundColor: `${catColor}20`, border: `2px solid ${catColor}` }}
                             >
-                              {renderPinIcon(type.icon || 'dot', 14, 'text-slate-200')}
+                              <ElementTypeGlyph type={type} size={18} className="text-slate-200" />
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="text-[11px] font-extrabold text-white truncate">

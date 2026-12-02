@@ -135,7 +135,15 @@ export interface Dimension {
 export interface Floor {
   id: string;
   name: string;
+  /** Obrazek podkladu k zobrazeni. U noveho navrhu se do databaze neuklada. */
   floorplanImg: string | null;
+  /** Cesta k obrazku v ulozisti souboru (novy navrh, S36). */
+  imagePath?: string | null;
+  imageWidth?: number;
+  imageHeight?: number;
+  /** Puvodni soubor a stranka PDF, ze ktere podklad vznikl. */
+  sourceName?: string;
+  sourcePage?: number | null;
   scale?: FloorScale;
   rooms?: Room[];
   cables?: Cable[];
@@ -213,13 +221,30 @@ function saveToStorage(selected: SelectionState, meta: ProjectMeta, floors: Floo
   }
 }
 
-export function useProjectState() {
-  const stored = useRef(loadFromStorage());
+const SYMBOL_SCALE_KEY = 'hs-designer-symbol-scale';
+
+function loadSymbolScale(): number | null {
+  try {
+    const value = Number(localStorage.getItem(SYMBOL_SCALE_KEY));
+    return Number.isFinite(value) && value >= 16 && value <= 64 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `persist: false` (pudorysny navrhar): stav se necte z prohlizece ani se do nej
+ * neuklada. Navrhar ma vse v databazi a kopie v prohlizeci by se michala se
+ * stavem katalogu, ktery stejny klic pouziva.
+ */
+export function useProjectState(options: { persist?: boolean } = {}) {
+  const persist = options.persist !== false;
+  const stored = useRef(persist ? loadFromStorage() : null);
   const [selected, setSelected] = useState<SelectionState>(stored.current?.selected ?? {});
   const [meta, setMeta] = useState<ProjectMeta>(stored.current?.meta ?? { project: '', client: '', version: '' });
   const [floors, setFloors] = useState<Floor[]>(stored.current?.floors ?? [{ ...DEFAULT_FLOOR }]);
   const [pinSize, setPinSizeRaw] = useState<number>(stored.current?.pinSize ?? 16);
-  const [schematicSymbolScale, setSchematicSymbolScaleRaw] = useState<number>(stored.current?.schematicSymbolScale ?? 24);
+  const [schematicSymbolScale, setSchematicSymbolScaleRaw] = useState<number>(() => loadSymbolScale() ?? stored.current?.schematicSymbolScale ?? (persist ? 24 : 32));
   const [loadedProjectId, setLoadedProjectId] = useState<string | null>(stored.current?.loadedProjectId ?? null);
   const pinSizeLoadedFromDb = useRef(false);
 
@@ -259,11 +284,13 @@ export function useProjectState() {
 
   const setSchematicSymbolScale = useCallback((size: number) => {
     setSchematicSymbolScaleRaw(size);
+    try { localStorage.setItem(SYMBOL_SCALE_KEY, String(size)); } catch { /* velikost se jen nezapamatuje */ }
   }, []);
 
   useEffect(() => {
+    if (!persist) return;
     saveToStorage(selected, meta, floors, pinSize, schematicSymbolScale, loadedProjectId);
-  }, [selected, meta, floors, pinSize, schematicSymbolScale, loadedProjectId]);
+  }, [persist, selected, meta, floors, pinSize, schematicSymbolScale, loadedProjectId]);
 
   const isSelected = useCallback((productId: string) => !!selected[productId], [selected]);
 
@@ -428,7 +455,7 @@ export function useProjectState() {
   const addFloor = useCallback(() => {
     setFloors((prev) => {
       const num = prev.length + 1;
-      return [...prev, { id: `floor-${Date.now()}`, name: `${num}. NP`, floorplanImg: null }];
+      return [...prev, { id: crypto.randomUUID(), name: `${num}. NP`, floorplanImg: null }];
     });
   }, []);
 
@@ -454,7 +481,7 @@ export function useProjectState() {
   }, []);
 
   const duplicateFloor = useCallback((floorId: string) => {
-    const newFloorId = `floor-${Date.now()}`;
+    const newFloorId = crypto.randomUUID();
     const idMap = new Map<string, string>();
 
     setFloors((prev) => {
@@ -471,6 +498,11 @@ export function useProjectState() {
         id: newFloorId,
         name: `${source.name} (kopie)`,
         floorplanImg: source.floorplanImg,
+        imagePath: source.imagePath,
+        imageWidth: source.imageWidth,
+        imageHeight: source.imageHeight,
+        sourceName: source.sourceName,
+        sourcePage: source.sourcePage,
         scale: source.scale ? { ...source.scale } : undefined,
         rooms: (source.rooms ?? []).map((r) => ({
           ...r,

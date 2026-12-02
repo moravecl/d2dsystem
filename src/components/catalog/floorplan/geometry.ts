@@ -265,6 +265,58 @@ export function getNearestWallAngle(
   return Math.round(bestAngle);
 }
 
+/**
+ * Natoceni znacky tak, aby "zady" (horni hranou kresby) smerovala k nejblizsi
+ * stene. Znacky v knihovne jsou kreslene se stenou nahore, takze 0 = stena nad
+ * znackou, 90 = stena vpravo, 180 = stena pod znackou, 270 = stena vlevo.
+ * Souradnice jsou normalizovane 0-1 v obou osach, proto se pred vypoctem uhlu
+ * prevadeji pomerem stran obrazku na ctvercove. Bez steny v dosahu vraci null.
+ */
+export function getWallFacingRotation(
+  point: Point,
+  rooms: { id: string; points: Point[] }[],
+  aspectRatio = 1,
+  maxDist = 0.06
+): number | null {
+  const ar = aspectRatio > 0 ? aspectRatio : 1;
+  let best: { a: Point; b: Point; proj: Point; centroid: Point } | null = null;
+  let bestDist = Infinity;
+  for (const room of rooms) {
+    const pts = room.points;
+    if (pts.length < 2) continue;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const hit = closestPointOnSegment(point, a, b);
+      if (hit.dist < maxDist && hit.dist < bestDist) {
+        bestDist = hit.dist;
+        best = { a, b, proj: hit.point, centroid: polygonCentroid(pts) };
+      }
+    }
+  }
+  if (!best) return null;
+
+  const wallX = (best.b.x - best.a.x) * ar;
+  const wallY = best.b.y - best.a.y;
+  const wallLen = Math.hypot(wallX, wallY);
+  if (wallLen === 0) return null;
+  let nx = -wallY / wallLen;
+  let ny = wallX / wallLen;
+
+  // Kolmice ma mirit od znacky ke stene. Kdyz znacka lezi primo na stene,
+  // rozhodne stred mistnosti: stena je "za zady" pri pohledu z mistnosti.
+  let toWallX = (best.proj.x - point.x) * ar;
+  let toWallY = best.proj.y - point.y;
+  if (Math.hypot(toWallX, toWallY) < 1e-4) {
+    toWallX = (best.proj.x - best.centroid.x) * ar;
+    toWallY = best.proj.y - best.centroid.y;
+  }
+  if (toWallX * nx + toWallY * ny < 0) { nx = -nx; ny = -ny; }
+
+  const deg = Math.atan2(nx, -ny) * (180 / Math.PI);
+  return ((Math.round(deg) % 360) + 360) % 360;
+}
+
 export function countTPieces(cables: { points: Point[] }[]): number {
   if (cables.length < 2) return 0;
   const threshold = 0.015;
