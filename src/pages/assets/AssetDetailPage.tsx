@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Car, Cpu, Building2, Wrench, MapPin, CreditCard as Edit2, Plus, Shield, CalendarClock, ClipboardList, FileText, Trash2, CheckCircle2, User, Upload, Download, Eye } from 'lucide-react';
@@ -87,7 +88,7 @@ export default function AssetDetailPage() {
   }, [setConfig, asset]);
 
   const handleDeactivate = async () => {
-    if (!id || !confirm('Opravdu chcete tento majetek deaktivovat?')) return;
+    if (!id || !(await confirmDialog('Opravdu chcete tento majetek deaktivovat?'))) return;
     const { error } = await supabase.from('assets')
       .update({ is_active: false, status: 'inactive', updated_at: new Date().toISOString() })
       .eq('id', id);
@@ -97,7 +98,7 @@ export default function AssetDetailPage() {
   };
 
   const handleDeleteDueItem = async (item: DueItem) => {
-    if (!confirm(`Opravdu chcete smazat termín "${item.label}"?`)) return;
+    if (!(await confirmDialog(`Opravdu chcete smazat termín "${item.label}"?`))) return;
     const { error } = await supabase.from('due_items').delete().eq('id', item.id);
     if (error) { toast('Chyba při mazání', 'error'); return; }
     toast('Termín smazán');
@@ -105,7 +106,7 @@ export default function AssetDetailPage() {
   };
 
   const handleDeleteEvent = async (ev: AssetEvent) => {
-    if (!confirm(`Opravdu chcete smazat událost "${ev.title}"?`)) return;
+    if (!(await confirmDialog(`Opravdu chcete smazat událost "${ev.title}"?`))) return;
     const { error } = await supabase.from('asset_events').delete().eq('id', ev.id);
     if (error) { toast('Chyba při mazání', 'error'); return; }
     toast('Událost smazána');
@@ -609,7 +610,7 @@ function DocumentsTab({ assetId, documents, onRefresh }: { assetId: string; docu
   };
 
   const handleDelete = async (doc: AssetDocument) => {
-    if (!confirm(`Opravdu chcete smazat "${doc.name}"?`)) return;
+    if (!(await confirmDialog(`Opravdu chcete smazat "${doc.name}"?`))) return;
     const path = doc.file_url.split('/uploads/')[1];
     if (path) await supabase.storage.from('uploads').remove([path]);
     await supabase.from('asset_documents').delete().eq('id', doc.id);

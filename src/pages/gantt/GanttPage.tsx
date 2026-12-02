@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -106,7 +107,7 @@ export default function GanttPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Smazat milník?')) return;
+    if (!(await confirmDialog('Smazat milník?'))) return;
     await supabase.from('project_milestones').delete().eq('id', id);
     setMilestones(prev => prev.filter(m => m.id !== id));
     toast('Milník smazán');

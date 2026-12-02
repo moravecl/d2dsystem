@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { X, Plus, Trash2, FileDown, ChevronDown, ChevronUp, Calculator, DollarSign, Search, Package, Zap, Droplets, Flame, Wind, Lightbulb, Cable, Save, Wrench, Percent, Thermometer, Fan, Sun, Shield, Wifi, Tv, Home, Camera, RefreshCw, ArrowUp, ArrowDown, CreditCard as Edit3, Check } from 'lucide-react';
 import type { Product, Category, Material } from '../../types/database';
@@ -502,8 +503,8 @@ export default function QuoteBuilder({ open, onClose, products, categories, sele
     saveQuote({ ...quoteData, sections });
   };
 
-  const removeSection = (sectionId: string) => {
-    if (!confirm('Smazat sekci?')) return;
+  const removeSection = async (sectionId: string) => {
+    if (!(await confirmDialog('Smazat sekci?'))) return;
     updateSections(quoteData.sections.filter((s) => s.id !== sectionId));
   };
 

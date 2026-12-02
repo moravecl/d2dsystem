@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { sanitizeHtml } from '../../lib/sanitize';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -159,7 +160,7 @@ export default function DocumentEditorPage() {
 
   const handleDelete = async () => {
     if (!doc || doc.status !== 'DRAFT') return;
-    if (!confirm('Opravdu smazat tento dokument?')) return;
+    if (!(await confirmDialog('Opravdu smazat tento dokument?'))) return;
     await supabase.from('project_documents').delete().eq('id', doc.id);
     await logAudit('project_document', doc.id, 'deleted', {});
     toast('Dokument smazán');

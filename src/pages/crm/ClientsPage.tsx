@@ -1,7 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, ExternalLink, Building2, Home, Landmark, Users, FileSpreadsheet } from 'lucide-react';
-import SortControl, { sortItems, type SortDir } from '../../components/ui/SortControl';
+import { Plus, ExternalLink, Building2, Home, Landmark, Users, FileSpreadsheet } from 'lucide-react';
+import SortControl, { sortItems } from '../../components/ui/SortControl';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { formatSort, paginate, parseSort, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import LoadError from '../../components/ui/LoadError';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useToast } from '../../components/ui/Toast';
@@ -18,6 +24,21 @@ const clientTypeLabels: Record<string, { label: string; icon: typeof Home }> = {
   obec: { label: 'Obec', icon: Landmark },
 };
 
+/** Filtry seznamu uložené v adrese stránky (např. /crm?typ=firma&q=novak). */
+const CLIENT_FILTERS = {
+  q: { type: 'string' },
+  typ: { type: 'string' },
+  neaktivni: { type: 'boolean' },
+  razeni: { type: 'string' },
+} satisfies FilterSchema;
+const NOT_FILTERS: (keyof typeof CLIENT_FILTERS)[] = ['razeni'];
+const PAGE_SIZE = 50;
+
+function clientsUnit(count: number): string {
+  if (count === 1) return 'klient';
+  return count >= 2 && count <= 4 ? 'klienti' : 'klientů';
+}
+
 export default function ClientsPage() {
   const { setConfig } = useHeader();
   const { toast } = useToast();
@@ -27,13 +48,11 @@ export default function ClientsPage() {
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [showInactive, setShowInactive] = useState(false);
-  const [search, setSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState('');
+  const list = useListState(CLIENT_FILTERS, { remember: 'klienti', notFilters: NOT_FILTERS });
+  const { q: search, typ: typeFilter, neaktivni: showInactive } = list.values;
+  const { key: sortKey, dir: sortDir } = parseSort(list.values.razeni, 'name', 'asc');
   const [showModal, setShowModal] = useState(false);
   const [showXmlModal, setShowXmlModal] = useState(false);
-  const [sortKey, setSortKey] = useState('name');
-  const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [saving, setSaving] = useState(false);
 
   const [form, setForm] = useState({
@@ -47,20 +66,20 @@ export default function ClientsPage() {
   });
 
   const loadClients = useCallback(async () => {
-    let query = supabase
-      .from('clients')
-      .select('*')
-      .eq('is_active', !showInactive)
-      .order('created_at', { ascending: false });
-
-    if (typeFilter) {
-      query = query.eq('client_type', typeFilter);
-    }
-
-    const { data, error } = await query;
+    // Po částech, aby seznam nekončil na tisícím klientovi.
+    const { data, error } = await fetchAllRows<Client>((from, to) => {
+      let query = supabase
+        .from('clients')
+        .select('*')
+        .eq('is_active', !showInactive)
+        .order('created_at', { ascending: false })
+        .order('id');
+      if (typeFilter) query = query.eq('client_type', typeFilter);
+      return query.range(from, to);
+    });
     // Chyba načtení není prázdný seznam – uživatel dostane možnost zkusit to znovu.
     setLoadError(!!error);
-    setClients((data || []) as Client[]);
+    setClients(data);
     setLoading(false);
   }, [typeFilter, showInactive]);
 
@@ -75,6 +94,11 @@ export default function ClientsPage() {
         label: 'Nový klient',
         icon: <Plus className="w-4 h-4" />,
         onClick: () => setShowModal(true),
+      },
+      secondaryAction: {
+        label: 'Import z Excelu',
+        icon: <FileSpreadsheet className="w-4 h-4" />,
+        onClick: () => setShowXmlModal(true),
       },
     });
   }, [setConfig]);
@@ -140,40 +164,34 @@ export default function ClientsPage() {
     sortDir
   );
 
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
+
   const inputClasses = 'w-full px-3.5 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition';
 
   return (
     <div className="space-y-5">
-      <div data-tour="crm-header" className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Hledat klienty..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
+      <ListToolbar
+        tourId="crm-header"
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat jméno, e-mail nebo město…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+        right={(
+          <SortControl
+            options={clientSortOptions}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            onChange={(k, d) => list.set({ razeni: k === 'name' && d === 'asc' ? '' : formatSort(k, d) })}
           />
-        </div>
-        <SortControl
-          options={clientSortOptions}
-          sortKey={sortKey}
-          sortDir={sortDir}
-          onChange={(k, d) => { setSortKey(k); setSortDir(d); }}
-        />
-        <button
-          onClick={() => setShowXmlModal(true)}
-          className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-300 bg-white/[0.07] border border-white/10 rounded-xl hover:bg-white/[0.12] transition shrink-0"
-        >
-          <FileSpreadsheet className="w-4 h-4 text-slate-400" />
-          Import Excel
-        </button>
-        <div className="flex gap-1.5">
+        )}
+      >
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Typ klienta">
           {['', 'rd', 'firma', 'obec'].map((t) => (
             <button
               key={t}
-              onClick={() => setTypeFilter(t)}
-              className={`px-3 py-2 text-sm font-medium rounded-xl border transition-all ${
+              type="button"
+              aria-pressed={typeFilter === t}
+              onClick={() => list.set({ typ: t })}
+              className={`px-3 py-2.5 text-sm font-medium rounded-xl border transition-all ${
                 typeFilter === t
                   ? 'bg-blue-600 text-white border-blue-600'
                   : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'
@@ -183,9 +201,11 @@ export default function ClientsPage() {
             </button>
           ))}
           <button
-            onClick={() => setShowInactive(v => !v)}
+            type="button"
+            aria-pressed={showInactive}
+            onClick={() => list.set({ neaktivni: !showInactive })}
             title="Deaktivovaní klienti – dají se odtud znovu aktivovat"
-            className={`px-3 py-2 text-sm font-medium rounded-xl border transition-all ${
+            className={`px-3 py-2.5 text-sm font-medium rounded-xl border transition-all ${
               showInactive
                 ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
                 : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'
@@ -194,7 +214,7 @@ export default function ClientsPage() {
             Neaktivní
           </button>
         </div>
-      </div>
+      </ListToolbar>
 
       <div className="bg-navy-800/60 backdrop-blur-sm rounded-xl border border-white/[0.08] overflow-hidden panel-3d">
         {loading ? (
@@ -206,16 +226,15 @@ export default function ClientsPage() {
         ) : loadError ? (
           <LoadError what="klienty" onRetry={() => { setLoading(true); loadClients(); }} />
         ) : filtered.length === 0 ? (
-          <div className="p-12 text-center">
-            <Users className="w-10 h-10 text-slate-400 mx-auto mb-3" />
-            <p className="text-sm font-medium text-slate-500">
-              {search || typeFilter
-                ? 'Hledání ani filtru neodpovídá žádný klient'
-                : showInactive
-                ? 'Žádní deaktivovaní klienti'
-                : 'Zatím tu nejsou žádní klienti'}
-            </p>
-          </div>
+          <EmptyState
+            bare
+            filtered={!!(search || typeFilter)}
+            icon={Users}
+            emptyTitle={showInactive ? 'Žádní deaktivovaní klienti' : 'Zatím tu nejsou žádní klienti'}
+            emptyHint={showInactive ? undefined : 'Nového klienta založíte tlačítkem vpravo nahoře.'}
+            filteredTitle="Hledání ani filtru neodpovídá žádný klient"
+            onReset={list.reset}
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -230,7 +249,7 @@ export default function ClientsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.05]">
-                {filtered.map((client) => {
+                {paged.items.map((client) => {
                   const TypeIcon = clientTypeLabels[client.client_type]?.icon || Home;
                   return (
                     <tr
@@ -274,6 +293,8 @@ export default function ClientsPage() {
           </div>
         )}
       </div>
+
+      {!loading && !loadError && <Pagination info={paged} onPage={list.setPage} unit={clientsUnit(paged.total)} />}
 
       <ExcelImportClientsModal
         open={showXmlModal}

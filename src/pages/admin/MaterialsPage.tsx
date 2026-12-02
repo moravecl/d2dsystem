@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, X, Check, Zap, Droplets, Flame, Wind, Package, Wrench } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -119,7 +120,7 @@ export default function MaterialsPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Opravdu smazat materiál?')) return;
+    if (!(await confirmDialog('Opravdu smazat materiál?'))) return;
     const { error } = await supabase.from('materials').delete().eq('id', id);
     if (error) toast(error.message, 'error');
     else { toast('Smazáno'); load(); }

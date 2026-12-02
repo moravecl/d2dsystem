@@ -92,9 +92,19 @@ export default function SuppliersPage({ embedded }: Props) {
   };
 
   const handleDelete = async (s: Supplier) => {
-    if (!confirm(`Smazat dodavatele ${s.name}?`)) return;
-    await supabase.from('suppliers').update({ is_active: false, updated_at: new Date().toISOString() }).eq('id', s.id);
-    toast('Dodavatel smazán');
+    const setActive = (active: boolean) => supabase.from('suppliers').update({ is_active: active, updated_at: new Date().toISOString() }).eq('id', s.id);
+    const { error } = await setActive(false);
+    if (error) { toast('Dodavatele se nepodařilo smazat', 'error'); return; }
+    toast(`Dodavatel ${s.name} smazán`, 'success', {
+      action: {
+        label: 'Vrátit zpět',
+        onClick: async () => {
+          const { error: undoError } = await setActive(true);
+          if (undoError) toast('Dodavatele se nepodařilo vrátit', 'error');
+          loadData();
+        },
+      },
+    });
     loadData();
   };
 

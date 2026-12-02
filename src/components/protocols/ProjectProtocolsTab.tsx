@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect, useCallback } from 'react';
 import { Plus, FileCheck, Calendar, User, AlertTriangle, CheckCircle2, Clock, Edit2, Trash2, Search } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -39,7 +40,7 @@ export default function ProjectProtocolsTab({ projectId }: Props) {
   useEffect(() => { load(); }, [load]);
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Smazat protokol? Tato akce je nevratná.')) return;
+    if (!(await confirmDialog('Smazat protokol? Tato akce je nevratná.'))) return;
     await supabase.from('protocol_checklist_items').delete().eq('protocol_id', id);
     await supabase.from('project_protocols').delete().eq('id', id);
     setProtocols(prev => prev.filter(p => p.id !== id));

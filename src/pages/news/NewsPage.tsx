@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import { Newspaper, Plus, Search, Pin, Pencil, Trash2, MessageCircle, Send, ChevronDown, Filter, FileText, Download, Maximize2, X } from 'lucide-react';
 import { useHeader } from '../../contexts/HeaderContext';
@@ -85,7 +86,7 @@ export default function NewsPage() {
   const getPostComments = (postId: string) => comments.filter(c => c.news_post_id === postId);
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Opravdu smazat tento příspěvek?')) return;
+    if (!(await confirmDialog('Opravdu smazat tento příspěvek?'))) return;
     const { error } = await supabase.from('news_posts').delete().eq('id', id);
     if (error) { toast('Chyba', 'error'); return; }
     toast('Příspěvek smazán');

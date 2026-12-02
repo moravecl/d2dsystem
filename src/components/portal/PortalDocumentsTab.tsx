@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect, useCallback } from 'react';
 import { FileText, Upload, Loader2, Download, Trash2, File } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -101,7 +102,7 @@ export default function PortalDocumentsTab({ projectId }: { projectId: string })
   };
 
   const handleDelete = async (doc: DocRow) => {
-    if (!confirm(`Smazat dokument "${doc.name}"?`)) return;
+    if (!(await confirmDialog(`Smazat dokument "${doc.name}"?`))) return;
     await supabase.from('portal_documents').delete().eq('id', doc.id);
     toast('Dokument smazán');
     loadDocs();

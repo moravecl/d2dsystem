@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import { sanitizeHtml } from '../../lib/sanitize';
 import { FileText, Plus, CreditCard as Edit2, Trash2, Search, Copy, Code, Eye } from 'lucide-react';
@@ -129,7 +130,7 @@ export default function EmailTemplatesPage() {
  };
 
  const handleDelete = async (id: string) => {
- if (!confirm('Opravdu smazat tuto šablonu?')) return;
+ if (!(await confirmDialog('Opravdu smazat tuto šablonu?'))) return;
  const { error } = await supabase.from('email_templates').delete().eq('id', id);
  if (error) { toast('Chyba při mazání', 'error'); return; }
  toast('Šablona smazána');

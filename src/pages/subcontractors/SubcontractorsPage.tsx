@@ -1,3 +1,4 @@
+import EmptyState from '../../components/ui/list/EmptyState';
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -278,11 +279,15 @@ export default function SubcontractorsPage() {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="text-center py-16">
-          <HardHat className="w-12 h-12 text-slate-600 mx-auto mb-3" />
-          <p className="text-sm font-semibold text-slate-500">Žádní subdodavatelé</p>
-          <p className="text-xs text-slate-600 mt-1">Přidejte prvního tlačítkem „Nový subdodavatel".</p>
-        </div>
+        <EmptyState
+          bare
+          filtered={!!(search || tradeFilter)}
+          icon={HardHat}
+          emptyTitle={showInactive ? 'Žádní neaktivní subdodavatelé' : 'Zatím tu nejsou žádní subdodavatelé'}
+          emptyHint={showInactive ? undefined : 'Prvního přidáte tlačítkem „Nový subdodavatel“ vpravo nahoře.'}
+          filteredTitle="Hledání ani filtru neodpovídá žádný subdodavatel"
+          onReset={() => { setSearch(''); setTradeFilter(''); }}
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filtered.map(sub => {

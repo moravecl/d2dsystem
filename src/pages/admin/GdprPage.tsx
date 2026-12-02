@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState } from 'react';
 import { Shield, Download, Trash2, AlertTriangle, CheckCircle2, Loader2, FileJson } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -101,7 +102,7 @@ export default function GdprPage() {
  toast('Email se neshoduje.', 'error');
  return;
  }
- if (!confirm('Opravdu chcete smazat svůj účet? Tato akce je nevratná.')) return;
+ if (!(await confirmDialog('Opravdu chcete smazat svůj účet? Tato akce je nevratná.'))) return;
 
  setDeleting(true);
  try {

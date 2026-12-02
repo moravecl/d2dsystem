@@ -13,6 +13,12 @@ import QrScanner from '../../components/warehouse/QrScanner';
 import QuickMovementModal from '../../components/warehouse/QuickMovementModal';
 import DuplicateMergeModal from '../../components/warehouse/DuplicateMergeModal';
 import { foldText } from '../../lib/textFold';
+import { fetchAllRows } from '../../lib/fetchAll';
+import { pageInfo } from '../../lib/listState';
+import Pagination from '../../components/ui/list/Pagination';
+
+/** Kolik pohybů se ukazuje na jedné straně. */
+const MOVEMENTS_PAGE_SIZE = 50;
 
 interface WarehouseItem {
   id: string;
@@ -107,6 +113,11 @@ export default function WarehousePage() {
   const { toast } = useToast();
   const [items, setItems] = useState<WarehouseItem[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [movementsTotal, setMovementsTotal] = useState(0);
+  const [movementsPage, setMovementsPage] = useState(1);
+  const [movementsVersion, setMovementsVersion] = useState(0);
+  const [movementsLoading, setMovementsLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [projects, setProjects] = useState<ProjectRef[]>([]);
   const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -165,11 +176,12 @@ export default function WarehousePage() {
   };
 
   const loadData = useCallback(async () => {
-    const [itemsRes, transRes, projRes, prodRes, catRes, subRes] = await Promise.all([
-      supabase.from('warehouse_items').select('*').eq('is_active', true).order('name').range(0, 4999),
-      supabase.from('warehouse_transactions').select('*').order('created_at', { ascending: false }).limit(100),
+    // Položky a produkty po částech (rozhraní vrací nejvýš 1000 řádků na dotaz).
+    // Pohyby se načítají zvlášť po stranách, až když je otevřená jejich záložka.
+    const [itemsRes, projRes, prodRes, catRes, subRes] = await Promise.all([
+      fetchAllRows<WarehouseItem>((from, to) => supabase.from('warehouse_items').select('*').eq('is_active', true).order('name').order('id').range(from, to)),
       supabase.from('projects').select('id, project_name').neq('status', 'cancelled'),
-      supabase.from('products').select('id, name, code, brand, price, category_id, subcategory_id, kind, frame_prices').eq('is_active', true).order('name').range(0, 4999),
+      fetchAllRows<CatalogProduct>((from, to) => supabase.from('products').select('id, name, code, brand, price, category_id, subcategory_id, kind, frame_prices').eq('is_active', true).order('name').order('id').range(from, to)),
       supabase.from('categories').select('id, name, sort_order').order('sort_order'),
       supabase.from('subcategories').select('id, category_id, name, sort_order').order('sort_order'),
     ]);
@@ -185,7 +197,7 @@ export default function WarehousePage() {
     }
 
     setItems((itemsRes.data || []) as WarehouseItem[]);
-    setTransactions((transRes.data || []) as Transaction[]);
+    setMovementsVersion((version) => version + 1);
     setProjects((projRes.data || []) as ProjectRef[]);
     setCatalogProducts((prodRes.data || []) as CatalogProduct[]);
     setCategories((catRes.data || []) as Category[]);
@@ -195,6 +207,47 @@ export default function WarehousePage() {
   }, []);
 
   useEffect(() => { loadData(); }, [loadData]);
+
+  // Pohyby po stranách, s celkovým počtem; načítají se jen při otevřené záložce.
+  useEffect(() => {
+    if (activeTab !== 'movements') return;
+    let cancelled = false;
+    setMovementsLoading(true);
+    const from = (movementsPage - 1) * MOVEMENTS_PAGE_SIZE;
+    supabase
+      .from('warehouse_transactions')
+      .select('*', { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, from + MOVEMENTS_PAGE_SIZE - 1)
+      .then(({ data, count, error }) => {
+        if (cancelled) return;
+        setMovementsLoading(false);
+        if (error) { toast('Pohyby se nepodařilo načíst', 'error'); return; }
+        setTransactions((data || []) as Transaction[]);
+        setMovementsTotal(count ?? 0);
+      });
+    return () => { cancelled = true; };
+  }, [activeTab, movementsPage, movementsVersion, toast]);
+
+  /** Export všech pohybů, ne jen zobrazené strany. */
+  const exportMovements = async () => {
+    setExporting(true);
+    const { data, error, truncated } = await fetchAllRows<Transaction>((from, to) => supabase
+      .from('warehouse_transactions')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to));
+    setExporting(false);
+    if (error) { toast('Export pohybů se nepodařil', 'error'); return; }
+    downloadCsv(data.map(t => ({
+      Položka: getItemName(t.item_id), Typ: t.type, Množství: t.quantity,
+      Projekt: getProjectName(t.project_id), Poznámka: t.note,
+      Datum: new Date(t.created_at).toLocaleDateString('cs-CZ'),
+    })), `sklad_pohyby_${new Date().toISOString().slice(0, 10)}`);
+    if (truncated) toast(`Export obsahuje prvních ${data.length.toLocaleString('cs-CZ')} pohybů`, 'info');
+  };
 
   const handleSync = async () => {
     setSyncing(true);
@@ -509,9 +562,19 @@ export default function WarehousePage() {
   };
 
   const handleDeleteItem = async (id: string) => {
-    if (!confirm('Smazat položku?')) return;
-    await supabase.from('warehouse_items').update({ is_active: false }).eq('id', id);
-    toast('Položka smazána');
+    const setActive = (active: boolean) => supabase.from('warehouse_items').update({ is_active: active }).eq('id', id);
+    const { error } = await setActive(false);
+    if (error) { toast('Položku se nepodařilo smazat', 'error'); return; }
+    toast('Položka smazána', 'success', {
+      action: {
+        label: 'Vrátit zpět',
+        onClick: async () => {
+          const { error: undoError } = await setActive(true);
+          if (undoError) toast('Položku se nepodařilo vrátit', 'error');
+          loadData();
+        },
+      },
+    });
     loadData();
   };
 
@@ -615,16 +678,13 @@ export default function WarehousePage() {
                   Hodnota: i.quantity * i.price_per_unit,
                 })), `sklad_polozky_${new Date().toISOString().slice(0, 10)}`);
               } else if (activeTab === 'movements') {
-                downloadCsv(transactions.map(t => ({
-                  Položka: getItemName(t.item_id), Typ: t.type, Množství: t.quantity,
-                  Projekt: getProjectName(t.project_id), Poznámka: t.note,
-                  Datum: new Date(t.created_at).toLocaleDateString('cs-CZ'),
-                })), `sklad_pohyby_${new Date().toISOString().slice(0, 10)}`);
+                void exportMovements();
               }
             }}
-            className="mr-4 flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-400 bg-white/[0.07] border border-white/10 hover:bg-white/[0.04] rounded-lg transition"
+            disabled={exporting}
+            className="mr-4 flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-400 bg-white/[0.07] border border-white/10 hover:bg-white/[0.04] rounded-lg transition disabled:opacity-50"
           >
-            <Download className="w-3.5 h-3.5" /> Export CSV
+            {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />} Export CSV
           </button>
         </div>
 
@@ -824,9 +884,9 @@ export default function WarehousePage() {
           )}
 
           {activeTab === 'movements' && (
-            <div className="space-y-2">
+            <div className={`space-y-2 ${movementsLoading ? 'opacity-60' : ''}`}>
               {transactions.length === 0 ? (
-                <div className="text-center py-12 text-sm text-slate-500">Žádné pohyby</div>
+                <div className="text-center py-12 text-sm text-slate-500">{movementsLoading ? 'Načítám pohyby…' : 'Zatím žádné pohyby'}</div>
               ) : (
                 transactions.map(t => (
                   <div key={t.id} className="flex items-center gap-4 p-3 rounded-lg hover:bg-white/[0.04] transition">
@@ -852,6 +912,13 @@ export default function WarehousePage() {
                   </div>
                 ))
               )}
+              <div className="pt-3">
+                <Pagination
+                  info={pageInfo(movementsTotal, movementsPage, MOVEMENTS_PAGE_SIZE)}
+                  onPage={setMovementsPage}
+                  unit="pohybů"
+                />
+              </div>
             </div>
           )}
 

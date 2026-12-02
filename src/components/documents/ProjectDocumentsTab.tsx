@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useRef, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FileText, Plus, Upload, Search, Eye, Download, Copy, Lock, Trash2, MoreHorizontal } from 'lucide-react';
@@ -105,7 +106,7 @@ export default function ProjectDocumentsTab({ projectId, prefilterType, autoOpen
 
   const handleDelete = async (doc: ProjectDocument) => {
     if (doc.status !== 'DRAFT') { toast('Nelze smazat finální dokument', 'error'); return; }
-    if (!confirm('Opravdu smazat tento dokument?')) return;
+    if (!(await confirmDialog('Opravdu smazat tento dokument?'))) return;
     const { error } = await supabase.from('project_documents').delete().eq('id', doc.id);
     if (error) { toast('Chyba při mazání', 'error'); return; }
     toast('Dokument smazán');

@@ -1,3 +1,4 @@
+import EmptyState from '../../components/ui/list/EmptyState';
 import { useState, useEffect, useCallback } from 'react';
 import {
   Search, Zap, Calendar, LayoutGrid, List, Plus,
@@ -206,16 +207,16 @@ export default function QuickJobsList({ onAdd, refreshKey }: Props) {
           </button>
         </div>
 
-        {filtered.length === 0 && !search ? (
-          <div className="text-center py-16">
-            <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-amber-500/15 to-orange-500/10 flex items-center justify-center">
-              <Zap className="w-8 h-8 text-amber-400" />
-            </div>
-            <p className="text-sm text-slate-400 mb-4">Žádné rychlé zakázky</p>
-            <button onClick={onAdd} className="inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 rounded-xl shadow-lg shadow-blue-500/20 transition-all hover:scale-[1.02]">
-              <Plus className="w-4 h-4" /> Přidat první zakázku
-            </button>
-          </div>
+        {filtered.length === 0 ? (
+          <EmptyState
+            bare
+            filtered={!!(search || priorityFilter || myOnly)}
+            icon={Zap}
+            emptyTitle="Zatím tu nejsou žádné rychlé zakázky"
+            filteredTitle="Hledání ani filtru neodpovídá žádná zakázka"
+            onReset={() => { setSearch(''); setPriorityFilter(''); setMyOnly(false); }}
+            action={{ label: 'Přidat první zakázku', onClick: onAdd }}
+          />
         ) : viewMode === 'kanban' ? (
           <KanbanBoard<QuickJobRow>
             columns={columns}

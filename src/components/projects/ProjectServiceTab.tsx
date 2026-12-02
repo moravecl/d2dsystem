@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect, useCallback } from 'react';
 import { Plus, Shield, Cpu, Calendar, AlertTriangle, CreditCard as Edit2, Trash2, Wrench, CheckCircle2, ArrowRight, FileText, ClipboardList, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -282,9 +283,19 @@ export default function ProjectServiceTab({ projectId }: { projectId: string }) 
   };
 
   const handleDeleteSchedule = async (id: string) => {
-    if (!confirm('Smazat plánovaný servis?')) return;
-    await supabase.from('service_schedules').update({ is_active: false }).eq('id', id);
-    toast('Servis odstraněn');
+    const setActive = (active: boolean) => supabase.from('service_schedules').update({ is_active: active }).eq('id', id);
+    const { error } = await setActive(false);
+    if (error) { toast('Plánovaný servis se nepodařilo smazat', 'error'); return; }
+    toast('Plánovaný servis smazán', 'success', {
+      action: {
+        label: 'Vrátit zpět',
+        onClick: async () => {
+          const { error: undoError } = await setActive(true);
+          if (undoError) toast('Servis se nepodařilo vrátit', 'error');
+          loadData();
+        },
+      },
+    });
     loadData();
   };
 
@@ -328,7 +339,7 @@ export default function ProjectServiceTab({ projectId }: { projectId: string }) 
   };
 
   const handleDeleteDevice = async (id: string) => {
-    if (!confirm('Smazat zařízení?')) return;
+    if (!(await confirmDialog('Smazat zařízení?'))) return;
     await supabase.from('installed_devices').delete().eq('id', id);
     toast('Zařízení smazáno');
     loadData();

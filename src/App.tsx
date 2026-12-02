@@ -6,6 +6,7 @@ import { PortalAuthProvider } from './contexts/PortalAuthContext';
 import { OrganizationProvider } from './contexts/OrganizationContext';
 import { SuperAdminProvider } from './contexts/SuperAdminContext';
 import { ToastProvider } from './components/ui/Toast';
+import DialogHost from './components/ui/DialogHost';
 import { TimerProvider } from './contexts/TimerContext';
 import { ActiveMeetingProvider } from './contexts/ActiveMeetingContext';
 import { TourProvider } from './contexts/TourContext';
@@ -177,6 +178,7 @@ export default function App() {
         <TimerProvider>
         <ActiveMeetingProvider>
         <ToastProvider>
+          <DialogHost />
           <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />

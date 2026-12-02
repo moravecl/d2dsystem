@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Layers, PenTool, Grid3x3 as Grid3X3, BarChart3, ArrowRight, Sparkles, Plus, Copy, Pencil, Trash2, Check, X, Eye, Sun, Camera, ShieldAlert, History, ChevronDown, MoreHorizontal } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -252,7 +253,7 @@ export default function ProjectDesignTab({ projectId, onViewVersion }: Props) {
       return;
     }
     if (restoringId) return;
-    if (!confirm(`Obnovit návrh do stavu verze „${version.label}"? Současný stav návrhu se přepíše. Chcete-li si ho ponechat, uložte ho nejdřív jako verzi.`)) return;
+    if (!(await confirmDialog(`Obnovit návrh do stavu verze „${version.label}"? Současný stav návrhu se přepíše. Chcete-li si ho ponechat, uložte ho nejdřív jako verzi.`))) return;
     setRestoringId(version.id);
     const { error } = await restoreDesignSnapshot(projectId, version.selection_data, version.floorplan_data);
     setRestoringId(null);
@@ -265,7 +266,7 @@ export default function ProjectDesignTab({ projectId, onViewVersion }: Props) {
   };
 
   const handleDeleteVersion = async (versionId: string) => {
-    if (!confirm('Opravdu smazat tuto verzi?')) return;
+    if (!(await confirmDialog('Opravdu smazat tuto verzi?'))) return;
     const { error } = await supabase.from('design_versions').delete().eq('id', versionId);
     if (error) {
       toast('Chyba při mazání', 'error');

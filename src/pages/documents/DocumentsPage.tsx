@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { FolderPlus, Upload, Folder, Trash2, Download, ChevronRight, Home, MoreVertical, Eye, Loader2, FileText, CreditCard as Edit2, X, Search, Building2, Star, StarOff, Tag, FolderInput, ExternalLink, Archive } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -314,7 +315,7 @@ export default function DocumentsPage() {
       toast('Složka není prázdná. Nejdříve přesuňte nebo smažte obsah.', 'error');
       return;
     }
-    if (!confirm(`Smazat složku "${folder.name}"?`)) return;
+    if (!(await confirmDialog(`Smazat složku "${folder.name}"?`))) return;
     await supabase.from('company_folders').delete().eq('id', folder.id);
     toast('Složka smazána');
     loadData();
@@ -424,7 +425,7 @@ export default function DocumentsPage() {
   };
 
   const handleDeleteFile = async (file: CompanyFile) => {
-    if (!confirm(`Smazat soubor "${file.name}"?`)) return;
+    if (!(await confirmDialog(`Smazat soubor "${file.name}"?`))) return;
     await supabase.from('company_files').delete().eq('id', file.id);
     toast('Soubor smazán');
     loadData();

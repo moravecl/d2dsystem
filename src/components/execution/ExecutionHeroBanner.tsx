@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { Play, Pause, CheckCircle2, Zap, RotateCcw } from 'lucide-react';
 
 interface Job {
@@ -146,8 +147,8 @@ export default function ExecutionHeroBanner({ job, onStatusChange, runningTimerE
           )}
           {job.status === 'completed' && (
             <button
-              onClick={() => {
-                if (confirm('Opravdu chcete vrátit zakázku zpět do stavu "Probíhá"?')) {
+              onClick={async () => {
+                if (await confirmDialog({ message: 'Vrátit zakázku zpět do stavu „Probíhá“?', confirmLabel: 'Vrátit do Probíhá' })) {
                   onStatusChange('in_progress');
                 }
               }}

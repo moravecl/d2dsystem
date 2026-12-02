@@ -1,7 +1,7 @@
+import { runUndoable, withoutPendingUndo } from '../../lib/undoableAction';
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Search,
   ArrowUpRight,
   Trash2,
   Mail,
@@ -14,7 +14,11 @@ import {
   List,
   LayoutGrid,
 } from 'lucide-react';
-import SortControl, { sortItems, type SortDir } from '../../components/ui/SortControl';
+import SortControl, { sortItems } from '../../components/ui/SortControl';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { formatSort, parseSort, type FilterSchema } from '../../lib/listState';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useToast } from '../../components/ui/Toast';
 import { useOrganization } from '../../contexts/OrganizationContext';
@@ -45,6 +49,14 @@ interface InquiryForm {
   name: string;
 }
 
+/** Hledání, řazení a zobrazení uložené v adrese stránky. */
+const LEAD_FILTERS = {
+  q: { type: 'string' },
+  razeni: { type: 'string' },
+  zobrazeni: { type: 'string', default: 'kanban' },
+} satisfies FilterSchema;
+const NOT_FILTERS: (keyof typeof LEAD_FILTERS)[] = ['razeni', 'zobrazeni'];
+
 export default function LeadsPage() {
   const { setConfig } = useHeader();
   const { toast } = useToast();
@@ -54,12 +66,13 @@ export default function LeadsPage() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [forms, setForms] = useState<InquiryForm[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const list = useListState(LEAD_FILTERS, { remember: 'leady', notFilters: NOT_FILTERS });
+  const search = list.values.q;
+  const viewMode: 'kanban' | 'list' = list.values.zobrazeni === 'list' ? 'list' : 'kanban';
+  const setViewMode = (mode: 'kanban' | 'list') => list.set({ zobrazeni: mode });
+  const { key: sortKey, dir: sortDir } = parseSort(list.values.razeni, 'created_at', 'desc');
   const [detailLead, setDetailLead] = useState<Lead | null>(null);
   const [convertLead, setConvertLead] = useState<Lead | null>(null);
-  const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
-  const [sortKey, setSortKey] = useState('created_at');
-  const [sortDir, setSortDir] = useState<SortDir>('desc');
 
   const { columns, loading: colsLoading, addColumn, updateColumn, removeColumn } = useKanbanColumns('leads');
 
@@ -68,7 +81,7 @@ export default function LeadsPage() {
       supabase.from('leads').select('*').order('created_at', { ascending: false }),
       supabase.from('inquiry_forms').select('id, name'),
     ]);
-    setLeads((leadsRes.data ?? []) as Lead[]);
+    setLeads(withoutPendingUndo('leads', (leadsRes.data ?? []) as Lead[]));
     setForms((formsRes.data ?? []) as InquiryForm[]);
     setLoading(false);
   }, []);
@@ -88,11 +101,15 @@ export default function LeadsPage() {
     toast('Status aktualizován', 'success');
   };
 
-  const deleteLead = async (id: string) => {
-    if (!confirm('Opravdu smazat tento lead?')) return;
-    await supabase.from('leads').delete().eq('id', id);
-    setLeads((prev) => prev.filter((l) => l.id !== id));
-    toast('Lead smazán', 'success');
+  const deleteLead = (id: string) => {
+    runUndoable({
+      message: 'Lead smazán',
+      key: `leads:${id}`,
+      apply: () => setLeads((prev) => prev.filter((l) => l.id !== id)),
+      revert: () => { void loadData(); },
+      commit: () => supabase.from('leads').delete().eq('id', id),
+      onError: () => toast('Lead se nepodařilo smazat', 'error'),
+    });
   };
 
   const handleConverted = () => {
@@ -192,67 +209,62 @@ export default function LeadsPage() {
   };
 
   return (
-    <div className="p-4 sm:p-6 max-w-full mx-auto">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-extrabold text-white">Leady</h1>
-            {newCount > 0 && (
-              <span className="px-2.5 py-1 bg-blue-500/15 text-blue-300 border border-blue-500/25 text-xs font-bold rounded-full">
-                {newCount} {newCount === 1 ? 'nový' : newCount < 5 ? 'nové' : 'nových'}
-              </span>
-            )}
-          </div>
-          <p className="text-sm text-slate-400 mt-1">Poptávky z webových formulářů</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="flex bg-navy-900/50 rounded-lg p-0.5">
-            <button
-              onClick={() => setViewMode('kanban')}
-              className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'kanban' ? 'bg-white/[0.07] text-white ' : 'text-slate-400'}`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
-              Kanban
-            </button>
-            <button
-              onClick={() => setViewMode('list')}
-              className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'list' ? 'bg-white/[0.07] text-white ' : 'text-slate-400'}`}
-            >
-              <List className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
-              Seznam
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="mb-5 flex items-center gap-3 flex-wrap">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Hledat podle jména, emailu..."
-            className="w-full pl-10 pr-4 py-2.5 bg-white/[0.06] border border-white/10 rounded-xl text-sm text-white placeholder:text-slate-500 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400"
-          />
-        </div>
-        <SortControl
-          options={leadSortOptions}
-          sortKey={sortKey}
-          sortDir={sortDir}
-          onChange={(k, d) => { setSortKey(k); setSortDir(d); }}
-        />
-      </div>
+    <div className="space-y-4">
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat podle jména, e-mailu, telefonu…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+        right={(
+          <>
+            <SortControl
+              options={leadSortOptions}
+              sortKey={sortKey}
+              sortDir={sortDir}
+              onChange={(k, d) => list.set({ razeni: k === 'created_at' && d === 'desc' ? '' : formatSort(k, d) })}
+            />
+            <div className="flex bg-navy-900/50 rounded-lg p-0.5" role="group" aria-label="Zobrazení">
+              <button
+                type="button"
+                aria-pressed={viewMode === 'kanban'}
+                onClick={() => setViewMode('kanban')}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'kanban' ? 'bg-white/[0.07] text-white ' : 'text-slate-400'}`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
+                Kanban
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === 'list'}
+                onClick={() => setViewMode('list')}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'list' ? 'bg-white/[0.07] text-white ' : 'text-slate-400'}`}
+              >
+                <List className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />
+                Seznam
+              </button>
+            </div>
+          </>
+        )}
+      >
+        {newCount > 0 && (
+          <span className="px-2.5 py-1 bg-blue-500/15 text-blue-300 border border-blue-500/25 text-xs font-bold rounded-full shrink-0">
+            {newCount} {newCount === 1 ? 'nový' : newCount < 5 ? 'nové' : 'nových'}
+          </span>
+        )}
+      </ListToolbar>
 
       {isLoading ? (
         <div className="flex items-center justify-center py-20">
           <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
         </div>
-      ) : filtered.length === 0 && !search ? (
-        <div className="text-center py-20 bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08]">
-          <Inbox className="w-12 h-12 text-slate-400 mx-auto mb-4" />
-          <h3 className="text-lg font-bold text-slate-500 mb-2">Zatím nemáte žádné leady</h3>
-          <p className="text-sm text-slate-500">Leady se sem budou sbírat z vašich formulářů</p>
-        </div>
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          filtered={!!search}
+          icon={Inbox}
+          emptyTitle="Zatím nemáte žádné leady"
+          emptyHint="Leady se sem budou sbírat z vašich formulářů."
+          filteredTitle="Hledání neodpovídá žádný lead"
+          onReset={list.reset}
+        />
       ) : viewMode === 'kanban' ? (
         <KanbanBoard<Lead>
           columns={columns}

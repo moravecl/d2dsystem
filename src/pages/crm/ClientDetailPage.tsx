@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Plus, Phone, Mail, MapPin, FileText, Globe, Eye, EyeOff, Copy, Check, Loader2, KeyRound } from 'lucide-react';
@@ -184,10 +185,19 @@ export default function ClientDetailPage() {
               variant: 'danger' as const,
               onClick: async () => {
                 if (!id) return;
-                if (!confirm(`Deaktivovat klienta „${client?.name || ''}"?\n\nZmizí ze seznamu klientů a z výběrů. Jeho projekty a doklady zůstanou. Vrátit ho lze v CRM přes filtr „Neaktivní".`)) return;
+                if (!(await confirmDialog(`Deaktivovat klienta „${client?.name || ''}"?\n\nZmizí ze seznamu klientů a z výběrů. Jeho projekty a doklady zůstanou. Vrátit ho lze v CRM přes filtr „Neaktivní".`))) return;
                 const { error } = await supabase.from('clients').update({ is_active: false }).eq('id', id);
                 if (error) { toast('Klienta se nepodařilo deaktivovat', 'error'); return; }
-                toast('Klient deaktivován');
+                toast('Klient deaktivován', 'success', {
+                  action: {
+                    label: 'Vrátit zpět',
+                    onClick: async () => {
+                      const { error: undoError } = await supabase.from('clients').update({ is_active: true }).eq('id', id);
+                      if (undoError) { toast('Klienta se nepodařilo vrátit', 'error'); return; }
+                      navigate(`/crm/${id}`);
+                    },
+                  },
+                });
                 navigate('/crm');
               },
             },

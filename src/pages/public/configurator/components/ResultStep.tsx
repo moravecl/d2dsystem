@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { alertDialog } from '../../../../lib/dialogs';
 import { CheckCircle2, Mail, Phone, Download, FileText, Check, Zap, Shield, Sparkles, Flame, Wind, Sun, Cpu, Droplets, Eye, Clock, FileCheck, Ruler, AlertTriangle, RefreshCw, Loader2 } from 'lucide-react';
 import type { StepProps } from '../types';
 import type { SubsidySetting } from '../types';
@@ -171,7 +172,7 @@ export default function ResultStep({ data, prices, subsidies, emailSent, onRetry
       if (!win) URL.revokeObjectURL(url);
     } catch (error) {
       console.error('Error generating PDF:', error);
-      alert('Nepodařilo se vygenerovat PDF. Zkuste to prosím znovu.');
+      void alertDialog({ title: 'PDF se nepodařilo vygenerovat', message: 'Zkuste to prosím znovu.', tone: 'danger' });
     } finally {
       setIsGeneratingPdf(false);
     }

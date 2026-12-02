@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { TrendingUp, TrendingDown, Plus, FileText, RefreshCw, ReceiptText, Wallet, ChevronRight, CreditCard as Edit2, Trash2, BarChart3, List, Receipt, Banknote, Building2, Settings2, ExternalLink } from 'lucide-react';
@@ -208,7 +209,7 @@ export default function CashflowTab() {
 
 
   const deleteSalesInvoice = async (id: string) => {
-    if (!confirm('Smazat fakturu?')) return;
+    if (!(await confirmDialog('Smazat fakturu?'))) return;
     await supabase.from('invoice_project_allocations').delete().eq('sales_invoice_id', id);
     await supabase.from('sales_invoices').delete().eq('id', id);
     toast('Faktura smazána');
@@ -216,14 +217,14 @@ export default function CashflowTab() {
   };
 
   const deleteManual = async (id: string) => {
-    if (!confirm('Smazat záznam?')) return;
+    if (!(await confirmDialog('Smazat záznam?'))) return;
     await supabase.from('cashflow_manual_entries').delete().eq('id', id);
     toast('Záznam smazán');
     reload();
   };
 
   const deleteVat = async (id: string) => {
-    if (!confirm('Smazat vratku DPH?')) return;
+    if (!(await confirmDialog('Smazat vratku DPH?'))) return;
     await supabase.from('vat_refunds').delete().eq('id', id);
     toast('Vratka smazána');
     reload();

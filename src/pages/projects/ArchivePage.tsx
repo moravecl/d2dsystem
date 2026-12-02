@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Archive, Search, ArrowUpDown, ArrowRight, MapPin, Calendar, RotateCcw, Trash2, CheckCircle2, XCircle } from 'lucide-react';
@@ -66,7 +67,7 @@ export default function ArchivePage() {
   useEffect(() => { loadData(); }, [loadData]);
 
   useEffect(() => {
-    setConfig({ breadcrumbs: [{ label: 'Archív projektů' }] });
+    setConfig({ breadcrumbs: [{ label: 'Archiv projektů' }] });
   }, [setConfig]);
 
   const getProfileName = (userId: string | null) => {
@@ -77,7 +78,7 @@ export default function ArchivePage() {
 
   const handleRestore = async (projectId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!confirm('Obnovit projekt a nastavit stav na "Realizace"?')) return;
+    if (!(await confirmDialog('Obnovit projekt a nastavit stav na "Realizace"?'))) return;
     const { error } = await supabase
       .from('projects')
       .update({ status: 'in_progress', updated_at: new Date().toISOString() })
@@ -94,8 +95,12 @@ export default function ArchivePage() {
   const handlePermanentDelete = async (projectId: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!isAdmin) return;
-    if (!confirm('TRVALE smazat projekt a všechna jeho data? Tuto akci nelze vrátit!')) return;
-    if (!confirm('Jste si opravdu jisti?')) return;
+    if (!(await confirmDialog({
+      title: 'Trvale smazat projekt a všechna jeho data?',
+      message: 'Všechny nabídky, zakázky, soubory a záznamy budou nenávratně ztraceny. Tuto akci nelze vrátit.',
+      confirmLabel: 'Trvale smazat',
+      tone: 'danger',
+    }))) return;
 
     const { data: jobRows } = await supabase.from('jobs').select('id').eq('project_id', projectId);
     const jobIds = (jobRows || []).map((j: { id: string }) => j.id);
@@ -159,11 +164,6 @@ export default function ArchivePage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-white">Archív projektů</h1>
-        <p className="text-sm text-slate-500 mt-1">Dokončené a zrušené projekty</p>
-      </div>
-
       {!loading && projects.length > 0 && (
         <div className="grid grid-cols-3 gap-3">
           <div className="bg-navy-800/60 rounded-xl border border-white/[0.08] p-4">

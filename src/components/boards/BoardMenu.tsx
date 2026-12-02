@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { timeAgo } from '../../lib/boards/filters';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -140,7 +141,7 @@ function SettingsTab({ b, members, onBoardGone, onError }: { b: BoardApi; member
           <button
             disabled={busy}
             onClick={async () => {
-              if (!confirm(`Trvale smazat nástěnku „${board.name}" včetně všech ${b.cards.length} karet? Tuto akci nelze vrátit.`)) return;
+              if (!(await confirmDialog(`Trvale smazat nástěnku „${board.name}" včetně všech ${b.cards.length} karet? Tuto akci nelze vrátit.`))) return;
               setBusy(true);
               try { await api.deleteBoard(board.id); onBoardGone(); } catch (e) { onError((e as Error).message); setBusy(false); }
             }}
@@ -172,7 +173,7 @@ function LabelsTab({ b }: { b: BoardApi }) {
           <span className={`h-8 flex-1 truncate rounded-lg border px-3 text-sm font-semibold leading-8 ${LABEL_COLORS[l.color]?.chip || LABEL_COLORS.gray.chip}`}>{l.name || ' '}</span>
           <span className="w-10 text-right text-[11px] text-slate-500">{b.cards.filter(c => c.label_ids.includes(l.id)).length}×</span>
           <button onClick={() => open(l)} className="rounded p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"><Pencil className="h-3.5 w-3.5" /></button>
-          <button onClick={() => { if (confirm(`Smazat štítek „${l.name || LABEL_COLORS[l.color]?.name}"? Odebere se ze všech karet.`)) b.removeLabel(l); }} className="rounded p-1.5 text-slate-400 hover:bg-white/10 hover:text-red-400"><Trash2 className="h-3.5 w-3.5" /></button>
+          <button onClick={async () => { if (await confirmDialog(`Smazat štítek „${l.name || LABEL_COLORS[l.color]?.name}"? Odebere se ze všech karet.`)) b.removeLabel(l); }} className="rounded p-1.5 text-slate-400 hover:bg-white/10 hover:text-red-400"><Trash2 className="h-3.5 w-3.5" /></button>
         </div>
       ))}
       {b.labels.length === 0 && !editing && <p className="text-xs text-slate-500">Nástěnka zatím nemá štítky.</p>}
@@ -374,7 +375,7 @@ function AutomationsTab({ b, members }: { b: BoardApi; members: Member[] }) {
           <div className="mt-2 flex items-center gap-1 pl-6">
             <button onClick={() => b.saveAutomation({ ...a, is_active: !a.is_active })} className="rounded-lg bg-white/[0.06] px-2.5 py-1 text-xs font-semibold text-slate-300 hover:bg-white/[0.12]">{a.is_active ? 'Vypnout' : 'Zapnout'}</button>
             <button onClick={() => setEditing(a)} className="rounded-lg bg-white/[0.06] px-2.5 py-1 text-xs font-semibold text-slate-300 hover:bg-white/[0.12]">Upravit</button>
-            <button onClick={() => { if (confirm('Smazat pravidlo?')) b.removeAutomation(a.id); }} className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-400 hover:bg-white/10 hover:text-red-400">Smazat</button>
+            <button onClick={async () => { if (await confirmDialog('Smazat pravidlo?')) b.removeAutomation(a.id); }} className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-400 hover:bg-white/10 hover:text-red-400">Smazat</button>
           </div>
         </div>
       ))}
@@ -413,7 +414,7 @@ function TemplatesTab({ b, onOpenCard, onUseTemplate, onError }: { b: BoardApi; 
           <button onClick={() => onOpenCard(t)} className="min-w-0 flex-1 truncate text-left text-sm font-semibold text-slate-100 hover:text-blue-300">{t.title}</button>
           {t.checklist_total > 0 && <span className="text-[11px] text-slate-500">{t.checklist_total} pol.</span>}
           <button onClick={() => onUseTemplate(t)} className="rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-blue-700">Použít</button>
-          <button onClick={async () => { if (!confirm(`Smazat šablonu „${t.title}"?`)) return; try { await api.deleteCard(t.id); load(); } catch (e) { onError((e as Error).message); } }} className="rounded p-1.5 text-slate-400 hover:bg-white/10 hover:text-red-400"><Trash2 className="h-3.5 w-3.5" /></button>
+          <button onClick={async () => { if (!(await confirmDialog(`Smazat šablonu „${t.title}"?`))) return; try { await api.deleteCard(t.id); load(); } catch (e) { onError((e as Error).message); } }} className="rounded p-1.5 text-slate-400 hover:bg-white/10 hover:text-red-400"><Trash2 className="h-3.5 w-3.5" /></button>
         </div>
       ))}
       {templates !== null && templates.length === 0 && <p className="text-xs text-slate-500">Zatím žádné šablony.</p>}
@@ -454,7 +455,7 @@ function ArchiveTab({ b, onOpenCard, onError, onInfo }: { b: BoardApi; onOpenCar
           <div key={l.id} className="mb-1.5 flex items-center gap-2 rounded-xl border border-white/10 p-2.5">
             <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-100">{l.name}</span>
             <button onClick={async () => { try { await api.updateList(l.id, { is_archived: false }); await load(); b.reload(); } catch (e) { onError((e as Error).message); } }} className="inline-flex items-center gap-1 rounded-lg bg-white/[0.08] px-2.5 py-1 text-xs font-semibold text-slate-200 hover:bg-white/[0.15]"><RotateCcw className="h-3 w-3" /> Obnovit</button>
-            {!l.status_key && <button onClick={async () => { if (!confirm(`Trvale smazat sloupec „${l.name}" i s jeho kartami?`)) return; try { await api.deleteList(l.id); load(); } catch (e) { onError((e as Error).message); } }} className="rounded p-1.5 text-slate-400 hover:bg-white/10 hover:text-red-400"><Trash2 className="h-3.5 w-3.5" /></button>}
+            {!l.status_key && <button onClick={async () => { if (!(await confirmDialog(`Trvale smazat sloupec „${l.name}" i s jeho kartami?`))) return; try { await api.deleteList(l.id); load(); } catch (e) { onError((e as Error).message); } }} className="rounded p-1.5 text-slate-400 hover:bg-white/10 hover:text-red-400"><Trash2 className="h-3.5 w-3.5" /></button>}
           </div>
         ))}
       </div>
@@ -465,7 +466,7 @@ function ArchiveTab({ b, onOpenCard, onError, onInfo }: { b: BoardApi; onOpenCar
           <div key={c.id} className="mb-1.5 flex items-center gap-2 rounded-xl border border-white/10 p-2.5">
             <button onClick={() => onOpenCard(c)} className="min-w-0 flex-1 truncate text-left text-sm font-semibold text-slate-100 hover:text-blue-300">{c.title}</button>
             <button onClick={() => restoreCard(c)} className="inline-flex items-center gap-1 rounded-lg bg-white/[0.08] px-2.5 py-1 text-xs font-semibold text-slate-200 hover:bg-white/[0.15]"><RotateCcw className="h-3 w-3" /> Obnovit</button>
-            <button onClick={async () => { if (!confirm(`Trvale smazat kartu „${c.title}"?`)) return; try { await api.deleteCard(c.id); load(); } catch (e) { onError((e as Error).message); } }} className="rounded p-1.5 text-slate-400 hover:bg-white/10 hover:text-red-400"><Trash2 className="h-3.5 w-3.5" /></button>
+            <button onClick={async () => { if (!(await confirmDialog(`Trvale smazat kartu „${c.title}"?`))) return; try { await api.deleteCard(c.id); load(); } catch (e) { onError((e as Error).message); } }} className="rounded p-1.5 text-slate-400 hover:bg-white/10 hover:text-red-400"><Trash2 className="h-3.5 w-3.5" /></button>
           </div>
         ))}
       </div>

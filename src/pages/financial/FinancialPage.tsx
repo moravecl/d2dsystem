@@ -1,3 +1,4 @@
+import EmptyState from '../../components/ui/list/EmptyState';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, DollarSign, CheckCircle2, AlertCircle, Clock, Download, Search, Eye, FileText, PenLine, Trash2, CreditCard as Edit2, TrendingUp, TrendingDown, Zap, ChevronDown, ArrowDownCircle, Receipt, FileCheck, Banknote, CreditCard } from 'lucide-react';
@@ -585,13 +586,15 @@ export default function FinancialPage() {
                   </tbody>
                 </table>
                 {filtered.length === 0 && (
-                  <div className="text-center py-12">
-                    <FileText className="w-10 h-10 text-slate-400 mx-auto mb-3" />
-                    <p className="text-sm text-slate-500 font-medium">Žádné faktury</p>
-                    <button onClick={() => navigate('/finance/faktura/nova')} className="mt-3 text-xs font-semibold text-blue-400 hover:underline">
-                      Vytvořit první fakturu
-                    </button>
-                  </div>
+                  <EmptyState
+                    bare
+                    filtered={!!search || activeFilter !== 'all' || typeFilter !== 'all'}
+                    icon={FileText}
+                    emptyTitle="Zatím tu nejsou žádné doklady"
+                    filteredTitle="Hledání ani filtru neodpovídá žádný doklad"
+                    onReset={() => { setSearch(''); setActiveFilter('all'); setTypeFilter('all'); }}
+                    action={{ label: 'Vytvořit první fakturu', onClick: () => navigate('/finance/faktura/nova') }}
+                  />
                 )}
               </div>
             </div>

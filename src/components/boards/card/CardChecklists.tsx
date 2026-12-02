@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../../lib/dialogs';
 import { useState } from 'react';
 import { CheckSquare, Square, Trash2, X } from 'lucide-react';
 import * as api from '../../../lib/boards/api';
@@ -38,8 +39,8 @@ export default function CardChecklists({ cardId, detail, setDetail, onError, onA
           key={cl.id} checklist={cl} items={detail.items.filter(i => i.checklist_id === cl.id)}
           onToggle={toggle}
           onRename={name => { setDetail(d => ({ ...d, checklists: d.checklists.map(c => (c.id === cl.id ? { ...c, name } : c)) })); run(() => api.updateChecklist(cl.id, { name })); }}
-          onDelete={() => {
-            if (!confirm(`Smazat checklist „${cl.name}"?`)) return;
+          onDelete={async () => {
+            if (!(await confirmDialog(`Smazat checklist „${cl.name}"?`))) return;
             setDetail(d => ({ ...d, checklists: d.checklists.filter(c => c.id !== cl.id), items: d.items.filter(i => i.checklist_id !== cl.id) }));
             run(() => api.deleteChecklist(cl.id));
           }}

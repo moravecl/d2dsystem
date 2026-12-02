@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, Eye, EyeOff, Code, FileText } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -78,7 +79,7 @@ export default function InquiryFormsPage() {
  };
 
  const deleteForm = async (id: string) => {
- if (!confirm('Opravdu smazat tento formulář?')) return;
+ if (!(await confirmDialog('Opravdu smazat tento formulář?'))) return;
  await supabase.from('inquiry_forms').delete().eq('id', id);
  toast('Formulář smazán', 'success');
  load();

@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useMemo, useRef } from 'react';
 import { sanitizeSvg } from '../../lib/sanitize';
 import { Plus, Pencil, Trash2, X, Check, Search, ChevronDown, ChevronRight, RotateCcw, Upload } from 'lucide-react';
@@ -172,7 +173,7 @@ export default function DesignElementTypesPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Opravdu smazat tuto značku?')) return;
+    if (!(await confirmDialog('Opravdu smazat tuto značku?'))) return;
     const { error } = await supabase.from('design_element_types').delete().eq('id', id);
     if (error) {
       toast('Chyba při mazání', 'error');

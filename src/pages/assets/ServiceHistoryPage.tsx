@@ -1,3 +1,5 @@
+import EmptyState from '../../components/ui/list/EmptyState';
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ClipboardList, Search, Calendar, CreditCard as Edit2, Trash2 } from 'lucide-react';
@@ -43,7 +45,7 @@ export default function ServiceHistoryPage() {
   useEffect(() => { loadEvents(); }, []);
 
   const handleDeleteEvent = async (ev: EventWithAsset) => {
-    if (!confirm(`Opravdu chcete smazat "${ev.title}"?`)) return;
+    if (!(await confirmDialog(`Opravdu chcete smazat "${ev.title}"?`))) return;
     const { error } = await supabase.from('asset_events').delete().eq('id', ev.id);
     if (error) { toast('Chyba při mazání', 'error'); return; }
     toast('Událost smazána');
@@ -102,10 +104,14 @@ export default function ServiceHistoryPage() {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="text-center py-16">
-          <ClipboardList className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <p className="text-sm text-slate-400">Zatím žádné servisní záznamy</p>
-        </div>
+        <EmptyState
+          bare
+          filtered={!!(search || filterType)}
+          icon={ClipboardList}
+          emptyTitle="Zatím žádné servisní záznamy"
+          filteredTitle="Hledání ani filtru neodpovídá žádný záznam"
+          onReset={() => { setSearch(''); setFilterType(''); }}
+        />
       ) : (
         <div className="bg-navy-800/60 rounded-xl border border-white/[0.08] divide-y divide-white/[0.06]">
           {filtered.map(ev => {

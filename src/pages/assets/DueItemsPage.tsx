@@ -1,3 +1,4 @@
+import EmptyState from '../../components/ui/list/EmptyState';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CalendarClock, Search, CheckCircle2, AlertTriangle, Clock, CreditCard as Edit2 } from 'lucide-react';
@@ -149,10 +150,15 @@ export default function DueItemsPage() {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="text-center py-16">
-          <CalendarClock className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <p className="text-sm text-slate-400">Žádné termíny odpovídající filtru</p>
-        </div>
+        <EmptyState
+          bare
+          filtered={!!(search || filterStatus || filterType)}
+          icon={CalendarClock}
+          emptyTitle="Zatím tu nejsou žádné termíny"
+          emptyHint="Termíny se zakládají u jednotlivého majetku."
+          filteredTitle="Hledání ani filtru neodpovídá žádný termín"
+          onReset={() => { setSearch(''); setFilterStatus(''); setFilterType(''); }}
+        />
       ) : (
         <div className="bg-navy-800/60 rounded-xl border border-white/[0.08] divide-y divide-white/[0.06]">
           {filtered.map(item => {

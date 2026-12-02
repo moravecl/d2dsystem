@@ -1,3 +1,4 @@
+import { runUndoable, withoutPendingUndo } from '../../lib/undoableAction';
 import { useState, useEffect, useCallback } from 'react';
 import {
   Plus, BookOpen, Calendar, Users, Camera, Loader2, Trash2,
@@ -158,7 +159,7 @@ export default function DiaryModule({ jobId, projectName, projectAddress, projec
       supabase.from('profiles').select('id, display_name, email'),
     ]);
 
-    const allEntries = (entriesRes.data || []) as DiaryEntry[];
+    const allEntries = withoutPendingUndo('job_diary_entries', (entriesRes.data || []) as DiaryEntry[]);
     const allPhotos = (photosRes.data || []) as (DiaryPhoto & { diary_entry_id: string })[];
 
     for (const entry of allEntries) {
@@ -312,11 +313,15 @@ export default function DiaryModule({ jobId, projectName, projectAddress, projec
     setSaving(false);
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Smazat zápis?')) return;
-    await supabase.from('job_diary_entries').delete().eq('id', id);
-    toast('Smazáno');
-    loadData();
+  const handleDelete = (id: string) => {
+    runUndoable({
+      message: 'Zápis v deníku smazán',
+      key: `job_diary_entries:${id}`,
+      apply: () => setEntries(prev => prev.filter(e => e.id !== id)),
+      revert: () => { void loadData(); },
+      commit: () => supabase.from('job_diary_entries').delete().eq('id', id),
+      onError: () => toast('Zápis se nepodařilo smazat', 'error'),
+    });
   };
 
   const openEditModal = (entry: DiaryEntry) => {

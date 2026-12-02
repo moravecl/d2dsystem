@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Plus, Trash2, Package, ChevronDown, ChevronUp, Paperclip, Upload, FileText, Image as ImageIcon, X, ExternalLink, CheckCircle } from 'lucide-react';
 import Modal from '../ui/Modal';
@@ -266,7 +267,7 @@ export default function ReceivedInvoiceModal({ open, onClose, invoice, onSaved }
   };
 
   const deleteAttachment = async (att: InvoiceAttachment) => {
-    if (!confirm(`Smazat přílohu ${att.file_name}?`)) return;
+    if (!(await confirmDialog(`Smazat přílohu ${att.file_name}?`))) return;
     const pathMatch = att.file_url.match(/uploads\/(.+)$/);
     if (pathMatch) {
       await supabase.storage.from('uploads').remove([decodeURIComponent(pathMatch[1])]);

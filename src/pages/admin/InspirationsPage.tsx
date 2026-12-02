@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -24,7 +25,7 @@ export default function InspirationsPage() {
  useEffect(() => { load(); }, []);
 
  const handleDelete = async (id: string) => {
- if (!confirm('Opravdu smazat článek?')) return;
+ if (!(await confirmDialog('Opravdu smazat článek?'))) return;
  const { error } = await supabase.from('inspirations').delete().eq('id', id);
  if (error) toast(error.message, 'error');
  else { toast('Článek smazán'); load(); }

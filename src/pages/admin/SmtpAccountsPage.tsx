@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import { Mail, Plus, CreditCard as Edit2, Trash2, Check, X, Eye, EyeOff, Zap, Inbox, RefreshCw } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -134,7 +135,7 @@ export default function SmtpAccountsPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Opravdu smazat tento SMTP účet?')) return;
+    if (!(await confirmDialog('Opravdu smazat tento SMTP účet?'))) return;
     const { error } = await supabase.from('smtp_accounts').delete().eq('id', id);
     if (error) { toast('Chyba při mazání', 'error'); return; }
     toast('SMTP účet smazán');

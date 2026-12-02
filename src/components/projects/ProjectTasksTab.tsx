@@ -1,3 +1,5 @@
+import { runUndoable, withoutPendingUndo } from '../../lib/undoableAction';
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Plus, CheckSquare, Flag, Calendar, Milestone, Edit2, Trash2,
@@ -102,7 +104,7 @@ export default function ProjectTasksTab({ projectId }: { projectId: string }) {
       supabase.from('project_milestones').select('*').eq('project_id', projectId).order('offset_days').order('sort_order').order('start_date'),
       supabase.from('projects').select('montaz_start_date').eq('id', projectId).maybeSingle(),
     ]);
-    setTasks((tasksRes.data || []) as Task[]);
+    setTasks(withoutPendingUndo('tasks', (tasksRes.data || []) as Task[]));
     setProfiles((profRes.data || []) as Profile[]);
     setMilestones((msRes.data || []) as MilestoneRow[]);
     setMontazStartDate(projRes.data?.montaz_start_date || '');
@@ -186,11 +188,15 @@ export default function ProjectTasksTab({ projectId }: { projectId: string }) {
     load();
   };
 
-  const handleDeleteTask = async (id: string) => {
-    if (!confirm('Smazat úkol?')) return;
-    await supabase.from('tasks').delete().eq('id', id);
-    setTasks(prev => prev.filter(t => t.id !== id));
-    toast('Úkol smazán');
+  const handleDeleteTask = (id: string) => {
+    runUndoable({
+      message: 'Úkol smazán',
+      key: `tasks:${id}`,
+      apply: () => setTasks(prev => prev.filter(t => t.id !== id)),
+      revert: () => { void load(); },
+      commit: () => supabase.from('tasks').delete().eq('id', id),
+      onError: () => toast('Úkol se nepodařilo smazat', 'error'),
+    });
   };
 
   const handleStatusChange = async (id: string, status: string) => {
@@ -256,7 +262,7 @@ export default function ProjectTasksTab({ projectId }: { projectId: string }) {
   };
 
   const handleDeleteMs = async (id: string) => {
-    if (!confirm('Smazat milník? Úkoly zůstanou, jen se odlinkují.')) return;
+    if (!(await confirmDialog('Smazat milník? Úkoly zůstanou, jen se odlinkují.'))) return;
     await supabase.from('project_milestones').delete().eq('id', id);
     setMilestones(prev => prev.filter(m => m.id !== id));
     setTasks(prev => prev.map(t => t.milestone_id === id ? { ...t, milestone_id: null } : t));

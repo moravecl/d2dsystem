@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useMemo } from 'react';
 import { X, Layers, Move, RotateCw, Trash2, ArrowUp, ArrowDown, Palette, Link2, Unlink, GripVertical, ChevronDown, Search, Check } from 'lucide-react';
 import type { MountingOrientation, DesignElementType, ProjectDesignElement } from '../../types/designElements';
@@ -94,7 +95,7 @@ export default function MountingGroupEditModal({
   };
 
   const handleDisband = async () => {
-    if (!confirm('Opravdu chcete rozpojit tento vícerámeček? Prvky zůstanou na místě.')) return;
+    if (!(await confirmDialog('Opravdu chcete rozpojit tento vícerámeček? Prvky zůstanou na místě.'))) return;
     setSaving(true);
     await onDisbandGroup();
     setSaving(false);
@@ -102,7 +103,7 @@ export default function MountingGroupEditModal({
   };
 
   const handleRemoveElement = async (slotIndex: number) => {
-    if (!confirm('Odebrat prvek ze slotu? Prvek zůstane na místě, ale nebude součástí vícerámečku.')) return;
+    if (!(await confirmDialog('Odebrat prvek ze slotu? Prvek zůstane na místě, ale nebude součástí vícerámečku.'))) return;
     await onRemoveElementFromSlot(slotIndex);
   };
 

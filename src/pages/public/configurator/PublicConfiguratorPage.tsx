@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { alertDialog } from '../../../lib/dialogs';
 import { useParams } from 'react-router-dom';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import IntroStep from './components/IntroStep';
@@ -184,7 +185,7 @@ export default function PublicConfiguratorPage() {
       setStep(visibleSteps.length - 1);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Neznámá chyba';
-      alert(`Nastala chyba při odesílání: ${msg}. Zkuste to prosím znovu.`);
+      void alertDialog({ title: 'Odeslání se nepovedlo', message: `Nastala chyba při odesílání: ${msg}. Zkuste to prosím znovu.`, tone: 'danger' });
     } finally {
       setIsSubmitting(false);
     }

@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect } from 'react';
 import { Zap, Plus, Loader2, ToggleLeft, ToggleRight, CreditCard as Edit2, Trash2, Play, Clock, ChevronDown, AlertCircle, Copy, ArrowRight } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -130,7 +131,7 @@ export default function AutomationsPage() {
  };
 
  const handleDelete = async (id: string) => {
- if (!confirm('Opravdu chcete smazat tuto automatizaci?')) return;
+ if (!(await confirmDialog('Opravdu chcete smazat tuto automatizaci?'))) return;
  await supabase.from('automation_logs').delete().eq('automation_id', id);
  await supabase.from('automations').delete().eq('id', id);
  setAutomations(prev => prev.filter(a => a.id !== id));

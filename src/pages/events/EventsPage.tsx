@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import {
   CalendarDays, Plus, MapPin, Clock, Users as UsersIcon,
@@ -93,7 +94,7 @@ export default function EventsPage() {
   const getProjectName = (id: string | null) => projects.find(p => p.id === id)?.project_name || '';
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Opravdu smazat tuto událost?')) return;
+    if (!(await confirmDialog('Opravdu smazat tuto událost?'))) return;
     const { error } = await supabase.from('events').delete().eq('id', id);
     if (error) { toast('Chyba při mazání', 'error'); return; }
     toast('Událost smazána');

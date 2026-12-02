@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import { Calculator, Copy, Globe, Loader2, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useToast } from '../../components/ui/Toast';
@@ -141,8 +142,8 @@ export default function ConfiguratorPricesPage() {
 
   const publicUrl = publicToken ? `${window.location.origin}/kalkulacka/${publicToken}` : null;
 
-  const handleReset = () => {
-    if (!confirm('Vrátit celý ceník na výchozí hodnoty? Změna se projeví až po uložení.')) return;
+  const handleReset = async () => {
+    if (!(await confirmDialog({ message: 'Vrátit celý ceník na výchozí hodnoty? Změna se projeví až po uložení.', confirmLabel: 'Vrátit na výchozí', tone: 'danger' }))) return;
     setDraft(JSON.parse(JSON.stringify(DEFAULT_CONFIGURATOR_CONFIG)) as ConfiguratorConfig);
   };
 

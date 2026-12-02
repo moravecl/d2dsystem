@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useCallback } from 'react';
 import { Plus, Pencil, Trash2, Save, X, Sun, Zap, Battery, Car, Package, Loader2, Wrench, Anchor, RailSymbol, Grip, BadgePercent, HardHat } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -483,7 +484,7 @@ export default function FvCatalogPage() {
  }, [organizationId, tab, catalog, toast, reloadSubsidies]);
 
  const handleDelete = async (id: string) => {
- if (!confirm('Opravdu smazat?')) return;
+ if (!(await confirmDialog('Opravdu smazat?'))) return;
  const { error } = await supabase.from(TABLE_NAME[tab]).delete().eq('id', id);
  if (error) toast(error.message, 'error');
  else { toast('Smazáno', 'success'); if (tab === 'subsidies') reloadSubsidies(); else catalog.reload(); }

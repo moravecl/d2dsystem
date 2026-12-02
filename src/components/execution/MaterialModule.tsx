@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect, useCallback, Fragment, useMemo } from 'react';
 import { Plus, Package, AlertTriangle, Loader2, Trash2, Search, ArrowRight, Zap, Droplets, Flame, Wind, Lightbulb, ClipboardList, TrendingUp, DollarSign, ArrowUpRight, ArrowDownRight, FileText, CheckCircle2, Eye, RotateCcw } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -272,7 +273,7 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Smazat záznam?')) return;
+    if (!(await confirmDialog('Smazat záznam?'))) return;
     const entry = entries.find(e => e.id === id);
     await supabase.from('job_material_entries').delete().eq('id', id);
     if (entry) await returnToWarehouse(entry);

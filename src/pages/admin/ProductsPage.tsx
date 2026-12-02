@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, Search, Eye, EyeOff, Copy, FileSpreadsheet } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -46,7 +47,7 @@ export default function ProductsPage() {
   const filteredSubcategories = catFilter ? subcategories.filter(s => s.category_id === catFilter) : subcategories;
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Opravdu smazat položku?')) return;
+    if (!(await confirmDialog('Opravdu smazat položku?'))) return;
     const { error } = await supabase.from('products').delete().eq('id', id);
     if (error) toast(error.message, 'error');
     else { toast('Položka smazána'); load(); }

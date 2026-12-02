@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Printer, CreditCard as Edit2, Send, CreditCard, Ban, FileText, Loader2, CheckCircle2, Clock, AlertCircle, QrCode, Banknote, Building, Link2, ArrowRight, FileCheck, Receipt, ArrowDownCircle, Trash2, Plus } from 'lucide-react';
@@ -492,8 +493,8 @@ ${invoice.issued_by ? `<div class="footer">Vystavil: ${invoice.issued_by}</div>`
                   <CreditCard className="w-3.5 h-3.5" /> Zaplatit
                 </button>
                 <button
-                  onClick={() => {
-                    if (!confirm(`Stornovat doklad ${invoice.invoice_number}?\n\nStornovaný doklad se přestane počítat do pohledávek a už ho nepůjde upravit ani uhradit.`)) return;
+                  onClick={async () => {
+                    if (!(await confirmDialog(`Stornovat doklad ${invoice.invoice_number}?\n\nStornovaný doklad se přestane počítat do pohledávek a už ho nepůjde upravit ani uhradit.`))) return;
                     updateStatus('cancelled', { cancelled_at: new Date().toISOString() });
                   }}
                   className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-400 bg-red-500/10 hover:bg-red-500/20 rounded-lg transition">

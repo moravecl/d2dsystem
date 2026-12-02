@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Upload, Trash2, RotateCcw, Redo2, Check, Plus, Pencil, X, Copy, DoorOpen, Image as ImageIcon, ArrowLeft, PanelRightOpen, ChevronDown, ChevronUp, Square, Sun, Layers, Printer, History, Loader2, Lock, AlertTriangle, Magnet } from 'lucide-react';
@@ -1182,9 +1183,9 @@ export default function DesignEditorPage() {
     );
   };
 
-  const handleRemoveUnderlay = () => {
+  const handleRemoveUnderlay = async () => {
     if (!activeFloor || readOnly || !activeFloor.floorplanImg) return;
-    if (!confirm(`Odebrat podklad patra „${activeFloor.name}“? Značky a místnosti zůstanou a zobrazí se po nahrání nového podkladu.`)) return;
+    if (!(await confirmDialog(`Odebrat podklad patra „${activeFloor.name}“? Značky a místnosti zůstanou a zobrazí se po nahrání nového podkladu.`))) return;
     project.setFloors((prev) => prev.map((f) => (f.id === activeFloor.id
       ? { ...f, floorplanImg: null, imagePath: null, imageWidth: undefined, imageHeight: undefined, sourceName: undefined, sourcePage: undefined }
       : f)));
@@ -1194,7 +1195,7 @@ export default function DesignEditorPage() {
     if (readOnly || !id || floors.length <= 1) return;
     const marks = designElements.filter((el) => el.floor_id === floor.id).length;
     const detail = marks > 0 ? ` včetně ${plural(marks, 'značky', 'značek', 'značek')}` : '';
-    if (!confirm(`Smazat patro „${floor.name}“${detail}? Tento krok nejde vrátit.`)) return;
+    if (!(await confirmDialog(`Smazat patro „${floor.name}“${detail}? Tento krok nejde vrátit.`))) return;
     if (marks > 0) {
       const { error } = await supabase.from('project_design_elements').delete().eq('project_id', id).eq('floor_id', floor.id);
       if (error) { toast(`Patro se nepodařilo smazat: ${error.message}`, 'error'); return; }
@@ -1280,19 +1281,19 @@ export default function DesignEditorPage() {
   /** Odchod z návrháře: nejdřív doukládat, potom teprve pryč. */
   const leaveTo = async (path: string) => {
     if (!readOnly && !(await saveNow())
-      && !confirm('Poslední změny se nepodařilo uložit. Opustit návrhář i tak?')) return;
+      && !(await confirmDialog({ title: 'Poslední změny se nepodařilo uložit', message: 'Opustit návrhář i tak?', confirmLabel: 'Opustit návrhář', tone: 'danger' }))) return;
     navigate(path);
   };
 
   const showLegacyDesign = async () => {
     if (!(await saveNow())
-      && !confirm('Poslední změny se nepodařilo uložit. Přejít na původní návrh i tak?')) return;
+      && !(await confirmDialog({ title: 'Poslední změny se nepodařilo uložit', message: 'Přejít na původní návrh i tak?', confirmLabel: 'Přejít', tone: 'danger' }))) return;
     setSearchParams({ puvodni: '1' });
   };
 
   const handleStartNewDesign = async () => {
     if (!id) return;
-    if (!confirm('Začít nový návrh? Původní návrh zůstane uložený a půjde kdykoli zobrazit, upravovat ho ale už nepůjde.')) return;
+    if (!(await confirmDialog({ message: 'Začít nový návrh? Původní návrh zůstane uložený a půjde kdykoli zobrazit, upravovat ho ale už nepůjde.', confirmLabel: 'Začít nový návrh' }))) return;
     const { error } = await saveDesignFloors(id, [createFloor('1. NP')]);
     if (error) { toast(error, 'error'); return; }
     await loadDesign();

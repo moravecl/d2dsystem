@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Calculator, Plus, Trash2, Loader2, FileEdit } from 'lucide-react';
@@ -40,7 +41,7 @@ export default function ProjectConfiguratorTab({ projectId }: Props) {
   useEffect(() => { load(); }, [load]);
 
   const handleDelete = async (row: QuoteRow) => {
-    if (!confirm(`Smazat předběžnou nabídku „${row.name || 'bez názvu'}"?`)) return;
+    if (!(await confirmDialog(`Smazat předběžnou nabídku „${row.name || 'bez názvu'}"?`))) return;
     const { error } = await supabase.from('preliminary_quotes').delete().eq('id', row.id);
     if (error) { toast('Smazání se nepodařilo', 'error'); return; }
     toast('Nabídka smazána');

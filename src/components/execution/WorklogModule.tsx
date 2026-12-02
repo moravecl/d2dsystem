@@ -1,3 +1,4 @@
+import { runUndoable, withoutPendingUndo } from '../../lib/undoableAction';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Plus, Play, Square, Clock, Loader2, Trash2, Users, Calendar, BookOpen } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -111,7 +112,7 @@ export default function WorklogModule({ jobId, isMobile, onTimerChange }: { jobI
       supabase.from('job_worklogs').select('*').eq('job_id', jobId).eq('approval_status', 'approved').order('created_at', { ascending: false }),
       supabase.from('work_activities').select('name, color').eq('is_active', true).order('sort_order'),
     ]);
-    const logs = (wlRes.data || []) as Worklog[];
+    const logs = withoutPendingUndo('job_worklogs', (wlRes.data || []) as Worklog[]);
     setWorklogs(logs);
     const running = logs.find(l => l.is_running);
     setRunningLog(running || null);
@@ -259,12 +260,16 @@ export default function WorklogModule({ jobId, isMobile, onTimerChange }: { jobI
     setSaving(false);
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Smazat záznam?')) return;
-    await supabase.from('job_worklogs').delete().eq('id', id);
-    toast('Smazáno');
-    loadWorklogs();
-    onTimerChange?.();
+  const handleDelete = (id: string) => {
+    runUndoable({
+      message: 'Záznam práce smazán',
+      key: `job_worklogs:${id}`,
+      apply: () => setWorklogs(prev => prev.filter(w => w.id !== id)),
+      revert: () => { void loadWorklogs(); },
+      commit: () => supabase.from('job_worklogs').delete().eq('id', id),
+      onCommitted: () => { void loadWorklogs(); onTimerChange?.(); },
+      onError: () => toast('Záznam se nepodařilo smazat', 'error'),
+    });
   };
 
   const formatDuration = (mins: number) => {

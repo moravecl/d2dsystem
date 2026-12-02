@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useMemo } from 'react';
 import { Trash2, Eye, Package, ChevronDown, ChevronRight } from 'lucide-react';
 import type { Product, Category } from '../../types/database';
@@ -220,8 +221,8 @@ export default function UsedElementsPanel({
                             <Eye className="w-3.5 h-3.5" />
                           </button>
                           <button
-                            onClick={() => {
-                              if (confirm(`Smazat všechny instance "${product.name}" (${placements.length}x)?`)) {
+                            onClick={async () => {
+                              if (await confirmDialog(`Smazat všechny instance "${product.name}" (${placements.length}x)?`)) {
                                 onRemoveAll(product.id);
                               }
                             }}

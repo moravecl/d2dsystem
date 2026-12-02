@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, X, Check, ArrowUp, ArrowDown, Image, CircleDot } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -66,7 +67,7 @@ export default function DesignModulesPage() {
  };
 
  const handleDelete = async (id: string) => {
- if (!confirm('Opravdu smazat modul?')) return;
+ if (!(await confirmDialog('Opravdu smazat modul?'))) return;
  const { error } = await supabase.from('design_modules').delete().eq('id', id);
  if (error) toast(error.message, 'error'); else { toast('Smazáno'); load(); }
  };
