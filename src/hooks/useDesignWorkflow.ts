@@ -15,7 +15,7 @@ export interface WorkflowStepStatus {
 }
 
 export interface WorkflowWarning {
-  type: 'unassigned' | 'incompatible' | 'missing_mapping' | 'no_room';
+  type: 'incompatible' | 'missing_mapping' | 'no_room';
   elementId?: string;
   message: string;
   severity: 'warning' | 'error' | 'info';
@@ -100,20 +100,15 @@ export function useDesignWorkflow({
       }
     }
 
+    // Pocet znacek bez vyslovneho prirazeni. Od faze 2 neni chybou: produkt
+    // muze prijit z designove rady projektu nebo z vychoziho produktu znacky,
+    // skutecny stav ukazuje az vykaz.
     const unassignedCount = totalElementCount - assignedCount;
-
-    if (unassignedCount > 0) {
-      warnings.push({
-        type: 'unassigned',
-        message: `${unassignedCount} prvků nemá přiřazený produkt`,
-        severity: 'warning',
-      });
-    }
 
     if (elementsWithoutRoom.length > 0) {
       warnings.push({
         type: 'no_room',
-        message: `${elementsWithoutRoom.length} prvků není přiřazeno do místnosti`,
+        message: `${elementsWithoutRoom.length} značek není v žádné místnosti`,
         severity: 'info',
       });
     }
@@ -121,54 +116,36 @@ export function useDesignWorkflow({
     if (!hasSchematicElements && hasDesignContent) {
       blockers.push({
         type: 'no_elements',
-        message: 'V návrhu nejsou žádné schematické prvky',
+        message: 'V půdorysu nejsou žádné značky',
       });
     }
 
     const hasQuotes = quotesCount > 0;
 
     const completedSteps = new Set<WorkflowStep>();
-    if (hasDesignContent) {
-      completedSteps.add('design');
-    }
-    if (hasSchematicElements && assignedCount === totalElementCount && totalElementCount > 0) {
-      completedSteps.add('assign');
-    }
-    if (completedSteps.has('assign')) {
-      completedSteps.add('summary');
-    }
+    if (hasSchematicElements) completedSteps.add('design');
     if (hasQuotes) {
+      completedSteps.add('assign');
+      completedSteps.add('summary');
       completedSteps.add('quote');
     }
 
     const canProceed: Record<WorkflowStep, boolean> = {
       design: true,
       assign: hasSchematicElements,
-      summary: hasSchematicElements && assignedCount > 0,
-      quote: hasSchematicElements,
+      summary: hasSchematicElements,
+      quote: hasQuotes,
     };
 
     let currentStep: WorkflowStep = 'design';
-    if (hasSchematicElements && assignedCount > 0) {
-      currentStep = 'assign';
-    }
-    if (completedSteps.has('assign')) {
-      currentStep = 'summary';
-    }
-    if (hasQuotes) {
-      currentStep = 'quote';
-    }
+    if (hasSchematicElements) currentStep = 'assign';
+    if (hasQuotes) currentStep = 'quote';
 
     let nextRecommendedStep: WorkflowStep | null = null;
-    if (!hasSchematicElements) {
-      nextRecommendedStep = 'design';
-    } else if (unassignedCount > 0) {
-      nextRecommendedStep = 'assign';
-    } else if (!completedSteps.has('summary')) {
-      nextRecommendedStep = 'summary';
-    } else if (!hasQuotes) {
-      nextRecommendedStep = 'quote';
-    }
+    if (!hasSchematicElements) nextRecommendedStep = 'design';
+    else if (!hasQuotes) nextRecommendedStep = 'assign';
+
+    const quotesLabel = `${quotesCount} ${quotesCount === 1 ? 'nabídka' : quotesCount < 5 ? 'nabídky' : 'nabídek'}`;
 
     const stepStatuses: Record<WorkflowStep, WorkflowStepStatus> = {
       design: {
@@ -178,31 +155,29 @@ export function useDesignWorkflow({
         warningCount: elementsWithoutRoom.length,
         missingCount: 0,
         helperText: hasSchematicElements
-          ? `${totalElementCount} prvků rozmístěno`
-          : 'Rozmístěte schematické značky',
-        ctaLabel: 'Otevřít návrh',
+          ? `${totalElementCount} značek v půdorysu`
+          : 'Rozmístěte značky v půdorysu',
+        ctaLabel: 'Otevřít půdorys',
       },
       assign: {
         isComplete: completedSteps.has('assign'),
         isAvailable: canProceed.assign,
         isBlocked: !hasSchematicElements,
         warningCount: 0,
-        missingCount: unassignedCount,
-        helperText: assignedCount === totalElementCount && totalElementCount > 0
-          ? 'Všechny prvky mají přiřazení'
-          : `${unassignedCount} z ${totalElementCount} prvků bez přiřazení`,
-        ctaLabel: unassignedCount > 0 ? 'Přiřadit produkty' : 'Zkontrolovat přiřazení',
+        missingCount: 0,
+        helperText: hasQuotes
+          ? 'Výkaz lze upravit a vytvořit novou nabídku'
+          : 'Vyberte produkty, zkontrolujte doplňky a vytvořte nabídku',
+        ctaLabel: 'Výkaz a nabídka',
       },
       summary: {
         isComplete: completedSteps.has('summary'),
         isAvailable: canProceed.summary,
         isBlocked: !canProceed.summary,
-        warningCount: warnings.length,
+        warningCount: 0,
         missingCount: 0,
-        helperText: completedSteps.has('assign')
-          ? 'Zkontrolujte souhrn před vytvořením nabídky'
-          : 'Nejprve dokončete přiřazení',
-        ctaLabel: 'Zkontrolovat souhrn',
+        helperText: 'Souhrn pro zákazníka',
+        ctaLabel: 'Zobrazit souhrn',
       },
       quote: {
         isComplete: completedSteps.has('quote'),
@@ -210,10 +185,8 @@ export function useDesignWorkflow({
         isBlocked: false,
         warningCount: 0,
         missingCount: 0,
-        helperText: hasQuotes
-          ? `${quotesCount} ${quotesCount === 1 ? 'nabídka' : quotesCount < 5 ? 'nabídky' : 'nabídek'}`
-          : 'Vytvořte cenovou nabídku',
-        ctaLabel: hasQuotes ? 'Zobrazit nabídky' : 'Vytvořit nabídku',
+        helperText: hasQuotes ? quotesLabel : 'Nabídka vznikne z výkazu',
+        ctaLabel: hasQuotes ? 'Zobrazit nabídky' : 'Výkaz a nabídka',
       },
     };
 

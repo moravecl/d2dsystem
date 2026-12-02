@@ -4,13 +4,15 @@ import type { Product, Category, Material } from '../../types/database';
 import type { SelectionState, ProjectMeta, Floor } from '../../hooks/useProjectState';
 import type { HeatingSystemFull } from '../../hooks/useHeatingSystems';
 import { supabase } from '../../lib/supabase';
+import { loadBoq } from '../../lib/designBoqLoader';
+import { boqToQuoteSections } from '../../lib/designPricing';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../ui/Toast';
 import { loadQuoteClientInfo, loadQuoteCompanyInfo, buildQuoteHeaderHtml, type QuoteClientInfo, type QuoteCompanyInfo } from '../../lib/quoteHeaderHtml';
 import {
   type QuoteData, type QuoteItem, type QuoteSection,
   type QuoteAttachment, type QuoteSystemSummary, type QuoteSourceMeta,
-  getSectionColor, buildSectionsFromCatalog, buildSchematicQuoteSections, mergeSectionLists,
+  getSectionColor, buildSectionsFromCatalog, buildSchematicQuoteSections, mergeSectionLists, ROUTING_SECTION_NAME,
   calcItemTotal, calcSectionTotal, calcSectionCostTotal,
   TRADE_OPTIONS, COLOR_PRESETS,
 } from './quoteHelpers';
@@ -383,31 +385,32 @@ export default function QuoteBuilder({ open, onClose, products, categories, sele
       setSummaries([]);
       setSourceMeta({ sourceType: 'manual' });
       (async () => {
-        const catalogSections = await buildSectionsFromCatalog(selected, products, categories, materials, floors, heatingSystems);
-        const allRooms = floors.flatMap(f => (f.rooms ?? []).map((r: { id: string; name: string }) => ({ id: r.id, name: r.name })));
-        const { sections: schematicSections } = buildSchematicQuoteSections({
-          designElements,
-          elementTypes,
-          assignments: productAssignments,
-          mountingGroups,
-          designSeriesLinks,
-          products,
-          productKindMap,
-          rooms: allRooms,
-          floors,
-        });
-        const merged = mergeSectionLists(catalogSections, schematicSections);
+        const merged = await buildImportedSections();
         if (merged.length > 0) setQuoteData({ sections: merged });
       })();
     }
   }, [open, loadQuoteId]);
 
-  const saveQuote = (data: QuoteData) => {
-    setQuoteData(data);
-  };
-
-  const importFromCatalog = async () => {
+  /**
+   * Polozky z konfiguratoru a z pudorysu. U projektu s novym pudorysem se
+   * znacky berou z vykazu (stejny vysledek jako obrazovka Vykaz a nabidka);
+   * nakreslene trasy uz vykaz obsahuje, proto se sekce trasovani vynecha.
+   */
+  async function buildImportedSections(): Promise<QuoteSection[]> {
     const catalogSections = await buildSectionsFromCatalog(selected, products, categories, materials, floors, heatingSystems);
+    if (projectId) {
+      try {
+        const { data, boq } = await loadBoq(projectId, { products, materials });
+        if (data.format === 'new') {
+          return mergeSectionLists(
+            catalogSections.filter((section) => section.name !== ROUTING_SECTION_NAME),
+            boqToQuoteSections(boq),
+          );
+        }
+      } catch {
+        // Vykaz se nepodarilo nacist: pouzije se puvodni postup nize.
+      }
+    }
     const allRooms = floors.flatMap(f => (f.rooms ?? []).map((r: { id: string; name: string }) => ({ id: r.id, name: r.name })));
     const { sections: schematicSections } = buildSchematicQuoteSections({
       designElements,
@@ -420,7 +423,15 @@ export default function QuoteBuilder({ open, onClose, products, categories, sele
       rooms: allRooms,
       floors,
     });
-    const merged = mergeSectionLists(catalogSections, schematicSections);
+    return mergeSectionLists(catalogSections, schematicSections);
+  }
+
+  const saveQuote = (data: QuoteData) => {
+    setQuoteData(data);
+  };
+
+  const importFromCatalog = async () => {
+    const merged = await buildImportedSections();
     if (merged.length === 0) return;
     saveQuote({ sections: merged });
   };

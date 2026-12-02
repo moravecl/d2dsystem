@@ -44,7 +44,7 @@ export const projectTabGroups: TabGroup[] = [
     icon: <Paintbrush className="w-4 h-4" />,
     tabs: [
       { key: 'design', label: 'Návrh' },
-      { key: 'assignments', label: 'Přiřazení' },
+      { key: 'assignments', label: 'Výkaz' },
       { key: 'selection', label: 'Souhrn' },
       { key: 'konfigurator', label: 'Předběžná nabídka' },
       { key: 'quotes', label: 'Nabídky' },

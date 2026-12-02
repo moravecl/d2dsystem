@@ -56,6 +56,11 @@ export interface QuoteSourceMeta {
   cameraVersionId?: string;
   epsDesignId?: string;
   summaries?: QuoteSystemSummary[];
+  /** Nabidka z pudorysu: verze navrhu (snimek), ze ktere vznikla. */
+  designVersionId?: string;
+  designVersionNumber?: number;
+  /** Volby vykazu platne pri vytvoreni nabidky. */
+  designPricing?: { laborMode: string; cableMode: string; seriesId: string | null; colorName: string | null };
 }
 
 export interface QuoteData {
@@ -382,6 +387,9 @@ function guessTradeFromCategory(slug: string): string {
   return 'electric';
 }
 
+/** Nazev sekce s metry nakreslenych tras; vykaz z pudorysu ji nahrazuje. */
+export const ROUTING_SECTION_NAME = 'Trasování - kabely a trubky';
+
 function buildMaterialSection(
   materials: Material[],
   floors: Floor[],
@@ -430,7 +438,7 @@ function buildMaterialSection(
 
   return {
     id: crypto.randomUUID(),
-    name: 'Trasování - kabely a trubky',
+    name: ROUTING_SECTION_NAME,
     items,
     trade: 'electric',
     icon: 'cable',

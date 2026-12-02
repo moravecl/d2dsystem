@@ -3,6 +3,9 @@ import { Search, Plus, X, Check, Star, Trash2, AlertTriangle, ChevronRight, Pack
 import { useToast } from '../../components/ui/Toast';
 import { useCatalogData } from '../../hooks/useCatalogData';
 import { useDesignSeriesLinks } from '../../hooks/useDesignSeriesLinks';
+import { useDesignElementTypes } from '../../hooks/useDesignElementTypes';
+import { disciplineOf, legendCodeOf } from '../../lib/designDisciplines';
+import { coverRoleKey } from '../../lib/designPricing';
 import type { Product } from '../../types/database';
 
 const FRAME_ROLES = [
@@ -17,23 +20,29 @@ const FRAME_ROLES = [
   { key: 'frame_5_vertical', label: 'Rámeček 5R (svislý)' },
 ];
 
-const COMMON_MODULE_ROLES = [
-  { key: 'switch_single', label: 'Jednoduchý vypínač' },
-  { key: 'switch_double', label: 'Dvojitý vypínač' },
-  { key: 'switch_dimmer', label: 'Stmívač' },
-  { key: 'socket_single', label: 'Zásuvka jednoduchá' },
-  { key: 'socket_double', label: 'Zásuvka dvojitá' },
-  { key: 'socket_usb', label: 'Zásuvka USB' },
-  { key: 'socket_data', label: 'Datová zásuvka' },
-  { key: 'socket_tv', label: 'TV zásuvka' },
-  { key: 'thermostat', label: 'Termostat' },
-  { key: 'blind_control', label: 'Ovládání žaluzií' },
-];
+/** Obory, jejichz znacky se osazuji pristroji z designove rady. */
+const SERIES_DISCIPLINES = new Set(['sockets', 'switches', 'data']);
 
 export default function DesignSeriesLinksPage() {
   const { toast } = useToast();
   const { products, loading: productsLoading } = useCatalogData();
   const { links, loading: linksLoading, addLink, updateLink, removeLink } = useDesignSeriesLinks();
+  const { types: elementTypes } = useDesignElementTypes();
+
+  // Role se odvozuji ze znacek: pristroj ma klic znacky, kryt klic s priponou.
+  // Vykaz z pudorysu podle nich dosadi pristroj, kryt a ramecek sam.
+  const deviceRoles = useMemo(
+    () => elementTypes
+      .filter((t) => t.is_active !== false && SERIES_DISCIPLINES.has(disciplineOf(t)))
+      .map((t) => ({ key: t.slug, label: `${legendCodeOf(t)} ${t.name}` })),
+    [elementTypes],
+  );
+  const coverRoles = useMemo(
+    () => elementTypes
+      .filter((t) => t.is_active !== false && SERIES_DISCIPLINES.has(disciplineOf(t)))
+      .map((t) => ({ key: coverRoleKey(t.slug), label: `Kryt: ${legendCodeOf(t)} ${t.name}` })),
+    [elementTypes],
+  );
 
   const [selectedSeriesId, setSelectedSeriesId] = useState<string | null>(null);
   const [seriesSearch, setSeriesSearch] = useState('');
@@ -124,8 +133,8 @@ export default function DesignSeriesLinksPage() {
 
   const missingModuleRoles = useMemo(() => {
     const existing = new Set(allRoleKeys);
-    return COMMON_MODULE_ROLES.filter((r) => !existing.has(r.key));
-  }, [allRoleKeys]);
+    return deviceRoles.filter((r) => !existing.has(r.key));
+  }, [allRoleKeys, deviceRoles]);
 
   const validationSummary = useMemo(() => {
     const warnings: { type: 'frame' | 'module'; label: string; key: string }[] = [];
@@ -199,9 +208,10 @@ export default function DesignSeriesLinksPage() {
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-white">Mapování designových řad</h1>
-        <p className="text-sm text-slate-400 mt-1">
-          Přiřazujte produkty k rolím (rámečky, moduly) v jednotlivých designových řadách
+        <h1 className="text-2xl font-bold text-white">Designové řady</h1>
+        <p className="text-sm text-slate-400 mt-1 max-w-3xl">
+          K řadě přiřaďte přístroje ke značkám, jejich kryty a rámečky. Výkaz z půdorysu si podle toho
+          po výběru řady v projektu sám doplní správné produkty.
         </p>
       </div>
 
@@ -327,7 +337,7 @@ export default function DesignSeriesLinksPage() {
                         {missingModuleRoles.length > 0 && (
                           <div className="mt-1.5">
                             <div className="text-[10px] font-bold text-slate-400/80 uppercase tracking-wider mb-1">
-                              Moduly ({missingModuleRoles.length})
+                              Přístroje ke značkám ({missingModuleRoles.length})
                             </div>
                             <div className="flex flex-wrap gap-1">
                               {missingModuleRoles.map((r) => (
@@ -366,8 +376,9 @@ export default function DesignSeriesLinksPage() {
                     {allRoleKeys.map((roleKey) => {
                       const roleLinks = linksByRole.get(roleKey) || [];
                       const frameRole = FRAME_ROLES.find((r) => r.key === roleKey);
-                      const moduleRole = COMMON_MODULE_ROLES.find((r) => r.key === roleKey);
-                      const roleLabel = frameRole?.label || moduleRole?.label || roleKey;
+                      const deviceRole = deviceRoles.find((r) => r.key === roleKey);
+                      const coverRole = coverRoles.find((r) => r.key === roleKey);
+                      const roleLabel = frameRole?.label || deviceRole?.label || coverRole?.label || roleKey;
                       const isFrame = !!frameRole;
                       return (
                         <div key={roleKey} className="px-5 py-3">
@@ -377,7 +388,7 @@ export default function DesignSeriesLinksPage() {
                                 isFrame ? 'bg-blue-500/20 text-blue-400' : 'bg-slate-500/20 text-slate-400'
                               }`}
                             >
-                              {isFrame ? 'Rámeček' : 'Modul'}
+                              {isFrame ? 'Rámeček' : coverRole ? 'Kryt' : 'Přístroj'}
                             </span>
                             <span className="text-sm font-bold text-white">{roleLabel}</span>
                             <code className="text-[10px] text-slate-500 bg-white/[0.04] px-1.5 py-0.5 rounded">
@@ -456,7 +467,7 @@ export default function DesignSeriesLinksPage() {
             <div className="p-5 space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
-                  Role (klíč)
+                  K čemu produkt patří
                 </label>
                 <select
                   value={addForm.roleKey}
@@ -469,8 +480,13 @@ export default function DesignSeriesLinksPage() {
                       <option key={r.key} value={r.key}>{r.label}</option>
                     ))}
                   </optgroup>
-                  <optgroup label="Běžné moduly">
-                    {COMMON_MODULE_ROLES.map((r) => (
+                  <optgroup label="Přístroje ke značkám">
+                    {deviceRoles.map((r) => (
+                      <option key={r.key} value={r.key}>{r.label}</option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Kryty ke značkám">
+                    {coverRoles.map((r) => (
                       <option key={r.key} value={r.key}>{r.label}</option>
                     ))}
                   </optgroup>
@@ -480,7 +496,8 @@ export default function DesignSeriesLinksPage() {
                     type="text"
                     value={addForm.roleKey}
                     onChange={(e) => setAddForm((f) => ({ ...f, roleKey: e.target.value }))}
-                    placeholder="Nebo zadejte vlastní klíč..."
+                    placeholder="Nebo vlastní klíč role"
+                    aria-label="Vlastní klíč role"
                     className="w-full px-3 py-2 rounded-xl border border-white/10 bg-white/[0.04] text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-500/30"
                   />
                 </div>

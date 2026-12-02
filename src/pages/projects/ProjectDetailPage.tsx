@@ -25,6 +25,7 @@ import { useDesignElementTypes } from '../../hooks/useDesignElementTypes';
 import { resolveAllAssignments, computeAssignmentStats } from '../../lib/assignmentResolver';
 import { loadProjectById } from '../../components/catalog/SaveLoadModals';
 import { fetchActiveFloorIds, onActiveFloors } from '../../lib/projectFloors';
+import { loadBoq } from '../../lib/designBoqLoader';
 import ProjectHeader from '../../components/projects/ProjectHeader';
 import ProjectOverviewTab from '../../components/projects/ProjectOverviewTab';
 import ProjectDesignTab from '../../components/projects/ProjectDesignTab';
@@ -276,7 +277,7 @@ export default function ProjectDetailPage() {
     return () => window.removeEventListener('open-document-modal', handler);
   }, []);
 
-  const { products, categories, designModules } = useCatalogData();
+  const { products, categories, designModules, loading: catalogLoading } = useCatalogData();
   const { materials } = useMaterials();
   const { systems: heatingSystems } = useHeatingSystems();
 
@@ -320,9 +321,8 @@ export default function ProjectDetailPage() {
   useEffect(() => {
     if (!id) return;
     const loadWorkflowBadges = async () => {
-      const [elementsRes, assignmentsRes, quotesRes, groupsRes, activeFloorIds] = await Promise.all([
+      const [elementsRes, quotesRes, groupsRes, activeFloorIds] = await Promise.all([
         supabase.from('project_design_elements').select('id, element_type_id, room_id, floor_id').eq('project_id', id),
-        supabase.from('product_assignments').select('id, scope, scope_ref_id, element_type_id, product_id').eq('project_id', id),
         supabase.from('project_quotes').select('id', { count: 'exact', head: true }).eq('project_id', id),
         supabase.from('mounting_groups').select('id, design_series_id, floor_id').eq('project_id', id),
         fetchActiveFloorIds(id),
@@ -333,45 +333,37 @@ export default function ProjectDetailPage() {
         (elementsRes.data || []) as { id: string; element_type_id: string; room_id: string | null; floor_id: string | null }[],
         activeFloorIds,
       );
-      const assignments = (assignmentsRes.data || []) as { id: string; scope: string; scope_ref_id: string | null; element_type_id: string | null; product_id: string | null }[];
       const quotesCount = quotesRes.count ?? 0;
       const groups = onActiveFloors(
         (groupsRes.data || []) as { id: string; design_series_id: string | null; floor_id: string | null }[],
         activeFloorIds,
       );
 
-      let unassignedCount = 0;
-      for (const el of elements) {
-        const directAssignment = assignments.find(
-          (a) => a.scope === 'element' && a.scope_ref_id === el.id && a.product_id
-        );
-        if (directAssignment) continue;
-
-        const roomAssignment = el.room_id
-          ? assignments.find(
-              (a) => a.scope === 'room' && a.scope_ref_id === el.room_id && a.element_type_id === el.element_type_id && a.product_id
-            )
-          : null;
-        if (roomAssignment) continue;
-
-        const projectAssignment = assignments.find(
-          (a) => a.scope === 'project' && a.element_type_id === el.element_type_id && a.product_id
-        );
-        if (!projectAssignment) unassignedCount++;
-      }
-
       const groupsWithoutSeries = groups.filter((g) => !g.design_series_id).length;
       const warningCount = groupsWithoutSeries;
 
-      setWorkflowBadges({
+      // Pocet znacek bez produktu doplni az vykaz (nize): produkt muze prijit
+      // i z designove rady nebo z vychoziho produktu znacky.
+      setWorkflowBadges((prev) => ({
+        ...prev,
         designElementCount: elements.length,
-        unassignedCount,
         warningCount,
         quotesCount,
-      });
+      }));
     };
     loadWorkflowBadges();
   }, [id]);
+
+  useEffect(() => {
+    if (!id || catalogLoading) return;
+    let cancelled = false;
+    loadBoq(id, { products })
+      .then(({ boq }) => {
+        if (!cancelled) setWorkflowBadges((prev) => ({ ...prev, unassignedCount: boq.stats.unassignedPieces }));
+      })
+      .catch(() => { /* odznak je jen informativni */ });
+    return () => { cancelled = true; };
+  }, [id, catalogLoading, products]);
 
   useEffect(() => {
     if ((activeTab === 'selection' || activeTab === 'quotes') && !designLoading && id) {

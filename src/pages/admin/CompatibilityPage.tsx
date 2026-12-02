@@ -19,9 +19,9 @@ interface CompatibilityRecord {
 }
 
 const COMPATIBILITY_OPTIONS = [
-  { value: 'recommended', label: 'Doporučeno', icon: Star, color: 'text-amber-400', bg: 'bg-amber-500/20' },
-  { value: 'compatible', label: 'Kompatibilní', icon: Check, color: 'text-emerald-400', bg: 'bg-emerald-500/20' },
-  { value: 'incompatible', label: 'Nekompatibilní', icon: AlertTriangle, color: 'text-red-400', bg: 'bg-red-500/20' },
+  { value: 'recommended', label: 'Výchozí', icon: Star, color: 'text-amber-400', bg: 'bg-amber-500/20' },
+  { value: 'compatible', label: 'Nabízený', icon: Check, color: 'text-emerald-400', bg: 'bg-emerald-500/20' },
+  { value: 'incompatible', label: 'Nenabízet', icon: AlertTriangle, color: 'text-red-400', bg: 'bg-red-500/20' },
 ] as const;
 
 export default function CompatibilityPage() {
@@ -131,7 +131,7 @@ export default function CompatibilityPage() {
       setRecords((prev) => [data as CompatibilityRecord, ...prev]);
       setShowAddModal(false);
       setAddForm({ productId: '', compatibilityType: 'compatible', notes: '' });
-      toast('Kompatibilita přidána');
+      toast('Produkt přidán');
     }
     setSaving(false);
   };
@@ -191,9 +191,10 @@ export default function CompatibilityPage() {
   return (
     <div className="p-6 max-w-7xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-white">Kompatibilita prvků a produktů</h1>
-        <p className="text-sm text-slate-400 mt-1">
-          Nastavte doporučené, kompatibilní a nekompatibilní produkty pro jednotlivé typy schematických prvků
+        <h1 className="text-2xl font-bold text-white">Nabízené produkty ke značkám</h1>
+        <p className="text-sm text-slate-400 mt-1 max-w-3xl">
+          Ke každé značce vyberte produkty, které se pro ni nabízejí. Výchozí produkt se do výkazu z půdorysu dosadí sám,
+          ostatní nabízené jsou ve výkazu na výběr nahoře.
         </p>
       </div>
 
@@ -274,7 +275,7 @@ export default function CompatibilityPage() {
                   <div>
                     <h2 className="text-lg font-bold text-white">{selectedType.name}</h2>
                     <p className="text-xs text-slate-400">
-                      {selectedTypeRecords.length} produktů s nastavenou kompatibilitou
+                      {selectedTypeRecords.length} nastavených produktů
                     </p>
                   </div>
                 </div>
@@ -319,7 +320,7 @@ export default function CompatibilityPage() {
               {selectedTypeRecords.length === 0 ? (
                 <div className="py-16 text-center">
                   <HelpCircle className="w-12 h-12 text-slate-600 mx-auto mb-3" />
-                  <p className="text-slate-400 text-sm">Žádné produkty s nastavenou kompatibilitou</p>
+                  <p className="text-slate-400 text-sm">Ke značce zatím není nastaven žádný produkt</p>
                   <button
                     onClick={() => setShowAddModal(true)}
                     className="mt-4 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 transition"
@@ -402,7 +403,7 @@ export default function CompatibilityPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <div className="bg-navy-900 rounded-2xl border border-white/10 w-full max-w-lg shadow-2xl">
             <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
-              <h3 className="text-base font-bold text-white">Přidat kompatibilní produkt</h3>
+              <h3 className="text-base font-bold text-white">Přidat produkt ke značce</h3>
               <button
                 onClick={() => setShowAddModal(false)}
                 className="p-2 rounded-lg hover:bg-white/[0.06] transition"
@@ -466,7 +467,7 @@ export default function CompatibilityPage() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
-                  Typ kompatibility
+                  Jak se nabízí
                 </label>
                 <div className="flex gap-2">
                   {COMPATIBILITY_OPTIONS.map((opt) => (

@@ -283,8 +283,38 @@ const ELEMENT_SNAPSHOT_COLUMNS = [
   'label', 'note', 'circuit_id', 'mounting_height', 'quantity', 'params', 'sort_order',
 ] as const;
 
+const ASSIGNMENT_SNAPSHOT_COLUMNS = [
+  'id', 'project_id', 'org_id', 'scope', 'scope_ref_id', 'element_type_id', 'product_id',
+  'assignment_type', 'quantity_override', 'notes', 'offer_variant_id',
+] as const;
+
+const GROUP_SNAPSHOT_COLUMNS = [
+  'id', 'project_id', 'organization_id', 'floor_id', 'room_id', 'x', 'y', 'rotation', 'frame_size',
+  'orientation', 'design_series_id', 'color_name', 'modules', 'label', 'notes',
+] as const;
+
+const SLOT_SNAPSHOT_COLUMNS = [
+  'id', 'mounting_group_id', 'organization_id', 'slot_index', 'element_id', 'module_name', 'product_id',
+] as const;
+
+function pickColumns(row: Record<string, unknown>, columns: readonly string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const col of columns) {
+    if (row[col] !== undefined) out[col] = row[col];
+  }
+  return out;
+}
+
+function snapshotRows(value: unknown): Record<string, unknown>[] | null {
+  if (!Array.isArray(value)) return null;
+  return value.filter((e): e is Record<string, unknown> => !!e && typeof e === 'object' && typeof (e as { id?: unknown }).id === 'string');
+}
+
 export interface DesignSnapshot {
-  /** Uklada se do design_versions.selection_data: znacka formatu a umistene znacky. */
+  /**
+   * Uklada se do design_versions.selection_data: znacka formatu, umistene
+   * znacky a od faze 2 take prirazeni produktu, viceramecky a volby vykazu.
+   */
   selectionData: Record<string, unknown>;
   /** Uklada se do design_versions.floorplan_data: patra bez obrazku. */
   floorplanData: unknown[];
@@ -323,8 +353,50 @@ export async function fetchDesignSnapshot(projectId: string): Promise<DesignSnap
   if (rowsError) return null;
   const elements = onFloors((rows ?? []) as unknown as { floor_id: string | null }[], floors);
   return {
-    selectionData: { ...newFormatVersionMarker(), elements },
+    selectionData: { ...newFormatVersionMarker(), elements, ...(await fetchPricingSnapshot(projectId, floors)) },
     floorplanData: toStoredFloors(floors),
+  };
+}
+
+/**
+ * Prirazeni produktu, viceramecky a volby vykazu k danemu navrhu. Cokoli se
+ * nepodari nacist (napr. databaze jeste nema sloupec), ve snimku proste chybi
+ * a pri obnove se pak nemeni.
+ */
+async function fetchPricingSnapshot(projectId: string, floors: { id: string }[]): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = {};
+  const [assignmentsRes, groupsRes, pricingRes] = await Promise.all([
+    supabase.from('product_assignments').select('*').eq('project_id', projectId),
+    supabase.from('mounting_groups').select('*').eq('project_id', projectId),
+    supabase.from('projects').select('design_pricing').eq('id', projectId).maybeSingle(),
+  ]);
+  if (!assignmentsRes.error) {
+    out.assignments = ((assignmentsRes.data ?? []) as Record<string, unknown>[]).map((row) => pickColumns(row, ASSIGNMENT_SNAPSHOT_COLUMNS));
+  }
+  if (!groupsRes.error) {
+    const groups = onFloors((groupsRes.data ?? []) as unknown as ({ id: string; floor_id: string | null } & Record<string, unknown>)[], floors);
+    const groupIds = groups.map((g) => g.id);
+    const slotsRes = groupIds.length > 0
+      ? await supabase.from('mounting_group_slots').select('*').in('mounting_group_id', groupIds)
+      : { data: [], error: null };
+    if (!slotsRes.error) {
+      out.mountingGroups = groups.map((row) => pickColumns(row, GROUP_SNAPSHOT_COLUMNS));
+      out.mountingGroupSlots = ((slotsRes.data ?? []) as Record<string, unknown>[]).map((row) => pickColumns(row, SLOT_SNAPSHOT_COLUMNS));
+    }
+  }
+  if (!pricingRes.error && pricingRes.data) {
+    out.pricing = (pricingRes.data as { design_pricing?: unknown }).design_pricing ?? null;
+  }
+  return out;
+}
+
+/** Co vsechno snimek verze obsahuje (pro popis ve vyberu verze). */
+export function snapshotContents(selectionData: unknown): { elements: number; assignments: number | null; groups: number | null } {
+  const raw = (selectionData && typeof selectionData === 'object' ? selectionData : {}) as Record<string, unknown>;
+  return {
+    elements: snapshotElements(selectionData).length,
+    assignments: snapshotRows(raw.assignments)?.length ?? null,
+    groups: snapshotRows(raw.mountingGroups)?.length ?? null,
   };
 }
 
@@ -369,6 +441,71 @@ export async function restoreDesignSnapshot(
   if (removable.length > 0) {
     const { error } = await supabase.from('project_design_elements').delete().in('id', removable);
     if (error) return { error: `Přebytečné značky se nepodařilo odstranit: ${error.message}` };
+  }
+  return restorePricingSnapshot(projectId, selectionData as Record<string, unknown>, [...currentFloors, ...floors]);
+}
+
+/**
+ * Vrati prirazeni produktu, viceramecky a volby vykazu do stavu ze snimku.
+ * Starsi snimky (faze 1) tyto casti nemaji; co ve snimku neni, zustane, jak je.
+ */
+async function restorePricingSnapshot(
+  projectId: string,
+  snapshot: Record<string, unknown>,
+  designFloors: { id: string }[],
+): Promise<{ error: string | null }> {
+  const assignments = snapshotRows(snapshot.assignments);
+  if (assignments) {
+    const wanted = assignments.map((row) => ({ ...pickColumns(row, ASSIGNMENT_SNAPSHOT_COLUMNS), project_id: projectId }));
+    const keep = new Set(wanted.map((row) => (row as { id?: unknown }).id as string));
+    const { data: current, error: readError } = await supabase.from('product_assignments').select('id').eq('project_id', projectId);
+    if (readError) return { error: `Přiřazení produktů se nepodařilo obnovit: ${readError.message}` };
+    if (wanted.length > 0) {
+      const { error } = await supabase.from('product_assignments').upsert(wanted, { onConflict: 'id' });
+      if (error) return { error: `Přiřazení produktů se nepodařilo obnovit: ${error.message}` };
+    }
+    const extra = ((current ?? []) as { id: string }[]).map((row) => row.id).filter((id) => !keep.has(id));
+    if (extra.length > 0) {
+      const { error } = await supabase.from('product_assignments').delete().in('id', extra);
+      if (error) return { error: `Novější přiřazení produktů se nepodařilo odstranit: ${error.message}` };
+    }
+  }
+
+  const groups = snapshotRows(snapshot.mountingGroups);
+  const slots = snapshotRows(snapshot.mountingGroupSlots);
+  if (groups && slots) {
+    const wantedGroups = groups.map((row) => ({ ...pickColumns(row, GROUP_SNAPSHOT_COLUMNS), project_id: projectId }));
+    const keep = new Set(wantedGroups.map((row) => (row as { id?: unknown }).id as string));
+    const { data: current, error: readError } = await supabase.from('mounting_groups').select('id, floor_id').eq('project_id', projectId);
+    if (readError) return { error: `Vícerámečky se nepodařilo obnovit: ${readError.message}` };
+    if (wantedGroups.length > 0) {
+      const { error } = await supabase.from('mounting_groups').upsert(wantedGroups, { onConflict: 'id' });
+      if (error) return { error: `Vícerámečky se nepodařilo obnovit: ${error.message}` };
+      const wantedSlots = slots
+        .filter((row) => keep.has(row.mounting_group_id as string))
+        .map((row) => pickColumns(row, SLOT_SNAPSHOT_COLUMNS));
+      const { error: clearError } = await supabase.from('mounting_group_slots').delete().in('mounting_group_id', [...keep]);
+      if (clearError) return { error: `Vícerámečky se nepodařilo obnovit: ${clearError.message}` };
+      if (wantedSlots.length > 0) {
+        const { error: slotError } = await supabase.from('mounting_group_slots').insert(wantedSlots);
+        if (slotError) return { error: `Pozice ve vícerámečcích se nepodařilo obnovit: ${slotError.message}` };
+      }
+    }
+    const extra = onFloors((current ?? []) as { id: string; floor_id: string | null }[], designFloors)
+      .map((row) => row.id)
+      .filter((id) => !keep.has(id));
+    if (extra.length > 0) {
+      const { error } = await supabase.from('mounting_groups').delete().in('id', extra);
+      if (error) return { error: `Novější vícerámečky se nepodařilo odstranit: ${error.message}` };
+    }
+  }
+
+  if ('pricing' in snapshot) {
+    const { error } = await supabase.from('projects').update({ design_pricing: snapshot.pricing ?? null }).eq('id', projectId);
+    // Databaze bez sloupce design_pricing (pred migraci S38) neni duvod obnovu shodit.
+    if (error && error.code !== 'PGRST204' && error.code !== '42703') {
+      return { error: `Volby výkazu se nepodařilo obnovit: ${error.message}` };
+    }
   }
   return { error: null };
 }
