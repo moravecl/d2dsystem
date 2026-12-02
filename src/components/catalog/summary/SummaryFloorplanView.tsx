@@ -16,6 +16,7 @@ import { getPrintColor } from './summaryUtils';
 import type { ProjectDesignElement, DesignElementType } from '../../../types/designElements';
 import type { MountingGroupWithSlots } from '../../../hooks/useMountingGroups';
 import { getFloorDesignElements, getFloorMountingGroups } from './summaryUtils';
+import { DESIGN_MARK_WIDTH, markDrawingOf, markInkColor, overlayMarkSvg } from '../../../lib/designMarks';
 import { useCategoryColors } from '../../../hooks/useCategoryColors';
 
 interface Props {
@@ -35,7 +36,7 @@ interface Props {
 }
 
 export default function SummaryFloorplanView({ floor, floors, floorPins, products, categories, heatingSystems, roomIdToName, pinSize = 28, schematicSymbolScale = 24, bathroomSymbols = [], designElements = [], elementTypes = [], mountingGroups = [] }: Props) {
-  const [, setCanvasAR] = useState(1);
+  const [canvasAR, setCanvasAR] = useState(1);
   const { colorMap: categoryColorMap } = useCategoryColors();
   const rooms = floor.rooms ?? [];
   const cables = floor.cables ?? [];
@@ -398,63 +399,26 @@ export default function SummaryFloorplanView({ floor, floors, floorPins, product
                   );
                 })}
               </div>
-              <svg className="absolute inset-0 w-full h-full pointer-events-none hidden print:block" viewBox="0 0 1 1" preserveAspectRatio="none">
-                {floorDesignElements.map((el) => {
+              {/* tisk: stejne znacky jako na obrazovce, v meritku planu (sdileno s exportem do PDF) */}
+              <svg
+                className="absolute inset-0 w-full h-full pointer-events-none hidden print:block"
+                viewBox="0 0 1 1"
+                preserveAspectRatio="none"
+                dangerouslySetInnerHTML={{ __html: floorDesignElements.map((el) => {
                   const elType = getTypeById(el.element_type_id);
-                  if (!elType) return null;
-                  const svgPath = renderPinIconSvgPath(elType.icon || 'dot');
-                  const baseR = 0.012;
-                  const scaleFactor = schematicSymbolScale / 24;
-                  const r = baseR * scaleFactor;
-                  const catColor = categoryColorMap[elType.category] ?? '#6b7280';
-                  return (
-                    <g key={`print-sch-${el.id}`}>
-                      {svgPath ? (
-                        <svg
-                          x={el.x - r}
-                          y={el.y - r}
-                          width={r * 2}
-                          height={r * 2}
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke={catColor}
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          style={{ transform: `rotate(${el.rotation || 0}deg)`, transformOrigin: 'center' }}
-                        >
-                          <path d={svgPath} />
-                        </svg>
-                      ) : (
-                        <text
-                          x={el.x}
-                          y={el.y}
-                          textAnchor="middle"
-                          dominantBaseline="central"
-                          fill={catColor}
-                          fontSize={r * 1.2}
-                          fontWeight="800"
-                        >
-                          {elType.name.charAt(0)}
-                        </text>
-                      )}
-                      {el.quantity > 1 && (
-                        <text
-                          x={el.x + r + 0.004}
-                          y={el.y - r + 0.004}
-                          textAnchor="start"
-                          dominantBaseline="auto"
-                          fill="#2563eb"
-                          fontSize="0.008"
-                          fontWeight="800"
-                        >
-                          x{el.quantity}
-                        </text>
-                      )}
-                    </g>
-                  );
-                })}
-              </svg>
+                  if (!elType) return '';
+                  return overlayMarkSvg({
+                    drawing: markDrawingOf(elType, renderPinIconSvgPath(elType.icon ?? undefined)),
+                    x: el.x,
+                    y: el.y,
+                    width: DESIGN_MARK_WIDTH * (schematicSymbolScale / 24),
+                    aspect: canvasAR,
+                    color: markInkColor(categoryColorMap[elType.category]),
+                    rotation: el.rotation || 0,
+                    quantity: el.quantity,
+                  });
+                }).join('') }}
+              />
             </>
           )}
 

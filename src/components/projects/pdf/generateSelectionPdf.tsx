@@ -12,7 +12,11 @@ import { ALL_TRADES } from '../../catalog/floorplan/materialLibrary';
 import { listAllPins } from '../../catalog/floorplan/pinUtils';
 import type { PdfExportOptions } from './exportOptions';
 import { sanitizeFileName } from './exportOptions';
-import { composeFloorplan, type ComposedPlan } from './composeFloorplans';
+import { composeFloorplan, rasterizeSvg, type ComposedPlan } from './composeFloorplans';
+import { getFloorDesignElements } from '../../catalog/summary/summaryUtils';
+import { renderPinIconSvgPath } from '../../catalog/floorplan/iconLibrary';
+import { buildMarkLegend, markInkColor, standaloneMarkSvg } from '../../../lib/designMarks';
+import type { PdfMarkLegendRow } from './SelectionPdfDocument';
 
 let fontsRegistered = false;
 
@@ -35,15 +39,41 @@ export async function generateSelectionPdf(data: ExportData, options: PdfExportO
   const planImages: Record<string, ComposedPlan> = {};
   const tradePlanImages: Record<string, ComposedPlan> = {};
 
+  const markLegends: Record<string, PdfMarkLegendRow[]> = {};
+
   if (options.sections.floorplans !== false) {
+    const designElements = data.designElements ?? [];
+    const elementTypes = data.elementTypes ?? [];
+    const colorMap = data.categoryColorMap ?? {};
+    const typeById = new Map(elementTypes.map(t => [t.id, t]));
+    const legendImages = new Map<string, string>();
+
     for (const floor of data.floors) {
       if (!floor.floorplanImg || options.floorIds[floor.id] === false) continue;
-      const overlay = buildFullFloorplanOverlaySvg(
+      planImages[floor.id] = await composeFloorplan(floor.floorplanImg, aspect => buildFullFloorplanOverlaySvg(
         floor, data.selected, data.products, data.categories, data.heatingSystems,
-        data.designElements ?? [], data.elementTypes ?? [], data.mountingGroups ?? [],
-        data.floors, data.schematicSymbolScale ?? 24, data.categoryColorMap ?? {},
+        designElements, elementTypes, data.mountingGroups ?? [],
+        data.floors, data.schematicSymbolScale ?? 24, colorMap, aspect,
+      ));
+
+      // legenda znacek pouzitych na patre; obrazek znacky staci vyrobit jednou
+      const legend = buildMarkLegend(
+        getFloorDesignElements(floor, data.floors, designElements),
+        id => typeById.get(id),
+        type => markInkColor(colorMap[type.category]),
+        type => renderPinIconSvgPath(type.icon ?? undefined),
       );
-      planImages[floor.id] = await composeFloorplan(floor.floorplanImg, overlay);
+      const rows: PdfMarkLegendRow[] = [];
+      for (const row of legend) {
+        const key = `${row.typeId}:${row.color}`;
+        let image = legendImages.get(key);
+        if (!image) {
+          image = await rasterizeSvg(standaloneMarkSvg(row.drawing, row.color));
+          legendImages.set(key, image);
+        }
+        rows.push({ typeId: row.typeId, code: row.code, name: row.name, count: row.count, image });
+      }
+      markLegends[floor.id] = rows;
     }
   }
 
@@ -70,7 +100,7 @@ export async function generateSelectionPdf(data: ExportData, options: PdfExportO
   const SelectionPdfDocument = docModule.default;
 
   const blob = await renderer.pdf(
-    <SelectionPdfDocument data={data} options={options} planImages={planImages} tradePlanImages={tradePlanImages} />
+    <SelectionPdfDocument data={data} options={options} planImages={planImages} tradePlanImages={tradePlanImages} markLegends={markLegends} />
   ).toBlob();
 
   const base = sanitizeFileName(options.fileName) || `Souhrn projektu - ${sanitizeFileName(data.projectName || 'Projekt') || 'Projekt'}`;

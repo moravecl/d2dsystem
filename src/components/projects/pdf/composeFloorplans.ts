@@ -42,7 +42,11 @@ async function loadPlanBitmap(src: string): Promise<{ img: HTMLImageElement; rev
   }
 }
 
-export async function composeFloorplan(planImgSrc: string, overlaySvgContent: string): Promise<ComposedPlan> {
+/**
+ * `overlay` muze byt funkce pomeru stran (sirka / vyska) nacteneho obrazku:
+ * znacky navrhu ho potrebuji, aby na roztazenem prekryvu nevysly splostele.
+ */
+export async function composeFloorplan(planImgSrc: string, overlay: string | ((aspect: number) => string)): Promise<ComposedPlan> {
   const { img, revoke } = await loadPlanBitmap(planImgSrc);
   try {
     const natW = img.naturalWidth || 1000;
@@ -59,6 +63,7 @@ export async function composeFloorplan(planImgSrc: string, overlaySvgContent: st
     ctx.fillRect(0, 0, w, h);
     ctx.drawImage(img, 0, 0, w, h);
 
+    const overlaySvgContent = typeof overlay === 'function' ? overlay(w / h) : overlay;
     const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 1 1" preserveAspectRatio="none">${overlaySvgContent}</svg>`;
     const svgUrl = URL.createObjectURL(new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' }));
     try {
@@ -71,5 +76,25 @@ export async function composeFloorplan(planImgSrc: string, overlaySvgContent: st
     return { dataUrl: canvas.toDataURL('image/jpeg', JPEG_QUALITY), aspect: w / h };
   } finally {
     revoke();
+  }
+}
+
+/**
+ * Samostatne SVG (znacka do legendy) jako PNG s pruhlednym pozadim.
+ * @react-pdf/renderer neumi vlozit libovolny SVG markup, obrazek ano.
+ */
+export async function rasterizeSvg(svgMarkup: string, size = 96): Promise<string> {
+  const svgUrl = URL.createObjectURL(new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' }));
+  try {
+    const img = await loadImage(svgUrl);
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas není k dispozici');
+    ctx.drawImage(img, 0, 0, size, size);
+    return canvas.toDataURL('image/png');
+  } finally {
+    URL.revokeObjectURL(svgUrl);
   }
 }
