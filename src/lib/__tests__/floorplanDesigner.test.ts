@@ -62,6 +62,18 @@ describe('obory palety', () => {
     expect(disciplineOf(smoke)).toBe('fire');
   });
 
+  it('prvky Loxone mají vlastní obor hned za spínači a kódy L', () => {
+    const touch = makeType({ slug: 'loxone_touch', name: 'Loxone Touch', category: 'smart', subcategory: 'loxone' });
+    const detector = makeType({ slug: 'loxone_smoke_presence', category: 'smart', subcategory: 'loxone' });
+    expect(disciplineOf(touch)).toBe('loxone');
+    expect(legendCodeOf(touch)).toBe('L1');
+    expect(disciplineOf(detector)).toBe('loxone');
+    expect(legendCodeOf(detector)).toBe('L11');
+    expect(disciplineName('loxone')).toBe('Loxone');
+    const order = PALETTE_DISCIPLINES.map((d) => d.id);
+    expect(order.indexOf('loxone')).toBe(order.indexOf('switches') + 1);
+  });
+
   it('starší slug kreslí značku přes alias (TV zásuvka = anténní zásuvka)', () => {
     const tv = makeType({ slug: 'tv_outlet', category: 'data', subcategory: 'av' });
     expect(symbolForType(tv)?.key).toBe('outlet_antenna');

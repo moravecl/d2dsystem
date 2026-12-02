@@ -29,6 +29,10 @@ const EXPECTED_KEYS = [
   'switch_single', 'switch_double', 'switch_series', 'switch_toggle', 'switch_double_toggle', 'switch_cross',
   'switch_indicator', 'push_button', 'push_button_indicator', 'dimmer', 'switch_blinds', 'switch_motion', 'thermostat',
   'switch_staircase', 'switch_touch', 'switch_key', 'switch_pull',
+  // Loxone
+  'loxone_touch', 'loxone_touch_pure', 'loxone_touch_pure_display', 'loxone_touch_pure_flex', 'loxone_touch_surface',
+  'loxone_touch_nightlight', 'loxone_nfc_code_touch', 'loxone_wall_display', 'loxone_presence', 'loxone_motion',
+  'loxone_smoke_presence',
   // světla
   'light_ceiling', 'light_wall', 'light_linear', 'light_emergency', 'light_spot', 'light_recessed', 'light_pendant',
   'light_outdoor', 'light_strip', 'light_track', 'light_under_cabinet', 'light_dimmable',
@@ -49,6 +53,7 @@ const EXPECTED_KEYS = [
 const DISCIPLINE_NAMES: Record<SymbolDiscipline, string> = {
   sockets: 'Zásuvky a vývody',
   switches: 'Spínače',
+  loxone: 'Loxone',
   lights: 'Světla',
   distribution: 'Rozvody',
   data: 'Data a slaboproud',

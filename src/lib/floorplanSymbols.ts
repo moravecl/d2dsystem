@@ -1,6 +1,6 @@
 /**
  * Vestavena knihovna schematickych znacek pro pudorysny navrhar
- * (silnoproud, data, zabezpeceni, pozarni signalizace, kamery).
+ * (silnoproud, ovladani Loxone, data, zabezpeceni, pozarni signalizace, kamery).
  *
  * Pravidla kresby:
  *  - viewBox "0 0 48 48", znacka je vystredena na (24,24);
@@ -16,7 +16,7 @@
  */
 
 export type SymbolDiscipline =
-  | 'sockets' | 'switches' | 'lights' | 'distribution'
+  | 'sockets' | 'switches' | 'loxone' | 'lights' | 'distribution'
   | 'data' | 'security' | 'fire' | 'cameras';
 
 export interface FloorplanSymbolDef {
@@ -39,6 +39,7 @@ export interface FloorplanSymbolDef {
 export const SYMBOL_DISCIPLINES: { id: SymbolDiscipline; name: string }[] = [
   { id: 'sockets', name: 'Zásuvky a vývody' },
   { id: 'switches', name: 'Spínače' },
+  { id: 'loxone', name: 'Loxone' },
   { id: 'lights', name: 'Světla' },
   { id: 'distribution', name: 'Rozvody' },
   { id: 'data', name: 'Data a slaboproud' },
@@ -154,9 +155,25 @@ const horn = (x: number, y: number, s = 1): string =>
       `M${n(x + 9 * s)} ${n(y - 6 * s)}L${n(x + 27 * s)} ${n(y - 16 * s)}V${n(y + 16 * s)}L${n(x + 9 * s)} ${n(y + 6 * s)}`,
   );
 
-/** Svisla vlnovka stoupajiciho koure se stredem (24,24); `half` = polovina vysky. */
-const smoke = (half: number): string =>
-  path(`M24 ${n(24 - half)}q${n(-half * 0.9)} ${n(half / 2)} 0 ${n(half)}t0 ${n(half)}`);
+/** Svisla vlnovka stoupajiciho koure se stredem (cx,24); `half` = polovina vysky. */
+const smoke = (half: number, cx = 24): string =>
+  path(`M${n(cx)} ${n(24 - half)}q${n(-half * 0.9)} ${n(half / 2)} 0 ${n(half)}t0 ${n(half)}`);
+
+// --- Loxone ----------------------------------------------------------------
+
+/** Ctvercova deska ovladace rady Touch se zaoblenymi rohy. */
+const TOUCH_PLATE = rect(8, 8, 32, 32, 5);
+
+/** Mrizka plnych dotykovych bodu na souradnicich `xs` x `ys`. */
+const dotGrid = (xs: number[], ys: number[], r: number): string =>
+  ys.map((y) => xs.map((x) => dot(x, y, r)).join('')).join('');
+
+/** Postava (hlava a ramena) cidla pritomnosti; (cx,headY) = stred hlavy, `s` = meritko. */
+const person = (cx: number, headY: number, s = 1): string =>
+  dot(cx, headY, 3.2 * s) +
+  path(`M${n(cx - 8 * s)} ${n(headY + 14 * s)}A${n(8 * s)} ${n(8 * s)} 0 0 1 ${n(cx + 8 * s)} ${n(headY + 14 * s)}`);
+
+const LOXONE_NOTE = 'značka výrobku Loxone, není z normy';
 
 const FIRE_NOTE = 'pracovní značka do ověření ČSN 34 2710, příloha H';
 
@@ -202,7 +219,8 @@ export const FLOORPLAN_SYMBOLS: FloorplanSymbolDef[] = [
   },
   {
     key: 'outlet_appliance', name: 'Vývod pro spotřebič', discipline: 'sockets', code: 'Z9', source: 'česká praxe',
-    svg: path('M24 0V16') + bar(15, 16, 18, 12),
+    note: 'vidlička: přívod od stěny a tři hroty do místnosti',
+    svg: path('M24 0V18M14 34V18H34V34M24 18V34'),
   },
   {
     key: 'outlet_cooker', name: 'Vývod pro sporák', discipline: 'sockets', code: 'Z10', source: 'česká praxe',
@@ -301,14 +319,72 @@ export const FLOORPLAN_SYMBOLS: FloorplanSymbolDef[] = [
     svg: switchOne(16, 24) + path('M16 30V39') + dot(16, 42, 2.8),
   },
 
+  // ===== Loxone ============================================================
+  {
+    key: 'loxone_touch', name: 'Loxone Touch', discipline: 'loxone', code: 'L1', source: 'vlastní', note: LOXONE_NOTE,
+    svg: TOUCH_PLATE + circle(24, 24, 5.5) + dotGrid([15, 33], [15, 33], 2),
+  },
+  {
+    key: 'loxone_touch_pure', name: 'Loxone Touch Pure', discipline: 'loxone', code: 'L2', source: 'vlastní',
+    note: LOXONE_NOTE,
+    svg: TOUCH_PLATE + rect(17, 17, 14, 14, 2) + path('M24 8V17M24 31V40M8 24H17M31 24H40'),
+  },
+  {
+    key: 'loxone_touch_pure_display', name: 'Loxone Touch Pure Display', discipline: 'loxone', code: 'L3',
+    source: 'vlastní', note: LOXONE_NOTE,
+    svg: TOUCH_PLATE + rect(13, 15, 22, 18, 1.5) + path('M17 21H31M17 27H26'),
+  },
+  {
+    key: 'loxone_touch_pure_flex', name: 'Loxone Touch Pure Flex', discipline: 'loxone', code: 'L4', source: 'vlastní',
+    note: LOXONE_NOTE,
+    svg: TOUCH_PLATE + dotGrid([15.5, 24, 32.5], [15.5, 24, 32.5], 1.9),
+  },
+  {
+    key: 'loxone_touch_surface', name: 'Loxone Touch Surface', discipline: 'loxone', code: 'L5', source: 'vlastní',
+    note: 'ovladač skrytý pod povrchem, proto jen rohy desky',
+    svg: path('M8 15V8H15M33 8H40V15M40 33V40H33M15 40H8V33') + dotGrid([15.5, 24, 32.5], [19, 29], 2),
+  },
+  {
+    key: 'loxone_touch_nightlight', name: 'Loxone Touch Nightlight', discipline: 'loxone', code: 'L6', source: 'vlastní',
+    note: LOXONE_NOTE,
+    svg: TOUCH_PLATE + solid('M27 14.5A10 10 0 1 0 33.5 28A8 8 0 0 1 27 14.5Z'),
+  },
+  {
+    key: 'loxone_nfc_code_touch', name: 'Loxone NFC Code Touch', discipline: 'loxone', code: 'L7', source: 'vlastní',
+    note: LOXONE_NOTE,
+    svg: rect(11, 5, 26, 38, 4) + text(24, 13, 'NFC', 8) + dotGrid([17, 24, 31], [22, 28.5, 35], 1.7),
+  },
+  {
+    key: 'loxone_wall_display', name: 'Loxone Wall Display', discipline: 'loxone', code: 'L8', source: 'vlastní',
+    note: LOXONE_NOTE,
+    svg: rect(4, 11, 40, 26, 3) + rect(8, 15, 32, 18),
+  },
+  {
+    key: 'loxone_presence', name: 'Loxone senzor přítomnosti', discipline: 'loxone', code: 'L9', source: 'vlastní',
+    note: LOXONE_NOTE,
+    svg: circle(24, 24, 14) + person(24, 18),
+  },
+  {
+    key: 'loxone_motion', name: 'Loxone pohybový senzor', discipline: 'loxone', code: 'L10', source: 'vlastní',
+    note: LOXONE_NOTE,
+    svg: circle(24, 24, 14) + text(24, 24, 'PIR', 10),
+  },
+  {
+    key: 'loxone_smoke_presence', name: 'Loxone detektor kouře a přítomnosti', discipline: 'loxone', code: 'L11',
+    source: 'vlastní',
+    note: 'vlevo kouř, vpravo přítomnost osob',
+    svg: circle(24, 24, 15) + smoke(7, 16) + person(30, 19.5, 0.7),
+  },
+
   // ===== Svetla ============================================================
   {
     key: 'light_ceiling', name: 'Světelný vývod', discipline: 'lights', code: 'S1', source: 'IEC 60617',
     svg: path(cross()),
   },
   {
-    key: 'light_wall', name: 'Nástěnný světelný vývod', discipline: 'lights', code: 'S2', source: 'IEC 60617',
-    svg: path('M12 15H36' + cross()),
+    key: 'light_wall', name: 'Nástěnný světelný vývod', discipline: 'lights', code: 'S2', source: 'česká praxe',
+    note: 'oblouk přiléhá ke stěně, křížek je uvnitř',
+    svg: path('M7 7A17 17 0 0 0 41 7' + cross(24, 14.5, 5.5)),
   },
   {
     key: 'light_linear', name: 'Svítidlo (lineární)', discipline: 'lights', code: 'S3', source: 'IEC 60617',
