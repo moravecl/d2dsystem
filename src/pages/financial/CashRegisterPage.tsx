@@ -1,3 +1,4 @@
+import EmptyState from '../../components/ui/list/EmptyState';
 import { useEffect, useState, useCallback } from 'react';
 import { Plus, Wallet, TrendingUp, TrendingDown, Search, Download, CreditCard as Edit2, Trash2, ArrowUpCircle, ArrowDownCircle, FileText, Receipt, Banknote, AlertTriangle } from 'lucide-react';
 import SortControl, { sortItems, type SortDir } from '../../components/ui/SortControl';
@@ -244,25 +245,15 @@ export default function CashRegisterPage() {
 
         <div className="p-5">
           {filtered.length === 0 ? (
-            <div className="text-center py-12">
-              <Wallet className="w-10 h-10 text-slate-200 mx-auto mb-3" />
-              <p className="text-sm text-slate-400 font-medium">Pokladna je prázdná</p>
-              <div className="flex items-center justify-center gap-2 mt-3">
-                <button
-                  onClick={() => { setEditingTx(null); setDefaultType('income'); setShowModal(true); }}
-                  className="text-xs font-semibold text-emerald-400 hover:underline"
-                >
-                  Přidat příjem
-                </button>
-                <span className="text-xs text-slate-300">|</span>
-                <button
-                  onClick={() => { setEditingTx(null); setDefaultType('expense'); setShowModal(true); }}
-                  className="text-xs font-semibold text-red-400 hover:underline"
-                >
-                  Přidat výdej
-                </button>
-              </div>
-            </div>
+            <EmptyState
+              bare
+              filtered={!!search || typeFilter !== 'all'}
+              icon={Wallet}
+              emptyTitle="Pokladna je prázdná"
+              emptyHint="Příjem nebo výdej přidáte tlačítky nahoře."
+              filteredTitle="Hledání ani filtru neodpovídá žádný pohyb"
+              onReset={() => { setSearch(''); setTypeFilter('all'); }}
+            />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">

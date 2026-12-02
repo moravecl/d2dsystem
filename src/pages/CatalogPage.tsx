@@ -1,3 +1,4 @@
+import { confirmDialog } from '../lib/dialogs';
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -342,7 +343,7 @@ export default function CatalogPage() {
                 <input type="file" accept="application/json" className="hidden" onChange={importJSON} />
               </label>
               <div className="h-px bg-white/[0.06] my-1" />
-              <button onClick={() => { if (confirm('Opravdu resetovat výběr?')) projectState.resetAll(); }}
+              <button onClick={async () => { if (await confirmDialog('Opravdu resetovat výběr?')) projectState.resetAll(); }}
                 className="w-full text-left px-4 py-2.5 text-sm font-extrabold text-red-400 hover:bg-red-500/10 flex items-center gap-2.5">
                 <RotateCcw className="w-4 h-4" /> Resetovat vše
               </button>

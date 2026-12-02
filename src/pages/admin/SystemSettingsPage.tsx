@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import { Settings, Plus, Edit2, Trash2, Save, GripVertical, Wrench, Lightbulb, RotateCcw, ToggleLeft, ToggleRight, Loader2, GitBranch } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -219,7 +220,7 @@ export default function SystemSettingsPage() {
   };
 
   const handleDeleteTaskStatus = async (id: string) => {
-    if (!confirm('Opravdu smazat tento stav? To může ovlivnit existující úkoly.')) return;
+    if (!(await confirmDialog('Opravdu smazat tento stav? To může ovlivnit existující úkoly.'))) return;
     const { error } = await supabase.from('task_statuses').delete().eq('id', id);
     if (error) {
       toast('Chyba při mazání', 'error');
@@ -230,7 +231,7 @@ export default function SystemSettingsPage() {
   };
 
   const handleDeleteProjectStatus = async (id: string) => {
-    if (!confirm('Opravdu smazat tento stav? To může ovlivnit existující projekty.')) return;
+    if (!(await confirmDialog('Opravdu smazat tento stav? To může ovlivnit existující projekty.'))) return;
     const { error } = await supabase.from('project_statuses').delete().eq('id', id);
     if (error) {
       toast('Chyba při mazání', 'error');
@@ -291,7 +292,7 @@ export default function SystemSettingsPage() {
   };
 
   const handleDeleteServiceType = async (id: string) => {
-    if (!confirm('Opravdu smazat tento typ servisu?')) return;
+    if (!(await confirmDialog('Opravdu smazat tento typ servisu?'))) return;
     const { error } = await supabase.from('service_types').delete().eq('id', id);
     if (error) { toast('Chyba při mazání', 'error'); return; }
     toast('Typ servisu smazán');
@@ -337,7 +338,7 @@ export default function SystemSettingsPage() {
   };
 
   const handleDeleteActivity = async (id: string) => {
-    if (!confirm('Opravdu smazat tuto činnost?')) return;
+    if (!(await confirmDialog('Opravdu smazat tuto činnost?'))) return;
     const { error } = await supabase.from('work_activities').delete().eq('id', id);
     if (error) { toast('Chyba při mazání', 'error'); return; }
     toast('Činnost smazána');

@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Play, Square, Pencil, Trash2, FileDown, MapPin, Clock, FolderKanban, User, ArrowLeft } from 'lucide-react';
@@ -119,7 +120,7 @@ export default function MeetingDetailPage() {
   };
 
   const handleDelete = async () => {
-    if (!id || !confirm('Opravdu smazat tuto poradu?')) return;
+    if (!id || !(await confirmDialog('Opravdu smazat tuto poradu?'))) return;
     if (activeMeeting.meetingId === id) activeMeeting.stopMeeting();
     await supabase.from('meetings').delete().eq('id', id);
     toast('Porada smazána');

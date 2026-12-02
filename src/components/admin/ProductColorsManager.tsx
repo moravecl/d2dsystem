@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect } from 'react';
 import { Plus, Trash2, GripVertical } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -50,7 +51,7 @@ export default function ProductColorsManager({ productId }: Props) {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Smazat barvu? Obrázky připojené k této barvě ztratí vazbu.')) return;
+    if (!(await confirmDialog('Smazat barvu? Obrázky připojené k této barvě ztratí vazbu.'))) return;
     const { error } = await supabase.from('product_colors').delete().eq('id', id);
     if (error) { toast(error.message, 'error'); return; }
     toast('Barva smazána');

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Calendar, AlertTriangle, Clock, ChevronRight, Shield, Ticket } from 'lucide-react';
 import { useHeader } from '../../contexts/HeaderContext';
 import { supabase } from '../../lib/supabase';
@@ -28,7 +28,18 @@ const tabs = [
 export default function ServicePage() {
   const { setConfig } = useHeader();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('dashboard');
+  // Záložka je v adrese (/servis?tab=tickets), takže na ni fungují odkazy z oznámení a přežije obnovení stránky.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab') ?? '';
+  const activeTab = ['tickets', 'schedules', 'map'].includes(tabParam) ? tabParam : 'dashboard';
+  const setActiveTab = useCallback((tab: string) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (tab === 'dashboard') next.delete('tab');
+      else next.set('tab', tab);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
   const [stats, setStats] = useState<DashboardStats>({
     totalSchedules: 0, overdueSchedules: 0, upcomingSchedules: 0,
     openTickets: 0, urgentTickets: 0, expiringWarranties: 0,

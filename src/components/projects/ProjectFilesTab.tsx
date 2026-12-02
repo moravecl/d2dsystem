@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { FolderPlus, Upload, Folder, Trash2, Download, ChevronRight, Home, MoreVertical, Eye, EyeOff, Shield, Clock, CheckCircle2, XCircle, Loader2, FileText, CreditCard as Edit2, Send, History, Users, Lock, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -292,7 +293,7 @@ export default function ProjectFilesTab({ projectId }: { projectId: string }) {
       toast('Složka není prázdná. Nejdříve přesuňte nebo smažte obsah.', 'error');
       return;
     }
-    if (!confirm(`Smazat složku "${folder.name}"?`)) return;
+    if (!(await confirmDialog(`Smazat složku "${folder.name}"?`))) return;
     await supabase.from('project_folders').delete().eq('id', folder.id);
     toast('Složka smazána');
     loadData();
@@ -416,7 +417,7 @@ export default function ProjectFilesTab({ projectId }: { projectId: string }) {
   };
 
   const handleDeleteFile = async (file: ProjectFile) => {
-    if (!confirm(`Smazat soubor "${file.name}"?`)) return;
+    if (!(await confirmDialog(`Smazat soubor "${file.name}"?`))) return;
     await logAudit(file.id, 'delete', file.approval_status, '', file.name);
     await supabase.from('project_files').delete().eq('id', file.id);
     toast('Soubor smazán');

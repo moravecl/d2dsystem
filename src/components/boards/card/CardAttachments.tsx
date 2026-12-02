@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../../lib/dialogs';
 import { timeAgo } from '../../../lib/boards/filters';
 import { useRef, useState } from 'react';
 import { ExternalLink, FileText, Image as ImageIcon, Link2, Loader2, Paperclip, Trash2, Upload } from 'lucide-react';
@@ -63,7 +64,7 @@ export default function CardAttachments({ card, detail, setDetail, userId, onErr
   };
 
   const remove = async (a: Attachment) => {
-    if (!confirm(`Odebrat přílohu „${a.name}"?`)) return;
+    if (!(await confirmDialog(`Odebrat přílohu „${a.name}"?`))) return;
     setDetail(d => ({ ...d, attachments: d.attachments.filter(x => x.id !== a.id) }));
     if (card.cover_url === a.url) onSetCover(null);
     try {

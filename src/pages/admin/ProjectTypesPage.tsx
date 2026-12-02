@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, GripVertical, X, Check, Tags } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -102,7 +103,7 @@ export default function ProjectTypesPage() {
   };
 
   const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Opravdu smazat typ "${name}"? Odebere se ze všech přiřazených projektů.`)) return;
+    if (!(await confirmDialog(`Opravdu smazat typ "${name}"? Odebere se ze všech přiřazených projektů.`))) return;
     const { error } = await supabase.from('project_types').delete().eq('id', id);
     if (error) {
       toast('Chyba při mazání', 'error');

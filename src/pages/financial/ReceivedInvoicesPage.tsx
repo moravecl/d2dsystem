@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useCallback } from 'react';
 import { Plus, FileText, CheckCircle2, Clock, AlertCircle, Search, CreditCard as Edit2, Trash2, Download, Repeat as RepeatIcon, TrendingUp, CheckSquare, X } from 'lucide-react';
 import SortControl, { sortItems, type SortDir } from '../../components/ui/SortControl';
@@ -176,7 +177,7 @@ export default function ReceivedInvoicesPage() {
   };
 
   const handleDelete = async (inv: ReceivedInvoice) => {
-    if (!confirm(`Smazat fakturu ${inv.invoice_number || inv.supplier_name}?`)) return;
+    if (!(await confirmDialog(`Smazat fakturu ${inv.invoice_number || inv.supplier_name}?`))) return;
     const { error } = await supabase.from('received_invoices').delete().eq('id', inv.id);
     if (error) { toast('Chyba při mazání', 'error'); return; }
     toast('Faktura smazána');

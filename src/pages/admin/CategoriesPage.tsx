@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, X, Check, ArrowUp, ArrowDown, ChevronDown, ChevronRight } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -98,7 +99,7 @@ export default function CategoriesPage() {
  };
 
  const handleDelete = async (id: string) => {
- if (!confirm('Opravdu smazat kategorii? Smaže se i všechny položky v ní.')) return;
+ if (!(await confirmDialog('Opravdu smazat kategorii? Smaže se i všechny položky v ní.'))) return;
  const { error } = await supabase.from('categories').delete().eq('id', id);
  if (error) toast(error.message, 'error');
  else { toast('Smazáno'); load(); }
@@ -161,7 +162,7 @@ export default function CategoriesPage() {
  };
 
  const handleDeleteSub = async (id: string) => {
- if (!confirm('Opravdu smazat podkategorii?')) return;
+ if (!(await confirmDialog('Opravdu smazat podkategorii?'))) return;
  const { error } = await supabase.from('subcategories').delete().eq('id', id);
  if (error) toast(error.message, 'error');
  else { toast('Podkategorie smazána'); load(); }

@@ -1,4 +1,5 @@
 import { useRef, useCallback, useEffect } from 'react';
+import { promptDialog } from '../../lib/dialogs';
 import {
   Bold, Italic, Underline, Heading2, Heading3,
   List, ListOrdered, Image as ImageIcon, Link as LinkIcon,
@@ -69,17 +70,35 @@ export default function RichTextEditor({ value, onChange, minHeight = '400px' }:
     }
   }, []);
 
-  const insertImage = useCallback(() => {
-    const url = prompt('URL obrázku:');
+  /**
+   * Zeptá se na adresu a vrátí výběr v textu tam, kde byl. Okno s dotazem
+   * totiž editoru vezme zaměření i označený text.
+   */
+  const askUrl = useCallback(async (title: string) => {
+    const selection = window.getSelection();
+    const inEditor = !!selection && selection.rangeCount > 0 && !!editorRef.current?.contains(selection.anchorNode);
+    const range = inEditor && selection ? selection.getRangeAt(0).cloneRange() : null;
+    const url = (await promptDialog({ title, message: 'Vložte celou adresu včetně https://', placeholder: 'https://', confirmLabel: 'Vložit', required: true }))?.trim();
+    editorRef.current?.focus();
+    if (range) {
+      const restored = window.getSelection();
+      restored?.removeAllRanges();
+      restored?.addRange(range);
+    }
+    return url || null;
+  }, []);
+
+  const insertImage = useCallback(async () => {
+    const url = await askUrl('Adresa obrázku');
     if (url) {
       exec('insertHTML', `<img src="${url}" alt="" style="max-width:100%;border-radius:12px;margin:12px 0" />`);
     }
-  }, [exec]);
+  }, [exec, askUrl]);
 
-  const insertLink = useCallback(() => {
-    const url = prompt('URL odkazu:');
+  const insertLink = useCallback(async () => {
+    const url = await askUrl('Adresa odkazu');
     if (url) exec('createLink', url);
-  }, [exec]);
+  }, [exec, askUrl]);
 
   return (
     <div className="border border-white/10 rounded-2xl overflow-hidden bg-white/[0.06]">

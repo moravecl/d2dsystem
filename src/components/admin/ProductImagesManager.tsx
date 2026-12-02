@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect } from 'react';
 import { Plus, Trash2, Image as ImageIcon } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -51,7 +52,7 @@ export default function ProductImagesManager({ productId }: Props) {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Smazat obrázek?')) return;
+    if (!(await confirmDialog('Smazat obrázek?'))) return;
     const { error } = await supabase.from('product_images').delete().eq('id', id);
     if (error) { toast(error.message, 'error'); return; }
     toast('Obrázek smazán');

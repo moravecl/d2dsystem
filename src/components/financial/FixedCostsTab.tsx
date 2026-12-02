@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect, useCallback } from 'react';
 import { Plus, Pencil, Trash2, RepeatIcon, CheckCircle2, XCircle, Calendar, Tag } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -82,7 +83,7 @@ export default function FixedCostsTab() {
   useEffect(() => { load(); }, [load]);
 
   const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Smazat stálý náklad "${name}"?`)) return;
+    if (!(await confirmDialog(`Smazat stálý náklad "${name}"?`))) return;
     const { error } = await supabase.from('fixed_costs').delete().eq('id', id);
     if (error) { toast('Chyba při mazání', 'error'); return; }
     toast('Náklad smazán');

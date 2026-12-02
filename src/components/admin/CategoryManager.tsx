@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState } from 'react';
 import { Plus, Trash2, GripVertical, Save, X, Tag, Loader2, ChevronDown, ChevronRight, Pencil, Download } from 'lucide-react';
 import type { CatalogCategory, CategoryGroupDef } from '../../hooks/useCatalogCategories';
@@ -62,7 +63,7 @@ export default function CategoryManager({
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Opravdu smazat tuto kategorii?')) return;
+    if (!(await confirmDialog('Opravdu smazat tuto kategorii?'))) return;
     setBusy(true);
     await deleteCategory(id);
     setBusy(false);

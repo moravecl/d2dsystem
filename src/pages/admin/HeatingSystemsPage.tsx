@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect } from 'react';
 import { Flame, Plus, Trash2, Pencil, ChevronDown, ChevronRight, GripVertical, Check, X, Settings2, Package } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -59,7 +60,7 @@ export default function HeatingSystemsPage() {
  };
 
  const deleteSystem = async (id: string) => {
- if (!confirm('Smazat celý systém vytápění včetně všech nastavení?')) return;
+ if (!(await confirmDialog('Smazat celý systém vytápění včetně všech nastavení?'))) return;
  await supabase.from('heating_systems').delete().eq('id', id);
  load();
  };

@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { X, Upload, Trash2, RotateCcw, Redo2, Check, Plus, Pencil, Image as ImageIcon, PackagePlus, ArrowLeft, PanelRightOpen, Ruler } from 'lucide-react';
 import type { Product, Category, DesignModule, DesignPreset, ProductColor, Material, LightingNorm } from '../../types/database';
@@ -621,7 +622,7 @@ export default function FloorplanModal({
                 <Pencil className="w-2.5 h-2.5" />
               </button>
               {floors.length > 1 && (
-                <button onClick={() => { if (confirm(`Smazat "${floor.name}"?`)) project.removeFloor(floor.id); }} className="p-0.5 rounded text-slate-400 hover:text-red-500 transition" aria-label={`Smazat ${floor.name}`}>
+                <button onClick={async () => { if (await confirmDialog(`Smazat "${floor.name}"?`)) project.removeFloor(floor.id); }} className="p-0.5 rounded text-slate-400 hover:text-red-500 transition" aria-label={`Smazat ${floor.name}`}>
                   <X className="w-2.5 h-2.5" />
                 </button>
               )}
@@ -654,7 +655,7 @@ export default function FloorplanModal({
             <Upload className="w-3.5 h-3.5" />
             <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleFileUpload} />
           </label>
-          <button onClick={() => { if (activeFloor && confirm('Smazat půdorys?')) project.setFloorImage(activeFloor.id, null); }} aria-label="Smazat obrázek" className="bg-navy-800/60 border border-white/[0.08] text-slate-500 p-2 rounded-xl hover:bg-white/[0.04] transition">
+          <button onClick={async () => { if (activeFloor && await confirmDialog('Smazat půdorys?')) project.setFloorImage(activeFloor.id, null); }} aria-label="Smazat obrázek" className="bg-navy-800/60 border border-white/[0.08] text-slate-500 p-2 rounded-xl hover:bg-white/[0.04] transition">
             <Trash2 className="w-3.5 h-3.5" />
           </button>
           <button onClick={() => setMobileSidebarOpen(true)} className="lg:hidden bg-navy-800/60 border border-white/[0.08] text-slate-500 p-2 rounded-xl hover:bg-white/[0.04] transition" aria-label="Otevřít panel">

@@ -2,6 +2,8 @@ import { useEffect, useState, useCallback } from 'react';
 import { ClipboardList, Search, RefreshCw, Loader2, Calendar, Activity } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useOrganization } from '../../contexts/OrganizationContext';
+import Pagination from '../../components/ui/list/Pagination';
+import { pageInfo } from '../../lib/listState';
 
 interface AuditEntry {
  id: string;
@@ -52,6 +54,7 @@ export default function AuditLogPage() {
  const [actionFilter, setActionFilter] = useState('');
  const [entityFilter, setEntityFilter] = useState('');
  const [page, setPage] = useState(0);
+ const [total, setTotal] = useState(0);
  const PAGE_SIZE = 50;
 
  const load = useCallback(async () => {
@@ -59,19 +62,21 @@ export default function AuditLogPage() {
 
  let query = supabase
  .from('audit_log')
- .select('*')
+ .select('*', { count: 'exact' })
  .order('created_at', { ascending: false })
  .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
 
  if (actionFilter) query = query.eq('action', actionFilter);
  if (entityFilter) query = query.eq('entity_type', entityFilter);
 
- const { data, error } = await query;
+ const { data, error, count } = await query;
 
  if (error || !data) {
  setLoading(false);
  return;
  }
+
+ setTotal(count ?? 0);
 
  const userIds = [...new Set(data.map(e => e.user_id))];
  const { data: profiles } = await supabase
@@ -233,22 +238,9 @@ export default function AuditLogPage() {
  </div>
  )}
 
- {entries.length === PAGE_SIZE && (
- <div className="px-5 py-3.5 border-t border-white/[0.06] flex items-center justify-between">
- <button
- onClick={() => setPage(p => Math.max(0, p - 1))}
- disabled={page === 0}
- className="px-4 py-1.5 text-xs font-semibold text-slate-400 border border-white/10 rounded-lg hover:bg-white/[0.04] disabled:opacity-40 transition"
- >
- Předchozí
- </button>
- <span className="text-xs text-slate-400">Strana {page + 1}</span>
- <button
- onClick={() => setPage(p => p + 1)}
- className="px-4 py-1.5 text-xs font-semibold text-slate-400 border border-white/10 rounded-lg hover:bg-white/[0.04] transition"
- >
- Další
- </button>
+ {total > 0 && (
+ <div className="px-5 py-3.5 border-t border-white/[0.06]">
+ <Pagination info={pageInfo(total, page + 1, PAGE_SIZE)} onPage={(next) => setPage(next - 1)} unit="záznamů" />
  </div>
  )}
  </div>

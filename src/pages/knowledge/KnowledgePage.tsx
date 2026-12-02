@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useMemo } from 'react';
 import {
   BookOpen, Plus, Search, FileText, Download, Trash2,
@@ -120,7 +121,7 @@ export default function KnowledgePage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Opravdu smazat tento soubor?')) return;
+    if (!(await confirmDialog('Opravdu smazat tento soubor?'))) return;
     const { error } = await supabase.from('knowledge_files').delete().eq('id', id);
     if (error) { toast('Chyba při mazání', 'error'); return; }
     toast('Soubor smazán');
@@ -659,7 +660,7 @@ function CategoryManagerModal({ categories: initial, onClose, onSaved }: { categ
   };
 
   const deleteCategory = async (id: string) => {
-    if (!confirm('Smazat kategorii?')) return;
+    if (!(await confirmDialog('Smazat kategorii?'))) return;
     await supabase.from('knowledge_categories').update({ is_active: false }).eq('id', id);
     setCategories(prev => prev.filter(c => c.id !== id));
     onSaved();

@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { Plus, CheckCircle2, Clock, XCircle, AlertTriangle, CreditCard as Edit2, Trash2, ThumbsUp, ThumbsDown, FileText, ChevronDown, ChevronUp, Download, Search, Package, Lock, User, ArrowLeft } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -219,7 +220,7 @@ export default function VicepraceTab({ projectId, profiles = [] }: Props) {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Smazat vícepráce včetně položek?')) return;
+    if (!(await confirmDialog('Smazat vícepráce včetně položek?'))) return;
     await supabase.from('viceprace').delete().eq('id', id);
     toast('Smazáno');
     loadData();

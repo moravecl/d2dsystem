@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlignLeft, Archive, CalendarClock, CheckCircle2, CheckSquare, Circle, Clock, Copy, FolderKanban, Image as ImageIcon,
@@ -313,7 +314,7 @@ export default function CardModal({ card, board, lists, labels, members, userId,
                   <button onClick={() => ops.archive()} className={sideBtn}><Archive className="h-4 w-4" /> Archivovat</button>
                 )}
                 {(card.is_archived || card.is_template || !board) && (
-                  <button onClick={() => { if (confirm('Kartu trvale smazat? Tuto akci nelze vrátit.')) ops.remove(); }} className={`${sideBtn} text-red-300 hover:bg-red-400/20`}>
+                  <button onClick={async () => { if (await confirmDialog('Kartu trvale smazat? Tuto akci nelze vrátit.')) ops.remove(); }} className={`${sideBtn} text-red-300 hover:bg-red-400/20`}>
                     <Trash2 className="h-4 w-4" /> Smazat
                   </button>
                 )}

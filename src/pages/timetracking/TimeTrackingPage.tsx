@@ -9,6 +9,8 @@ import { useTimer } from '../../contexts/TimerContext';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
 import Modal from '../../components/ui/Modal';
+import { fetchAllRows } from '../../lib/fetchAll';
+import { runUndoable, withoutPendingUndo } from '../../lib/undoableAction';
 import type { Profile } from '../../types/database';
 
 interface TimeEntry {
@@ -31,7 +33,12 @@ export default function TimeTrackingPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const timer = useTimer();
+  // Posledních 20 záznamů pro přehled dole; týden a součty se načítají zvlášť,
+  // aby nezávisely na tom, kolik záznamů se vešlo do jednoho dotazu.
   const [entries, setEntries] = useState<TimeEntry[]>([]);
+  const [weekEntries, setWeekEntries] = useState<TimeEntry[]>([]);
+  const [totals, setTotals] = useState({ all: 0, billable: 0 });
+  const [dataVersion, setDataVersion] = useState(0);
   const [, setProfiles] = useState<Profile[]>([]);
   const [projects, setProjects] = useState<ProjectRef[]>([]);
   const [_tasks, setTasks] = useState<TaskRef[]>([]);
@@ -58,13 +65,22 @@ export default function TimeTrackingPage() {
   }, [setConfig]);
 
   const loadData = useCallback(async () => {
-    const [entriesRes, profilesRes, projectsRes, tasksRes] = await Promise.all([
-      supabase.from('time_entries').select('*').order('date', { ascending: false }).order('created_at', { ascending: false }).limit(200),
+    const [entriesRes, profilesRes, projectsRes, tasksRes, totalsRes] = await Promise.all([
+      supabase.from('time_entries').select('*').order('date', { ascending: false }).order('created_at', { ascending: false }).limit(20),
       supabase.from('profiles').select('*'),
       supabase.from('projects').select('id, project_name').neq('status', 'cancelled'),
       supabase.from('tasks').select('id, title, project_id').neq('status', 'done'),
+      // Součty ze všech záznamů, ne jen z posledních pár set: jen dva lehké sloupce, po částech.
+      fetchAllRows<{ id: string; duration_minutes: number; billable: boolean }>((from, to) => supabase
+        .from('time_entries').select('id, duration_minutes, billable').order('date', { ascending: false }).order('id').range(from, to)),
     ]);
-    setEntries((entriesRes.data || []) as TimeEntry[]);
+    const counted = withoutPendingUndo('time_entries', totalsRes.data);
+    setTotals({
+      all: counted.reduce((sum, e) => sum + e.duration_minutes, 0),
+      billable: counted.filter((e) => e.billable).reduce((sum, e) => sum + e.duration_minutes, 0),
+    });
+    setDataVersion((version) => version + 1);
+    setEntries(withoutPendingUndo('time_entries', (entriesRes.data || []) as TimeEntry[]));
     setProfiles((profilesRes.data || []) as Profile[]);
     setProjects((projectsRes.data || []) as ProjectRef[]);
     setTasks((tasksRes.data || []) as TaskRef[]);
@@ -96,14 +112,28 @@ export default function TimeTrackingPage() {
     return projects.find(p => p.id === id)?.project_name || '';
   };
 
-  const weekEntries = entries.filter(e => {
-    const d = e.date;
-    return d >= fmt(weekDates[0]) && d <= fmt(weekDates[6]);
-  });
+  const weekFrom = fmt(weekDates[0]);
+  const weekTo = fmt(weekDates[6]);
+
+  // Záznamy zobrazeného týdne se ptají přímo databáze, takže fungují i u starých týdnů.
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from('time_entries')
+      .select('*')
+      .gte('date', weekFrom)
+      .lte('date', weekTo)
+      .order('date')
+      .order('created_at')
+      .then(({ data }) => {
+        if (!cancelled) setWeekEntries(withoutPendingUndo('time_entries', (data || []) as TimeEntry[]));
+      });
+    return () => { cancelled = true; };
+  }, [weekFrom, weekTo, dataVersion]);
 
   const totalWeekMinutes = weekEntries.reduce((s, e) => s + e.duration_minutes, 0);
-  const totalAllMinutes = entries.reduce((s, e) => s + e.duration_minutes, 0);
-  const billableMinutes = entries.filter(e => e.billable).reduce((s, e) => s + e.duration_minutes, 0);
+  const totalAllMinutes = totals.all;
+  const billableMinutes = totals.billable;
 
   const stopTimer = async () => {
     await timer.stop();
@@ -127,10 +157,19 @@ export default function TimeTrackingPage() {
     loadData();
   };
 
-  const handleDelete = async (id: string) => {
-    await supabase.from('time_entries').delete().eq('id', id);
-    toast('Záznam smazán');
-    loadData();
+  const handleDelete = (id: string) => {
+    runUndoable({
+      message: 'Záznam času smazán',
+      key: `time_entries:${id}`,
+      apply: () => {
+        setEntries((prev) => prev.filter((e) => e.id !== id));
+        setWeekEntries((prev) => prev.filter((e) => e.id !== id));
+      },
+      revert: () => { void loadData(); },
+      commit: () => supabase.from('time_entries').delete().eq('id', id),
+      onCommitted: () => { void loadData(); },
+      onError: () => toast('Záznam se nepodařilo smazat', 'error'),
+    });
   };
 
   const fmtH = (min: number) => `${Math.floor(min / 60)}h ${min % 60}m`;
@@ -276,10 +315,13 @@ export default function TimeTrackingPage() {
                     <div key={e.id} className="group relative text-[10px] bg-blue-500/20 text-blue-300 rounded px-1.5 py-1 font-medium truncate cursor-pointer hover:bg-blue-500/30 transition">
                       {fmtH(e.duration_minutes)} - {getProjectName(e.project_id)}
                       <button
+                        type="button"
                         onClick={() => handleDelete(e.id)}
-                        className="absolute right-0.5 top-0.5 opacity-0 group-hover:opacity-100 p-0.5 rounded bg-red-500/10 text-red-400 transition"
+                        aria-label="Smazat záznam"
+                        title="Smazat záznam"
+                        className="absolute right-0.5 top-0.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-0.5 rounded bg-red-500/10 text-red-400 transition"
                       >
-                        <Clock className="w-2.5 h-2.5" />
+                        <Trash2 className="w-2.5 h-2.5" />
                       </button>
                     </div>
                   ))}

@@ -1,3 +1,4 @@
+import { runUndoable } from '../../../lib/undoableAction';
 import { timeAgo } from '../../../lib/boards/filters';
 import { useState } from 'react';
 import { Activity as ActivityIcon, MessageSquare, Send } from 'lucide-react';
@@ -48,10 +49,14 @@ export default function CardComments({ cardId, detail, setDetail, members, userI
     try { await api.updateComment(c.id, body); } catch (e) { onError((e as Error).message); }
   };
 
-  const remove = async (c: CardComment) => {
-    if (!confirm('Smazat komentář?')) return;
-    setDetail(d => ({ ...d, comments: d.comments.filter(x => x.id !== c.id) }));
-    try { await api.deleteComment(c.id); } catch (e) { onError((e as Error).message); }
+  const remove = (c: CardComment) => {
+    runUndoable({
+      message: 'Komentář smazán',
+      apply: () => setDetail(d => ({ ...d, comments: d.comments.filter(x => x.id !== c.id) })),
+      revert: () => setDetail(d => (d.comments.some(x => x.id === c.id) ? d : { ...d, comments: [...d.comments, c] })),
+      commit: () => api.deleteComment(c.id),
+      onError: (e) => onError((e as Error).message),
+    });
   };
 
   type Row = { kind: 'comment'; at: string; c: CardComment } | { kind: 'activity'; at: string; a: CardDetail['activity'][number] };

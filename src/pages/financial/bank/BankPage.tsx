@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../../lib/dialogs';
 import { useState, useEffect, useCallback } from 'react';
 import {
   Plus, Upload, Search, TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight,
@@ -75,7 +76,7 @@ export default function BankPage() {
   useEffect(() => { loadData(); }, [loadData]);
 
   const deleteTx = async (id: string) => {
-    if (!confirm('Smazat tento pohyb?')) return;
+    if (!(await confirmDialog('Smazat tento pohyb?'))) return;
     await supabase.from('bank_transaction_matches').delete().eq('transaction_id', id);
     await supabase.from('bank_transactions').delete().eq('id', id);
     setTransactions(t => t.filter(x => x.id !== id));

@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useCallback } from 'react';
 import { Plus, Pencil, Trash2, Save, X, ShieldAlert, Cpu, Volume2, Cable, Package, Loader2, Move, Keyboard, Radio, Tag } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -369,7 +370,7 @@ export default function EpsCatalogPage() {
   }, [organizationId, tab, catalog, toast]);
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Opravdu smazat?')) return;
+    if (!(await confirmDialog('Opravdu smazat?'))) return;
     const { error } = await supabase.from(TABLE_NAME[tab]!).delete().eq('id', id);
     if (error) toast(error.message, 'error');
     else { toast('Smazáno', 'success'); catalog.reload(); }

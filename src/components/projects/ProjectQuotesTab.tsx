@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect, useCallback } from 'react';
 import {
   FileText, Plus, Clock, User as UserIcon, MessageSquare, GitBranch,
@@ -155,7 +156,7 @@ export default function ProjectQuotesTab({ projectId, profiles, onNewQuote, onOp
       toast('Tato nabídka je napojena na aktivní zakázku. Nejprve ji odpojte z realizace.', 'error');
       return;
     }
-    if (!confirm(`Smazat nabídku ${quote.quote_number}?`)) return;
+    if (!(await confirmDialog(`Smazat nabídku ${quote.quote_number}?`))) return;
     const { error } = await supabase.from('project_quotes').delete().eq('id', quote.id);
     if (error) {
       toast('Chyba', 'error');

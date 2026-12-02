@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useState, useEffect, useCallback } from 'react';
 import { Camera, Plus, Trash2, Image, Filter } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -60,7 +61,7 @@ export default function ProjectPhotosTab({ projectId }: { projectId: string }) {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Smazat foto?')) return;
+    if (!(await confirmDialog('Smazat foto?'))) return;
     await supabase.from('project_photos').delete().eq('id', id);
     toast('Foto smazáno');
     load();

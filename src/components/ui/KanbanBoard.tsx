@@ -1,3 +1,4 @@
+import { alertDialog, confirmDialog } from '../../lib/dialogs';
 import { useState, useRef, type ReactNode, type DragEvent } from 'react';
 import { Plus, X, Pencil, Check } from 'lucide-react';
 import type { KanbanColumn } from '../../hooks/useKanbanColumns';
@@ -170,12 +171,12 @@ export default function KanbanBoard<T>({
                         <Pencil className="w-3 h-3" />
                       </button>
                       <button
-                        onClick={() => {
+                        onClick={async () => {
                           if (colItems.length > 0) {
-                            alert(`Nelze smazat sloupec "${col.label}" - obsahuje ${colItems.length} položek. Nejprve je přesuňte.`);
+                            await alertDialog(`Nelze smazat sloupec "${col.label}" - obsahuje ${colItems.length} položek. Nejprve je přesuňte.`);
                             return;
                           }
-                          if (confirm(`Smazat sloupec "${col.label}"?`)) onRemoveColumn?.(col.id);
+                          if (await confirmDialog(`Smazat sloupec "${col.label}"?`)) onRemoveColumn?.(col.id);
                         }}
                         className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-white/[0.06] transition"
                       >

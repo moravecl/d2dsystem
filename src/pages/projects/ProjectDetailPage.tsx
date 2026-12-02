@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { CreditCard as EditIcon, Calendar, Plus, Trash2 } from 'lucide-react';
@@ -976,7 +977,7 @@ export default function ProjectDetailPage() {
   };
 
   const handleDelete = async () => {
-    if (!id || !confirm(`Zrušit projekt „${project?.project_name || ''}"?\n\nProjekt se přesune do Archivu jako zrušený. Jeho data zůstanou zachována.`)) return;
+    if (!id || !(await confirmDialog(`Zrušit projekt „${project?.project_name || ''}"?\n\nProjekt se přesune do Archivu jako zrušený. Jeho data zůstanou zachována.`))) return;
     setSaving(true);
     const { error } = await supabase
       .from('projects')
@@ -996,8 +997,12 @@ export default function ProjectDetailPage() {
 
   const handlePermanentDelete = async () => {
     if (!id || !isAdmin) return;
-    if (!confirm('TRVALE smazat projekt a VŠECHNA jeho data? Tuto akci nelze vrátit!')) return;
-    if (!confirm('Jste si opravdu jisti? Všechny nabídky, zakázky, soubory a záznamy budou nenávratně ztraceny.')) return;
+    if (!(await confirmDialog({
+      title: 'Trvale smazat projekt a všechna jeho data?',
+      message: 'Všechny nabídky, zakázky, soubory a záznamy budou nenávratně ztraceny. Tuto akci nelze vrátit.',
+      confirmLabel: 'Trvale smazat',
+      tone: 'danger',
+    }))) return;
     setSaving(true);
 
     const { data: jobRows } = await supabase.from('jobs').select('id').eq('project_id', id);

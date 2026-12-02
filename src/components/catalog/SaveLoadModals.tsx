@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import { X, Trash2, FolderOpen, Clock, CheckCircle2, Send, FileEdit } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -254,7 +255,7 @@ export function LoadModal({ open, onClose, onLoad }: LoadModalProps) {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Opravdu smazat?')) return;
+    if (!(await confirmDialog('Opravdu smazat?'))) return;
     await supabase.from('projects').delete().eq('id', id);
     toast('Smazáno');
     loadList();

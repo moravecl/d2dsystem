@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -211,9 +212,13 @@ export default function MailboxPage() {
         .eq('id', project.client_id)
         .maybeSingle();
       if (client && !client.email) {
-        const ok = confirm(
-          `Uložit adresu ${selected.from_email} ke klientovi ${client.name || ''}? `
-          + 'Příště se e-maily z této adresy přiřadí automaticky.');
+        const ok = await confirmDialog({
+          title: 'Uložit adresu ke klientovi?',
+          message: `Adresa ${selected.from_email} se uloží ke klientovi ${client.name || ''}. `
+            + 'Příště se e-maily z této adresy přiřadí automaticky.',
+          confirmLabel: 'Uložit adresu',
+          cancelLabel: 'Neukládat',
+        });
         if (ok) {
           await supabase.from('clients').update({ email: selected.from_email }).eq('id', client.id);
         }
@@ -242,7 +247,7 @@ export default function MailboxPage() {
 
   const handleDelete = async () => {
     if (!selected) return;
-    if (!confirm('Smazat tento e-mail? Zpráva zůstane ve vaší schránce, zmizí jen ze systému.')) return;
+    if (!(await confirmDialog('Smazat tento e-mail? Zpráva zůstane ve vaší schránce, zmizí jen ze systému.'))) return;
     const { error } = await supabase.from('emails').delete().eq('id', selected.id);
     if (error) { toast('Smazání se nepodařilo', 'error'); return; }
     setEmails((prev) => prev.filter((e) => e.id !== selected.id));

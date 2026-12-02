@@ -1,11 +1,17 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Plus, Search, MapPin, FolderKanban, Calendar,
+  Plus, MapPin, FolderKanban, Calendar,
   ChevronDown, MoreHorizontal, ExternalLink, CheckSquare,
-  FileText, Receipt, Wrench, X,
+  FileText, Receipt, Wrench,
 } from 'lucide-react';
-import SortControl, { sortItems, type SortDir } from '../../components/ui/SortControl';
+import SortControl, { sortItems } from '../../components/ui/SortControl';
+import ListToolbar, { FilterChips } from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { fetchAllRows } from '../../lib/fetchAll';
+import { formatSort, paginate, parseSort, toggleInList, type FilterSchema } from '../../lib/listState';
 import LoadError from '../../components/ui/LoadError';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useToast } from '../../components/ui/Toast';
@@ -86,6 +92,19 @@ const SAVED_VIEWS = [
   { key: 'thisweek', label: 'Tento týden' },
 ];
 
+/** Filtry seznamu uložené v adrese stránky (např. /projekty?stav=quote&termin=overdue). */
+const PROJECT_FILTERS = {
+  q: { type: 'string' },
+  stav: { type: 'list' },
+  typ: { type: 'list' },
+  osoba: { type: 'list' },
+  termin: { type: 'string' },
+  pohled: { type: 'string' },
+  razeni: { type: 'string' },
+} satisfies FilterSchema;
+const NOT_FILTERS: (keyof typeof PROJECT_FILTERS)[] = ['razeni'];
+const PAGE_SIZE = 50;
+
 const EXPAND_QUICK_ACTIONS = [
   { label: 'Otevřít', icon: ExternalLink, tab: '' },
   { label: 'Úkoly', icon: CheckSquare, tab: 'tasks' },
@@ -135,20 +154,12 @@ export default function ProjectsListPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
-  const [search, setSearch] = useState('');
-  const [statusFilters, setStatusFilters] = useState<string[]>([]);
-  const [typeFilters, setTypeFilters] = useState<string[]>([]);
-  const [personFilters, setPersonFilters] = useState<string[]>([]);
-  const [deadlineFilter, setDeadlineFilter] = useState('');
-  const [savedView, setSavedView] = useState('');
-
-  const [sortKey, setSortKey] = useState('updated_at');
-  const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const list = useListState(PROJECT_FILTERS, { remember: 'projekty', notFilters: NOT_FILTERS });
+  const { q: search, stav: statusFilters, typ: typeFilters, osoba: personFilters, termin: deadlineFilter, pohled: savedView } = list.values;
+  const { key: sortKey, dir: sortDir } = parseSort(list.values.razeni, 'updated_at', 'desc');
   const [expandedRowId, setExpandedRowId] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [showPersonFilter, setShowPersonFilter] = useState(false);
-  const personFilterRef = useRef<HTMLDivElement>(null);
 
   const [form, setForm] = useState({
     project_name: '',
@@ -164,25 +175,26 @@ export default function ProjectsListPage() {
   });
 
   const loadData = useCallback(async () => {
+    // Projekty, klienti a přiřazení typů po částech, aby seznam nekončil na tisícím řádku.
     const [projectsRes, profilesRes, clientsRes, typesRes, typeAssignmentsRes, templatesRes] = await Promise.all([
-      supabase.from('projects').select('id, project_name, client_name, client_id, status, address, deadline, responsible_user_id, created_at, updated_at').not('status', 'in', '("completed","cancelled")').order('updated_at', { ascending: false }),
+      fetchAllRows<ProjectRow>((from, to) => supabase.from('projects').select('id, project_name, client_name, client_id, status, address, deadline, responsible_user_id, created_at, updated_at').not('status', 'in', '("completed","cancelled")').order('updated_at', { ascending: false }).order('id').range(from, to)),
       supabase.from('profiles').select('*'),
-      supabase.from('clients').select('*').eq('is_active', true).order('name'),
+      fetchAllRows<Client>((from, to) => supabase.from('clients').select('*').eq('is_active', true).order('name').order('id').range(from, to)),
       supabase.from('project_types').select('id, name, color, is_active').order('sort_order'),
-      supabase.from('project_project_types').select('project_id, project_type_id'),
+      fetchAllRows<{ project_id: string; project_type_id: string }>((from, to) => supabase.from('project_project_types').select('project_id, project_type_id').order('project_id').order('project_type_id').range(from, to)),
       supabase.from('project_templates').select('id, name, description, default_status').eq('is_active', true).order('name'),
     ]);
     const assignmentMap: Record<string, string[]> = {};
-    for (const a of (typeAssignmentsRes.data || [])) {
+    for (const a of typeAssignmentsRes.data) {
       if (!assignmentMap[a.project_id]) assignmentMap[a.project_id] = [];
       assignmentMap[a.project_id].push(a.project_type_id);
     }
     // Chyba načtení není prázdný seznam – uživatel dostane možnost zkusit to znovu.
     setLoadError(!!projectsRes.error);
-    const rows = (projectsRes.data || []).map((p: ProjectRow) => ({ ...p, type_ids: assignmentMap[p.id] || [] }));
+    const rows = projectsRes.data.map((p) => ({ ...p, type_ids: assignmentMap[p.id] || [] }));
     setProjects(rows as ProjectRow[]);
     setProfiles((profilesRes.data || []) as Profile[]);
-    setClients((clientsRes.data || []) as Client[]);
+    setClients(clientsRes.data);
     setProjectTypes((typesRes.data || []) as ProjectType[]);
     setTemplates((templatesRes.data || []) as ProjectTemplate[]);
     setLoading(false);
@@ -206,16 +218,6 @@ export default function ProjectsListPage() {
       },
     });
   }, [setConfig, planLimits.canAddProject]);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (personFilterRef.current && !personFilterRef.current.contains(e.target as Node)) {
-        setShowPersonFilter(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
   const handleCreate = async () => {
     if (!form.project_name || !user) {
@@ -355,45 +357,16 @@ export default function ProjectsListPage() {
     }
   };
 
+  // Pohled je hotová kombinace filtrů; ruční filtr ho vypne a naopak.
   const applySavedView = (viewKey: string) => {
-    setSavedView(viewKey === savedView ? '' : viewKey);
-    setStatusFilters([]);
-    setTypeFilters([]);
-    setPersonFilters([]);
-    setDeadlineFilter('');
-    setSearch('');
+    list.set({ pohled: viewKey === savedView ? '' : viewKey, stav: [], typ: [], osoba: [], termin: '', q: '' });
   };
-
-  const toggleStatus = (key: string) => {
-    setSavedView('');
-    setStatusFilters(prev => prev.includes(key) ? prev.filter(s => s !== key) : [...prev, key]);
-  };
-
-  const toggleType = (id: string) => {
-    setSavedView('');
-    setTypeFilters(prev => prev.includes(id) ? prev.filter(t => t !== id) : [...prev, id]);
-  };
-
-  const togglePerson = (id: string) => {
-    setSavedView('');
-    setPersonFilters(prev => prev.includes(id) ? prev.filter(p => p !== id) : [...prev, id]);
-  };
-
-  const toggleDeadline = (key: string) => {
-    setSavedView('');
-    setDeadlineFilter(prev => prev === key ? '' : key);
-  };
-
-  const clearAllFilters = () => {
-    setSearch('');
-    setStatusFilters([]);
-    setTypeFilters([]);
-    setPersonFilters([]);
-    setDeadlineFilter('');
-    setSavedView('');
-  };
-
-  const hasActiveFilters = !!(search || statusFilters.length > 0 || typeFilters.length > 0 || personFilters.length > 0 || deadlineFilter || savedView);
+  const toggleStatus = (key: string) => list.set({ pohled: '', stav: toggleInList(statusFilters, key) });
+  const toggleType = (id: string) => list.set({ pohled: '', typ: toggleInList(typeFilters, id) });
+  const togglePerson = (id: string) => list.set({ pohled: '', osoba: toggleInList(personFilters, id) });
+  const toggleDeadline = (key: string) => list.set({ pohled: '', termin: deadlineFilter === key ? '' : key });
+  const clearAllFilters = list.reset;
+  const hasActiveFilters = list.activeCount > 0;
 
   const getProfileName = (userId: string | null) => {
     if (!userId) return '';
@@ -470,6 +443,9 @@ export default function ProjectsListPage() {
     sortDir
   );
 
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
+  const moreFiltersCount = [statusFilters, typeFilters, personFilters].filter((f) => f.length > 0).length + (deadlineFilter ? 1 : 0);
+
   const activeCount = projects.filter(p => p.status === 'in_progress').length;
   const thisMonthCount = projects.filter(p => {
     const d = new Date(p.created_at);
@@ -490,123 +466,57 @@ export default function ProjectsListPage() {
         <StatCard label="Po termínu" value={overdueCount} accent={overdueCount > 0 ? 'red' : undefined} />
       </div>
 
-      <div data-tour="projects-filter" className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-4 space-y-3">
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Hledat název / klient / adresa…"
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setSavedView(''); }}
-              className="w-full pl-10 pr-4 py-2.5 text-sm border border-white/10 rounded-xl bg-white/[0.04] text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition"
-            />
-          </div>
+      <ListToolbar
+        tourId="projects-filter"
+        search={{ value: search, onChange: (value) => list.set({ q: value, pohled: '' }), placeholder: 'Hledat název / klient / adresa…' }}
+        activeCount={list.activeCount}
+        onReset={clearAllFilters}
+        moreCount={moreFiltersCount}
+        right={(
           <SortControl
             options={projectSortOptions}
             sortKey={sortKey}
             sortDir={sortDir}
-            onChange={(k, d) => { setSortKey(k); setSortDir(d); }}
+            onChange={(k, d) => list.set({ razeni: k === 'updated_at' && d === 'desc' ? '' : formatSort(k, d) })}
           />
-        </div>
-
-        <div className="flex flex-wrap gap-1.5 items-center">
-          <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mr-1">Stav:</span>
-          {STATUS_OPTIONS.map(s => (
-            <button
-              key={s.key}
-              onClick={() => toggleStatus(s.key)}
-              className={`px-2.5 py-1 text-xs font-medium rounded-lg border transition-all ${
-                statusFilters.includes(s.key)
-                  ? STATUS_CHIP_COLORS[s.key]
-                  : 'border-white/10 text-slate-400 hover:text-slate-200 hover:border-white/20 bg-transparent'
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-
-        {projectTypes.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 items-center">
-            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mr-1">Typ:</span>
-            {projectTypes.map(t => (
-              <button
-                key={t.id}
-                onClick={() => toggleType(t.id)}
-                className={`px-2.5 py-1 text-xs font-medium rounded-lg border transition-all ${
-                  typeFilters.includes(t.id)
-                    ? 'bg-blue-500/20 text-blue-300 border-blue-500/40'
-                    : 'border-white/10 text-slate-400 hover:text-slate-200 hover:border-white/20 bg-transparent'
-                }`}
-              >
-                {t.name}
-              </button>
-            ))}
-          </div>
         )}
-
-        <div className="flex flex-wrap gap-1.5 items-center">
-          <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mr-1">Termín:</span>
-          {DEADLINE_OPTIONS.map(d => (
-            <button
-              key={d.key}
-              onClick={() => toggleDeadline(d.key)}
-              className={`px-2.5 py-1 text-xs font-medium rounded-lg border transition-all ${
-                deadlineFilter === d.key
-                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                  : 'border-white/10 text-slate-400 hover:text-slate-200 hover:border-white/20 bg-transparent'
-              }`}
-            >
-              {d.label}
-            </button>
-          ))}
-
-          {uniquePersonIds.length > 0 && (
-            <div className="relative" ref={personFilterRef}>
-              <button
-                onClick={() => setShowPersonFilter(v => !v)}
-                className={`px-2.5 py-1 text-xs font-medium rounded-lg border transition-all flex items-center gap-1.5 ${
-                  personFilters.length > 0
-                    ? 'bg-blue-500/20 text-blue-300 border-blue-500/40'
-                    : 'border-white/10 text-slate-400 hover:text-slate-200 hover:border-white/20 bg-transparent'
-                }`}
-              >
-                Osoba
-                {personFilters.length > 0 && (
-                  <span className="bg-blue-500/40 text-blue-200 rounded px-1 text-[10px]">{personFilters.length}</span>
-                )}
-                <ChevronDown className="w-3 h-3" />
-              </button>
-              {showPersonFilter && (
-                <div className="absolute top-full left-0 mt-1 z-30 bg-navy-800 border border-white/10 rounded-xl shadow-2xl p-1 min-w-[180px]">
-                  {uniquePersonIds.map(id => (
-                    <button
-                      key={id}
-                      onClick={() => togglePerson(id)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-xs rounded-lg transition-colors ${
-                        personFilters.includes(id) ? 'bg-blue-500/20 text-blue-300' : 'text-slate-300 hover:bg-white/[0.06]'
-                      }`}
-                    >
-                      <div className="w-5 h-5 rounded-full bg-gradient-to-br from-blue-500/30 to-cyan-500/30 flex items-center justify-center text-[9px] font-bold text-blue-300 shrink-0">
-                        {getProfileInitials(id)}
-                      </div>
-                      <span className="truncate">{getProfileName(id)}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-wrap gap-1.5 items-center pt-2 border-t border-white/[0.06]">
-          <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mr-1">Pohled:</span>
+        more={(
+          <>
+            <FilterChips
+              label="Stav"
+              options={STATUS_OPTIONS.map((o) => ({ ...o, activeClass: STATUS_CHIP_COLORS[o.key] }))}
+              selected={statusFilters}
+              onToggle={toggleStatus}
+            />
+            <FilterChips
+              label="Typ"
+              options={projectTypes.map((t) => ({ key: t.id, label: t.name }))}
+              selected={typeFilters}
+              onToggle={toggleType}
+            />
+            <FilterChips
+              label="Termín"
+              options={DEADLINE_OPTIONS.map((o) => ({ ...o, activeClass: 'bg-amber-500/20 text-amber-300 border-amber-500/40' }))}
+              selected={deadlineFilter ? [deadlineFilter] : []}
+              onToggle={toggleDeadline}
+            />
+            <FilterChips
+              label="Osoba"
+              options={uniquePersonIds.map((id) => ({ key: id, label: getProfileName(id) || 'Bez jména' }))}
+              selected={personFilters}
+              onToggle={togglePerson}
+            />
+          </>
+        )}
+      >
+        <div className="flex items-center gap-1.5 overflow-x-auto max-w-full" role="group" aria-label="Pohled">
           {SAVED_VIEWS.map(v => (
             <button
               key={v.key}
+              type="button"
+              aria-pressed={savedView === v.key}
               onClick={() => applySavedView(v.key)}
-              className={`px-2.5 py-1 text-xs font-medium rounded-lg border transition-all ${
+              className={`px-3 py-2.5 text-sm font-medium rounded-xl border transition-all whitespace-nowrap ${
                 savedView === v.key
                   ? 'bg-slate-600/60 text-white border-slate-500/50'
                   : 'border-white/10 text-slate-400 hover:text-slate-200 hover:border-white/20 bg-transparent'
@@ -615,17 +525,8 @@ export default function ProjectsListPage() {
               {v.label}
             </button>
           ))}
-          {hasActiveFilters && (
-            <button
-              onClick={clearAllFilters}
-              className="ml-auto flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg text-slate-400 hover:text-white border border-white/10 hover:border-white/20 bg-transparent transition-all"
-            >
-              <X className="w-3 h-3" />
-              Vyčistit
-            </button>
-          )}
         </div>
-      </div>
+      </ListToolbar>
 
       {loading ? (
         <div className="space-y-px">
@@ -638,9 +539,11 @@ export default function ProjectsListPage() {
           <LoadError what="projekty" onRetry={() => { setLoading(true); loadData(); }} />
         </div>
       ) : (
+        <>
         <TableView
-          projects={filtered}
+          projects={paged.items}
           filtersActive={hasActiveFilters}
+          onResetFilters={clearAllFilters}
           profiles={profiles}
           projectTypes={projectTypes}
           expandedRowId={expandedRowId}
@@ -649,6 +552,8 @@ export default function ProjectsListPage() {
           getProfileInitials={getProfileInitials}
           navigate={navigate}
         />
+        <Pagination info={paged} onPage={list.setPage} unit={paged.total === 1 ? 'projekt' : paged.total >= 2 && paged.total <= 4 ? 'projekty' : 'projektů'} />
+        </>
       )}
 
       <Modal
@@ -762,6 +667,7 @@ function StatCard({ label, value, accent }: { label: string; value: number; acce
 function TableView({
   projects,
   filtersActive,
+  onResetFilters,
   profiles: _profiles,
   projectTypes,
   expandedRowId,
@@ -772,6 +678,7 @@ function TableView({
 }: {
   projects: ProjectRow[];
   filtersActive: boolean;
+  onResetFilters: () => void;
   profiles: Profile[];
   projectTypes: ProjectType[];
   expandedRowId: string | null;
@@ -784,17 +691,14 @@ function TableView({
 
   if (projects.length === 0) {
     return (
-      <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-16 text-center">
-        <div className="w-14 h-14 rounded-2xl bg-white/[0.04] flex items-center justify-center mx-auto mb-4">
-          <FolderKanban className="w-7 h-7 text-slate-500" />
-        </div>
-        <p className="text-sm font-medium text-slate-400">
-          {filtersActive ? 'Hledání ani filtrům neodpovídá žádný projekt' : 'Zatím tu nejsou žádné projekty'}
-        </p>
-        <p className="text-xs text-slate-500 mt-1">
-          {filtersActive ? 'Zkuste upravit hledání nebo zrušit filtry.' : 'Nový projekt založíte tlačítkem vpravo nahoře.'}
-        </p>
-      </div>
+      <EmptyState
+        filtered={filtersActive}
+        icon={FolderKanban}
+        emptyTitle="Zatím tu nejsou žádné projekty"
+        emptyHint="Nový projekt založíte tlačítkem vpravo nahoře."
+        filteredTitle="Hledání ani filtrům neodpovídá žádný projekt"
+        onReset={onResetFilters}
+      />
     );
   }
 

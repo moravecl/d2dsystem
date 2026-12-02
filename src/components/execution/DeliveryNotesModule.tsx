@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useCallback, useEffect, useState } from 'react';
 import { Truck, Plus, Printer, Loader2, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -157,7 +158,7 @@ export default function DeliveryNotesModule({ projectId, jobId, onChanged }: Pro
   };
 
   const handleDelete = async (note: DeliveryNote) => {
-    if (!confirm(`Stornovat dodací list ${note.number}? Materiál se uvolní pro nový dodací list.`)) return;
+    if (!(await confirmDialog(`Stornovat dodací list ${note.number}? Materiál se uvolní pro nový dodací list.`))) return;
     // uvolnit material, pak smazat (polozky spadnou pres FK CASCADE)
     await supabase.from('job_material_entries')
       .update({ delivery_note_id: null })

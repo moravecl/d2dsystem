@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, Columns3, Filter, Loader2, Lock, MoreHorizontal, Search, X } from 'lucide-react';
@@ -179,10 +180,10 @@ export default function BoardPage() {
 
   // Sloupec hlavní nástěnky je stav úkolu: základní stavy zůstávají a ostatní jdou schovat jen prázdné,
   // jinak by úkoly z projektů zmizely z nástěnky.
-  const archiveList = (l: BoardList) => {
+  const archiveList = async (l: BoardList) => {
     if (l.status_key === 'todo' || l.status_key === 'done') { onInfo(`Sloupec „${l.name}" je základní stav úkolů a archivovat nejde.`); return; }
     if (l.status_key && b.cards.some(c => c.list_id === l.id)) { onInfo('Nejdřív přesuň karty do jiného sloupce — sloupec se stavem úkolu jde archivovat jen prázdný.'); return; }
-    if (confirm(`Archivovat sloupec „${l.name}"? Najdeš ho v Menu → Archiv.`)) b.patchList(l.id, { is_archived: true });
+    if (await confirmDialog(`Archivovat sloupec „${l.name}"? Najdeš ho v Menu → Archiv.`)) b.patchList(l.id, { is_archived: true });
   };
 
   const toggleIn = (key: 'labelIds' | 'memberIds', id: string) =>

@@ -139,11 +139,6 @@ export default function ExecutionPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-white">Realizace</h1>
-        <p className="text-sm text-slate-500 mt-1">Přehled zakázek a jejich stavu</p>
-      </div>
-
       {!loading && projects.length > 0 && (
         <ExecutionStatsBar projects={projects} />
       )}

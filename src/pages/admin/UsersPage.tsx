@@ -1,3 +1,4 @@
+import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useCallback } from 'react';
 import { sanitizeHtml } from '../../lib/sanitize';
 import { Users, ShieldCheck, ShieldOff, Eye, ChevronDown, ChevronUp, KeyRound, CreditCard as Edit, UserPlus, Trash2, Loader2, RefreshCw, Mail, Crown, Shield, Wrench, User, AlertTriangle, Plus, Copy, Lock, EyeOff, Save, X, Check, ChevronRight, Search, Phone, MapPin, Cake, Briefcase, Clock, Palmtree, Calendar, FileText, Send, CheckCircle, Archive, PenTool } from 'lucide-react';
@@ -377,7 +378,7 @@ export default function UsersPage() {
       toast('Nemůžete odebrat sebe z organizace.', 'error');
       return;
     }
-    if (!confirm('Opravdu odebrat tohoto člena?')) return;
+    if (!(await confirmDialog('Opravdu odebrat tohoto člena?'))) return;
     setRemovingMember(memberId);
 
     const { error } = await supabase.from('organization_members').delete().eq('id', memberId);
@@ -396,7 +397,7 @@ export default function UsersPage() {
       toast('Systémové role nelze smazat', 'error');
       return;
     }
-    if (!confirm(`Opravdu smazat roli "${role.name}"?`)) return;
+    if (!(await confirmDialog(`Opravdu smazat roli "${role.name}"?`))) return;
     setDeletingRole(role.id);
     const { error } = await supabase.from('custom_roles').delete().eq('id', role.id);
     if (error) {
@@ -1041,7 +1042,7 @@ function TeamTab({
   };
 
   const handleDeleteContract = async (contractId: string) => {
-    if (!confirm('Opravdu smazat tuto smlouvu?')) return;
+    if (!(await confirmDialog('Opravdu smazat tuto smlouvu?'))) return;
     const { error } = await supabase.from('employee_contracts').delete().eq('id', contractId);
     if (error) {
       toast('Chyba při mazání', 'error');
