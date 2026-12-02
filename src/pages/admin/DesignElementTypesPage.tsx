@@ -8,6 +8,7 @@ import type { DesignElementType } from '../../types/designElements';
 import { ELEMENT_CATEGORIES, getCategoryName } from '../../types/designElements';
 import { renderPinIcon, FLOORPLAN_ICONS, ICON_CATEGORIES, addCustomIcon, getCustomIcons, updateCustomIcon, removeCustomIcon } from '../../components/catalog/floorplan/iconLibrary';
 import ElementTypeGlyph from '../../components/editor/ElementTypeGlyph';
+import MarkPricingInfo from '../../components/boq/MarkPricingInfo';
 import { disciplineName, disciplineOf, legendCodeOf, symbolForType } from '../../lib/designDisciplines';
 import { useCategoryColors } from '../../hooks/useCategoryColors';
 
@@ -31,6 +32,7 @@ export default function DesignElementTypesPage() {
   const [showForm, setShowForm] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const editingType = useMemo(() => (editId ? types.find((t) => t.id === editId) ?? null : null), [editId, types]);
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [showIconPicker, setShowIconPicker] = useState(false);
@@ -416,7 +418,7 @@ export default function DesignElementTypesPage() {
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={closeForm} />
-          <div className="relative bg-navy-900 rounded-2xl border border-white/10 shadow-2xl w-full max-w-lg">
+          <div className="relative bg-navy-900 rounded-2xl border border-white/10 shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col">
             <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
               <h2 className="text-lg font-bold text-white">
                 {editId ? 'Upravit značku' : 'Nová značka'}
@@ -426,7 +428,7 @@ export default function DesignElementTypesPage() {
               </button>
             </div>
 
-            <div className="p-6 space-y-4">
+            <div className="p-6 space-y-4 overflow-y-auto">
               {symbolForType({ slug: form.slug.trim().toLowerCase(), symbol_key: null }) && (
                 <div className="rounded-xl border border-blue-500/20 bg-blue-500/10 px-3 py-2 text-xs text-blue-200">
                   Tento typ má v návrháři kreslenou značku z knihovny. Ikona níže se použije jen jako záloha.
@@ -813,6 +815,8 @@ export default function DesignElementTypesPage() {
                   className="w-full px-3 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/30"
                 />
               </div>
+
+              {editingType && <MarkPricingInfo type={editingType} />}
             </div>
 
             <div className="flex justify-end gap-3 px-6 py-4 border-t border-white/10">

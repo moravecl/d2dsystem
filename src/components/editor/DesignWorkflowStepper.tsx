@@ -1,4 +1,4 @@
-import { Check, AlertCircle, ClipboardList, FileText, Layers, Package } from 'lucide-react';
+import { Check, AlertCircle, FileText, Layers, Package } from 'lucide-react';
 
 export type WorkflowStep = 'design' | 'assign' | 'summary' | 'quote';
 
@@ -9,11 +9,14 @@ interface StepConfig {
   icon: typeof Layers;
 }
 
+/**
+ * Od faze 2 ma pruvodce tri kroky. Krok 'summary' zustava v typu kvuli
+ * starsim mistum, ale v pruvodci se nezobrazuje (kontrola je soucasti vykazu).
+ */
 const STEPS: StepConfig[] = [
-  { id: 'design', label: 'Návrh', description: 'Rozmístění značek', icon: Layers },
-  { id: 'assign', label: 'Přiřazení', description: 'Výběr produktů', icon: Package },
-  { id: 'summary', label: 'Souhrn', description: 'Kontrola a prezentace', icon: ClipboardList },
-  { id: 'quote', label: 'Nabídka', description: 'Cenová kalkulace', icon: FileText },
+  { id: 'design', label: 'Značky', description: 'Rozmístění značek v půdorysu', icon: Layers },
+  { id: 'assign', label: 'Výkaz', description: 'Produkty, doplňky a ceny', icon: Package },
+  { id: 'quote', label: 'Nabídka', description: 'Hotové nabídky projektu', icon: FileText },
 ];
 
 interface Props {
@@ -21,7 +24,6 @@ interface Props {
   onStepClick: (step: WorkflowStep) => void;
   completedSteps: Set<WorkflowStep>;
   unassignedCount?: number;
-  warningCount?: number;
   canProceed: Record<WorkflowStep, boolean>;
   compact?: boolean;
 }
@@ -31,7 +33,6 @@ export default function DesignWorkflowStepper({
   onStepClick,
   completedSteps,
   unassignedCount = 0,
-  warningCount = 0,
   canProceed,
   compact = false,
 }: Props) {
@@ -45,7 +46,6 @@ export default function DesignWorkflowStepper({
         const isPast = index < currentIndex;
         const canClick = canProceed[step.id] || isCompleted || isPast;
         const showUnassigned = step.id === 'assign' && unassignedCount > 0 && !isCompleted;
-        const showWarning = step.id === 'summary' && warningCount > 0 && !isCompleted;
         const Icon = step.icon;
 
         return (
@@ -86,12 +86,6 @@ export default function DesignWorkflowStepper({
                 <span className={`flex items-center gap-0.5 ${compact ? 'px-1 py-0.5 text-[9px]' : 'px-1.5 py-0.5 text-[10px]'} rounded-full bg-amber-500/20 text-amber-400 font-semibold`}>
                   <AlertCircle className={`${compact ? 'w-2.5 h-2.5' : 'w-3 h-3'}`} />
                   {unassignedCount}
-                </span>
-              )}
-              {showWarning && (
-                <span className={`flex items-center gap-0.5 ${compact ? 'px-1 py-0.5 text-[9px]' : 'px-1.5 py-0.5 text-[10px]'} rounded-full bg-amber-500/20 text-amber-400 font-semibold`}>
-                  <AlertCircle className={`${compact ? 'w-2.5 h-2.5' : 'w-3 h-3'}`} />
-                  {warningCount}
                 </span>
               )}
             </button>

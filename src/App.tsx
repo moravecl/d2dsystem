@@ -73,7 +73,7 @@ const CatalogPage = lazyPage(() => import('./pages/CatalogPage'));
 const ExecutionPage = lazyPage(() => import('./pages/ExecutionPage'));
 const SubcontractorsPage = lazyPage(() => import('./pages/subcontractors/SubcontractorsPage'));
 const DesignEditorPage = lazyPage(() => import('./pages/projects/DesignEditorPage'));
-const ProductAssignmentPage = lazyPage(() => import('./pages/projects/ProductAssignmentPage'));
+const DesignBoqPage = lazyPage(() => import('./pages/projects/DesignBoqPage'));
 const FvDesignerPage = lazyPage(() => import('./pages/projects/FvDesignerPage'));
 const AdminDashboard = lazyPage(() => import('./pages/admin/AdminDashboard'));
 const CategoriesPage = lazyPage(() => import('./pages/admin/CategoriesPage'));
@@ -154,6 +154,7 @@ const InquiryFormsPage = lazyPage(() => import('./pages/admin/InquiryFormsPage')
 const DesignElementTypesPage = lazyPage(() => import('./pages/admin/DesignElementTypesPage'));
 const CompatibilityPage = lazyPage(() => import('./pages/admin/CompatibilityPage'));
 const DesignSeriesLinksPage = lazyPage(() => import('./pages/admin/DesignSeriesLinksPage'));
+const PricingRulesPage = lazyPage(() => import('./pages/admin/PricingRulesPage'));
 const LeadsPage = lazyPage(() => import('./pages/leads/LeadsPage'));
 const EventsPage = lazyPage(() => import('./pages/events/EventsPage'));
 const MeetingsPage = lazyPage(() => import('./pages/meetings/MeetingsPage'));
@@ -237,7 +238,7 @@ export default function App() {
               <Route path="/archiv" element={<ArchivePage />} />
               <Route path="/projekty/:id" element={<ProjectDetailPage />} />
               <Route path="/projekty/:id/navrh" element={<DesignEditorPage />} />
-              <Route path="/projekty/:id/prirazeni" element={<ProductAssignmentPage />} />
+              <Route path="/projekty/:id/prirazeni" element={<DesignBoqPage />} />
               <Route path="/projekty/:id/fv-navrh" element={<FvDesignerPage />} />
               <Route path="/projekty/:id/kamerovy-system" element={<CameraDesignerPage />} />
               <Route path="/projekty/:id/kamerovy-system/kalkulace" element={<CameraQuotePage />} />
@@ -316,6 +317,7 @@ export default function App() {
               <Route path="designer-config" element={<Navigate to="/admin/design-element-types" replace />} />
               <Route path="compatibility" element={<CompatibilityPage />} />
               <Route path="design-series-links" element={<DesignSeriesLinksPage />} />
+              <Route path="pricing-rules" element={<PricingRulesPage />} />
               <Route path="project-types" element={<ProjectTypesPage />} />
               <Route path="custom-fields" element={<CustomFieldsPage />} />
               <Route path="project-templates" element={<ProjectTemplatesPage />} />

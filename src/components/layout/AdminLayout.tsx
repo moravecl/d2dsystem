@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { LayoutGrid, Package, Puzzle, Settings, ArrowLeft, LogOut, Users, Lightbulb, Cable, Flame, Menu, X, FileText, Building2, Sliders, Receipt, Mail, FileCode, CreditCard, Shield, ClipboardList, Tags, Sun, Zap, Settings2, FolderOpen, PanelLeft, Camera, FileCheck, ShieldAlert, Shapes, Link2, GitMerge, ChevronDown, Layers, FormInput, Boxes, BellRing, Calculator, DatabaseBackup } from 'lucide-react';
+import { LayoutGrid, Package, Puzzle, Settings, ArrowLeft, LogOut, Users, Lightbulb, Cable, Flame, Menu, X, FileText, Building2, Sliders, Receipt, Mail, FileCode, CreditCard, Shield, ClipboardList, Tags, Sun, Zap, Settings2, FolderOpen, PanelLeft, Camera, FileCheck, ShieldAlert, Shapes, Link2, GitMerge, ChevronDown, Layers, FormInput, Boxes, BellRing, Calculator, DatabaseBackup, ListPlus } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import TourManager from '../tour/TourManager';
 
@@ -33,8 +33,9 @@ const NAV_GROUPS = [
       { to: '/admin/design-modules', icon: Puzzle, label: 'Design moduly' },
       { to: '/admin/presets', icon: Settings, label: 'Presety' },
       { to: '/admin/design-element-types', icon: Shapes, label: 'Schematické značky' },
-      { to: '/admin/compatibility', icon: Link2, label: 'Kompatibilita prvků' },
-      { to: '/admin/design-series-links', icon: GitMerge, label: 'Mapování des. řad' },
+      { to: '/admin/compatibility', icon: Link2, label: 'Nabízené produkty' },
+      { to: '/admin/design-series-links', icon: GitMerge, label: 'Designové řady' },
+      { to: '/admin/pricing-rules', icon: ListPlus, label: 'Pravidla doplňků' },
     ],
   },
   {

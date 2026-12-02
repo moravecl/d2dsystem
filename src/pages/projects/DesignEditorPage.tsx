@@ -48,7 +48,7 @@ import { useMountingGroups } from '../../hooks/useMountingGroups';
 import type { MountingOrientation, ProjectDesignElement } from '../../types/designElements';
 import MountingGroupModal from '../../components/editor/MountingGroupModal';
 import MountingGroupEditModal from '../../components/editor/MountingGroupEditModal';
-import { createFloor, fetchDesignSnapshot, isNewFormatVersion, onFloors, restoreDesignSnapshot, saveDesignFloors, snapshotElements, toStoredFloors, uploadFloorImage } from '../../lib/projectFloors';
+import { createFloor, fetchDesignSnapshot, isNewFormatVersion, onFloors, restoreDesignSnapshot, saveDesignFloors, snapshotContents, toStoredFloors, uploadFloorImage } from '../../lib/projectFloors';
 import type { DesignFormat } from '../../lib/projectFloors';
 import type { ImportedFloorPage } from '../../lib/floorImport';
 import { countByDiscipline, inkColor } from '../../lib/designDisciplines';
@@ -158,6 +158,7 @@ export default function DesignEditorPage() {
     productKindMap,
     assignProduct,
     resolveForElement,
+    refetch: refetchAssignments,
   } = useProductAssignments(id);
 
   const [quotesCount, setQuotesCount] = useState(0);
@@ -210,6 +211,7 @@ export default function DesignEditorPage() {
     updateSlot: updateMountingSlot,
     disbandGroup,
     removeElementFromSlot,
+    refetch: refetchMountingGroups,
   } = useMountingGroups(id, { scope: 'all' });
 
   const designMountingGroups = useMemo(
@@ -230,11 +232,8 @@ export default function DesignEditorPage() {
       elementsWithoutRoom,
       elementsInGroup: elementsInGroupSet.size,
       elementsOutsideGroup: designElements.length - elementsInGroupSet.size,
-      unassignedCount: workflow.unassignedCount,
-      assignedCount: workflow.assignedCount,
-      inheritedCount: workflow.inheritedCount,
     };
-  }, [designElements, designMountingGroups, workflow]);
+  }, [designElements, designMountingGroups]);
 
   const [projectLoaded, setProjectLoaded] = useState(false);
   const projectLoadedRef = useRef(false);
@@ -1269,7 +1268,8 @@ export default function DesignEditorPage() {
       setActiveElementId(null);
       setSelectedElementIds(new Set());
       setVersionDrawerOpen(false);
-      await Promise.all([loadDesign(), refetchDesignElements()]);
+      // Verze obsahuje i přiřazení produktů a vícerámečky, proto se načtou znovu.
+      await Promise.all([loadDesign(), refetchDesignElements(), refetchAssignments(), refetchMountingGroups()]);
       toast(`Verze V${version.version_number} je obnovená`, 'success');
     } finally {
       setVersionBusy(false);
@@ -1500,15 +1500,14 @@ export default function DesignEditorPage() {
       {designElements.length > 0 && (
         <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-white/10 shrink-0">
           <span className="text-[11px] text-slate-400">
-            {workflow.unassignedCount > 0
-              ? `Bez produktu: ${workflow.unassignedCount} z ${designElements.length}`
-              : 'Všechny značky mají produkt'}
+            {designElements.length} {designElements.length === 1 ? 'značka' : designElements.length < 5 ? 'značky' : 'značek'} v půdorysu
           </span>
           <button
             onClick={() => void leaveTo(`/projekty/${id}/prirazeni`)}
+            title="Produkty, doplňky, ceny a vytvoření nabídky"
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-extrabold bg-emerald-600 text-white hover:bg-emerald-700 transition"
           >
-            Přiřazení produktů
+            Výkaz a nabídka
           </button>
         </div>
       )}
@@ -1688,7 +1687,7 @@ export default function DesignEditorPage() {
         <div className="flex-1" />
 
         {/* Průvodce kroky se na užších oknech skrývá, aby zbylo místo na záložky pater;
-            k přiřazení produktů vede i tlačítko nad výkresem a v pravém panelu. */}
+            k výkazu vede i tlačítko nad výkresem a v pravém panelu. */}
         {!readOnly && (
           <div className="shrink-0 hidden 2xl:block">
             <DesignWorkflowStepper
@@ -1699,7 +1698,6 @@ export default function DesignEditorPage() {
                 else if (step === 'quote') void leaveTo(`/projekty/${id}?tab=quotes`);
               }}
               completedSteps={workflow.completedSteps}
-              unassignedCount={workflow.unassignedCount}
               canProceed={workflow.canProceed}
             />
           </div>
@@ -2403,14 +2401,20 @@ export default function DesignEditorPage() {
           if (!isNewFormatVersion(v.selection_data)) {
             return <span className="text-[9px] font-extrabold text-amber-300">původní návrhář, nejde obnovit</span>;
           }
+          const contents = snapshotContents(v.selection_data);
           return (
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-[9px] font-extrabold text-blue-400">
-                {plural(snapshotElements(v.selection_data).length, 'značka', 'značky', 'značek')}
+                {plural(contents.elements, 'značka', 'značky', 'značek')}
               </span>
               <span className="text-[9px] font-extrabold text-emerald-400">
                 {plural(floorCount, 'patro', 'patra', 'pater')}
               </span>
+              {contents.assignments !== null && (
+                <span className="text-[9px] font-extrabold text-slate-400" title="Obnovou se vrátí i produkty, vícerámečky a nastavení výkazu">
+                  včetně výkazu
+                </span>
+              )}
             </div>
           );
         }}

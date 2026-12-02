@@ -38,8 +38,8 @@ const STEP_ICONS: Record<WorkflowStep, typeof Layers> = {
 };
 
 const STEP_LABELS: Record<WorkflowStep, string> = {
-  design: 'Návrh',
-  assign: 'Přiřazení',
+  design: 'Značky',
+  assign: 'Výkaz',
   summary: 'Souhrn',
   quote: 'Nabídka',
 };
@@ -66,7 +66,7 @@ function DesignStepContext({ stats }: { stats: WorkflowContextStats }) {
   return (
     <div className="flex flex-wrap items-center gap-2 mt-2">
       {stats.totalElements !== undefined && stats.totalElements > 0 && (
-        <ContextStatBadge icon={Layers} value={stats.totalElements} label="prvků" color="blue" />
+        <ContextStatBadge icon={Layers} value={stats.totalElements} label="značek" color="blue" />
       )}
       {stats.elementsWithoutRoom !== undefined && stats.elementsWithoutRoom > 0 && (
         <ContextStatBadge icon={MapPin} value={stats.elementsWithoutRoom} label="bez místnosti" color="amber" />
@@ -143,7 +143,7 @@ export default function WorkflowCtaBanner({
       <div className={`flex items-center gap-3 ${variant === 'compact' ? 'px-3 py-2' : 'px-4 py-3'} rounded-xl bg-emerald-500/10 border border-emerald-500/20`}>
         <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0" />
         <span className={`${variant === 'compact' ? 'text-xs' : 'text-sm'} font-medium text-emerald-300`}>
-          Workflow dokončen - všechny kroky jsou kompletní
+          Hotovo, projekt má nabídku
         </span>
       </div>
     );
