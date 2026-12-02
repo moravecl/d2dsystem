@@ -1,10 +1,15 @@
 import { confirmDialog } from '../../lib/dialogs';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CalendarDays, Plus, MapPin, Clock, Users as UsersIcon,
-  Filter, Search, Pencil, Trash2, FolderKanban, ChevronDown,
+  Pencil, Trash2, FolderKanban,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import type { FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
@@ -47,6 +52,14 @@ interface ProjectRef {
   project_name: string;
 }
 
+/** Filtry uložené v adrese stránky (např. /udalosti?typ=…&minule=1). */
+const EVENT_FILTERS = {
+  q: { type: 'string' },
+  typ: { type: 'string' },
+  minule: { type: 'boolean' },
+} satisfies FilterSchema;
+const SELECT_CLASS = 'px-3 py-2.5 text-sm font-medium rounded-xl border border-white/10 bg-white/[0.04] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 max-w-[14rem]';
+
 export default function EventsPage() {
   const { setConfig } = useHeader();
   const { user, isAdmin } = useAuth();
@@ -56,29 +69,45 @@ export default function EventsPage() {
   const [profiles, setProfiles] = useState<ProfileRef[]>([]);
   const [projects, setProjects] = useState<ProjectRef[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [filterType, setFilterType] = useState('');
-  const [showPast, setShowPast] = useState(false);
+  const list = useListState(EVENT_FILTERS, { remember: 'udalosti' });
+  const { q: search, typ: filterType, minule: showPast } = list.values;
   const [showModal, setShowModal] = useState(false);
   const [editEvent, setEditEvent] = useState<any>(null);
+  // Pořadí načítání: starší odpověď nesmí přepsat novější (přepínač „Minulé“ se mění i obnovením z paměti).
+  const loadSeq = useRef(0);
 
-  useEffect(() => { setConfig({ breadcrumbs: [{ label: 'Události' }] }); }, [setConfig]);
+  const openNew = useCallback(() => { setEditEvent(null); setShowModal(true); }, []);
+
+  useEffect(() => {
+    setConfig({
+      breadcrumbs: [{ label: 'Události' }],
+      primaryAction: { label: 'Nová událost', icon: <Plus className="w-4 h-4" />, onClick: openNew },
+    });
+  }, [setConfig, openNew]);
 
   const load = async () => {
+    const seq = ++loadSeq.current;
     const today = new Date().toISOString().split('T')[0];
-    let q = supabase.from('events').select('*').order('start_date', { ascending: true });
-    if (!showPast) q = q.gte('start_date', today);
 
+    // Po částech: s minulými událostmi může seznam přesáhnout tisíc řádků.
     const [evRes, etRes, profRes, projRes] = await Promise.all([
-      q,
+      fetchAllRows<EventRow>((from, to) => {
+        let q = supabase.from('events').select('*')
+          .order('start_date', { ascending: true })
+          .order('start_time', { ascending: true, nullsFirst: true })
+          .order('id');
+        if (!showPast) q = q.gte('start_date', today);
+        return q.range(from, to);
+      }),
       supabase.from('event_types').select('id, name, color').eq('is_active', true).order('sort_order'),
       supabase.from('profiles').select('id, display_name, email'),
-      supabase.from('projects').select('id, project_name'),
+      fetchAllRows<ProjectRef>((from, to) => supabase.from('projects').select('id, project_name').order('id').range(from, to)),
     ]);
-    setEvents((evRes.data || []) as EventRow[]);
+    if (seq !== loadSeq.current) return;
+    setEvents(evRes.data);
     setEventTypes((etRes.data || []) as EventType[]);
     setProfiles((profRes.data || []) as ProfileRef[]);
-    setProjects((projRes.data || []) as ProjectRef[]);
+    setProjects(projRes.data);
     setLoading(false);
   };
 
@@ -153,44 +182,45 @@ export default function EventsPage() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-3 flex-1 min-w-0">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Hledat události..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50" />
-          </div>
-          <div className="relative">
-            <select value={filterType} onChange={e => setFilterType(e.target.value)}
-              className="appearance-none pl-8 pr-8 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50">
-              <option value="">Všechny typy</option>
-              {eventTypes.map(et => <option key={et.id} value={et.id}>{et.name}</option>)}
-            </select>
-            <Filter className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-          </div>
-          <label className="flex items-center gap-2 cursor-pointer shrink-0">
-            <input type="checkbox" checked={showPast} onChange={e => setShowPast(e.target.checked)}
-              className="w-4 h-4 rounded border-white/20 text-blue-600 focus:ring-blue-500/50" />
-            <span className="text-sm text-slate-400">Zobrazit minulé</span>
-          </label>
-        </div>
-        <button onClick={() => { setEditEvent(null); setShowModal(true); }}
-          className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition shadow-lg shadow-blue-500/20">
-          <Plus className="w-4 h-4" /> Nová událost
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat název, místo nebo popis…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+      >
+        <select
+          value={filterType}
+          onChange={e => list.set({ typ: e.target.value })}
+          aria-label="Typ události"
+          className={SELECT_CLASS}
+        >
+          <option value="" className="bg-navy-800">Všechny typy</option>
+          {eventTypes.map(et => <option key={et.id} value={et.id} className="bg-navy-800">{et.name}</option>)}
+        </select>
+        <button
+          type="button"
+          aria-pressed={showPast}
+          onClick={() => list.set({ minule: !showPast })}
+          title="Zobrazit i proběhlé události"
+          className={`px-3 py-2.5 text-sm font-medium rounded-xl border transition-all ${
+            showPast
+              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+              : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'
+          }`}
+        >
+          Minulé
         </button>
-      </div>
+      </ListToolbar>
 
       {sortedDates.length === 0 ? (
-        <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-16 text-center">
-          <CalendarDays className="w-12 h-12 text-slate-600 mx-auto mb-4" />
-          <h3 className="text-lg font-semibold text-slate-400 mb-1">Žádné události</h3>
-          <p className="text-sm text-slate-500 mb-4">Vytvořte první událost pro váš tým</p>
-          <button onClick={() => { setEditEvent(null); setShowModal(true); }}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition">
-            <Plus className="w-4 h-4" /> Nová událost
-          </button>
-        </div>
+        <EmptyState
+          filtered={!!(search || filterType)}
+          icon={CalendarDays}
+          emptyTitle={showPast ? 'Zatím tu nejsou žádné události' : 'Žádné nadcházející události'}
+          emptyHint="Vytvořte první událost pro váš tým."
+          filteredTitle="Hledání ani filtru neodpovídá žádná událost"
+          onReset={list.reset}
+          action={{ label: 'Nová událost', onClick: openNew }}
+        />
       ) : (
         <div className="space-y-6">
           {sortedDates.map(date => (

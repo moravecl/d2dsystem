@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { useFvCatalog } from '../../hooks/useFvCatalog';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import { useToast } from '../../components/ui/Toast';
+import EmptyState from '../../components/ui/list/EmptyState';
 import { useSubsidyPrograms } from '../../hooks/useSubsidyPrograms';
 import type { SubsidyProgram } from '../../hooks/useSubsidyPrograms';
 import type { FvPanel, FvInverter, FvBattery, FvWallbox, FvAccessory, FvRoofTile, FvHook, FvRailProfile, FvClamp, FvLaborRate } from '../../hooks/useFvCatalog';
@@ -633,11 +634,14 @@ export default function FvCatalogPage() {
  <Loader2 className="w-6 h-6 animate-spin text-orange-500"/>
  </div>
  ) : items.length === 0 && !adding ? (
- <div className="text-center py-12 text-slate-400">
- <Sun className="w-12 h-12 mx-auto mb-3 opacity-20"/>
- <div className="font-extrabold">Žádné položky</div>
- <div className="text-sm mt-1">Klikněte na "Přidat"pro první položku.</div>
- </div>
+ <EmptyState
+ filtered={false}
+ icon={Sun}
+ emptyTitle="V této části katalogu zatím nic není"
+ emptyHint="První položku přidáte tlačítkem „Přidat“."
+ action={{ label: 'Přidat první položku', onClick: startAdd }}
+ filteredTitle="Hledání neodpovídá žádná položka"
+ />
  ) : (
  <div className="space-y-2">
  {items.map(item => (

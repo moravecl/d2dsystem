@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, X, Check, Zap, Droplets, Flame, Wind, Package, Wrench } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
+import EmptyState from '../../components/ui/list/EmptyState';
 import type { Material } from '../../types/database';
 
 type Trade = Material['trade'];
@@ -342,10 +343,16 @@ export default function MaterialsPage() {
             })}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={activeType === 'fitting' ? 7 : 6} className="p-8 text-center text-slate-500 font-extrabold">
-                  {activeType === 'fitting'
-                    ? 'Žádné tvarovky v tomto oboru'
-                    : 'Žádné materiály v tomto oboru'}
+                <td colSpan={activeType === 'fitting' ? 7 : 6}>
+                  <EmptyState
+                    bare
+                    filtered={false}
+                    icon={Package}
+                    emptyTitle={activeType === 'fitting' ? 'V tomto oboru zatím nejsou žádné tvarovky' : 'V tomto oboru zatím nejsou žádné materiály'}
+                    emptyHint="První položku přidáte tlačítkem „Přidat materiál“."
+                    action={{ label: 'Přidat materiál', onClick: openNew }}
+                    filteredTitle="Hledání neodpovídá žádný materiál"
+                  />
                 </td>
               </tr>
             )}

@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Plus, Package, AlertTriangle, ArrowDownToLine, ArrowUpFromLine, Search, CreditCard as Edit2, Trash2, Download, RefreshCw, Loader2, X, ScanLine, Printer, GitMerge } from 'lucide-react';
-import SortControl, { sortItems, type SortDir } from '../../components/ui/SortControl';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Plus, Package, AlertTriangle, ArrowDownToLine, ArrowUpFromLine, CreditCard as Edit2, Trash2, Download, RefreshCw, Loader2, ScanLine, Printer, GitMerge } from 'lucide-react';
+import SortControl, { sortItems } from '../../components/ui/SortControl';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
@@ -14,11 +14,28 @@ import QuickMovementModal from '../../components/warehouse/QuickMovementModal';
 import DuplicateMergeModal from '../../components/warehouse/DuplicateMergeModal';
 import { foldText } from '../../lib/textFold';
 import { fetchAllRows } from '../../lib/fetchAll';
-import { pageInfo } from '../../lib/listState';
+import { formatSort, pageInfo, paginate, parseSort, PAGE_PARAM, type FilterSchema } from '../../lib/listState';
 import Pagination from '../../components/ui/list/Pagination';
+import ListToolbar, { FilterChips } from '../../components/ui/list/ListToolbar';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
 
 /** Kolik pohybů se ukazuje na jedné straně. */
 const MOVEMENTS_PAGE_SIZE = 50;
+/** Kolik položek skladu se ukazuje na jedné straně. */
+const ITEMS_PAGE_SIZE = 50;
+
+/** Filtry záložky Sklad uložené v adrese stránky (např. /warehouse?kategorie=…&zdroj=camera). */
+const WAREHOUSE_FILTERS = {
+  q: { type: 'string' },
+  zdroj: { type: 'string' },
+  kategorie: { type: 'string' },
+  podkategorie: { type: 'string' },
+  razeni: { type: 'string' },
+} satisfies FilterSchema;
+const NOT_FILTERS: (keyof typeof WAREHOUSE_FILTERS)[] = ['razeni'];
+const SELECT_CLASS = 'px-3 py-2.5 text-sm font-medium rounded-xl border border-white/10 bg-white/[0.04] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 max-w-[14rem]';
+const TOOL_BUTTON_CLASS = 'flex items-center gap-2 px-3 py-2.5 text-sm font-medium rounded-xl border transition';
 
 interface WarehouseItem {
   id: string;
@@ -93,7 +110,6 @@ const EPS_TABLE_LABELS: Record<string, string> = {
 };
 
 const SOURCE_FILTERS = [
-  { key: '', label: 'Vše' },
   { key: 'manual', label: 'Ruční' },
   { key: 'products', label: 'Katalog' },
   { key: 'camera', label: 'Kamery' },
@@ -124,15 +140,22 @@ export default function WarehousePage() {
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
-  const [activeTab, setActiveTab] = useState('items');
+  const [params, setParams] = useSearchParams();
+  const tabParam = params.get('tab') ?? '';
+  const activeTab = tabs.some(t => t.key === tabParam) ? tabParam : 'items';
+  // Přepnutí záložky vrací seznam na první stranu.
+  const setActiveTab = (key: string) => setParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (key === 'items') next.delete('tab'); else next.set('tab', key);
+    next.delete(PAGE_PARAM);
+    return next;
+  }, { replace: true });
+  const list = useListState(WAREHOUSE_FILTERS, { remember: 'sklad', notFilters: NOT_FILTERS });
+  const { q: search, zdroj: sourceFilter, kategorie: categoryFilter, podkategorie: subcategoryFilter } = list.values;
+  const { key: sortKey, dir: sortDir } = parseSort(list.values.razeni, 'name', 'asc');
   const [showItemModal, setShowItemModal] = useState(false);
   const [showMovModal, setShowMovModal] = useState(false);
   const [editItem, setEditItem] = useState<WarehouseItem | null>(null);
-  const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
-  const [subcategoryFilter, setSubcategoryFilter] = useState('');
-  const [sortKey, setSortKey] = useState('name');
-  const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [itemForm, setItemForm] = useState({
     name: '', sku: '', unit: 'ks', quantity: 0, min_quantity: 0,
     price_per_unit: 0, category: '', location: '',
@@ -142,14 +165,24 @@ export default function WarehousePage() {
   });
   const [showScanner, setShowScanner] = useState(false);
   const [scannedQrCode, setScannedQrCode] = useState<string | null>(null);
-  const [sourceFilter, setSourceFilter] = useState('');
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
   const [allSyncedProductIds, setAllSyncedProductIds] = useState<Set<string>>(new Set());
+
+  const openNewItem = () => {
+    setEditItem(null);
+    setItemForm({ name: '', sku: '', unit: 'ks', quantity: 0, min_quantity: 0, price_per_unit: 0, category: '', location: '' });
+    setShowItemModal(true);
+  };
 
   useEffect(() => {
     setConfig({
       breadcrumbs: [{ label: 'Sklad' }],
       primaryAction: {
+        label: 'Nová položka',
+        icon: <Plus className="w-4 h-4" />,
+        onClick: openNewItem,
+      },
+      secondaryAction: {
         label: 'Synchronizovat katalog',
         icon: <RefreshCw className="w-4 h-4" />,
         onClick: handleSync,
@@ -180,7 +213,7 @@ export default function WarehousePage() {
     // Pohyby se načítají zvlášť po stranách, až když je otevřená jejich záložka.
     const [itemsRes, projRes, prodRes, catRes, subRes] = await Promise.all([
       fetchAllRows<WarehouseItem>((from, to) => supabase.from('warehouse_items').select('*').eq('is_active', true).order('name').order('id').range(from, to)),
-      supabase.from('projects').select('id, project_name').neq('status', 'cancelled'),
+      fetchAllRows<ProjectRef>((from, to) => supabase.from('projects').select('id, project_name').neq('status', 'cancelled').order('id').range(from, to)),
       fetchAllRows<CatalogProduct>((from, to) => supabase.from('products').select('id, name, code, brand, price, category_id, subcategory_id, kind, frame_prices').eq('is_active', true).order('name').order('id').range(from, to)),
       supabase.from('categories').select('id, name, sort_order').order('sort_order'),
       supabase.from('subcategories').select('id, category_id, name, sort_order').order('sort_order'),
@@ -473,8 +506,6 @@ export default function WarehousePage() {
     }
   }
 
-  const activeFilterCount = [categoryFilter, subcategoryFilter, sourceFilter].filter(Boolean).length;
-
   const warehouseSortOptions = [
     { key: 'name', label: 'Název' },
     { key: 'quantity', label: 'Množství' },
@@ -511,6 +542,7 @@ export default function WarehousePage() {
     sortKey,
     sortDir
   );
+  const pagedItems = paginate(filteredItems, list.page, ITEMS_PAGE_SIZE);
 
   const handleSaveItem = async () => {
     if (!itemForm.name.trim()) return;
@@ -640,14 +672,14 @@ export default function WarehousePage() {
         </div>
       </div>
 
-      <div className="flex items-center justify-between px-4 py-3 rounded-xl bg-blue-500/10 border border-blue-500/20">
-        <div className="text-xs text-slate-300">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-blue-500/10 border border-blue-500/20">
+        <div className="text-xs text-slate-300 min-w-[12rem] flex-1">
           {unlinkedCatalog.length > 0 && (
             <span><span className="font-bold text-blue-400">{unlinkedCatalog.length}</span> produktů z katalogu není ve skladu. </span>
           )}
           <span className="text-slate-400">Synchronizace načte nové položky z katalogu produktů, kamer a EPS/EZS.</span>
         </div>
-        <div className="flex items-center gap-2 shrink-0 ml-4">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setShowDuplicateModal(true)}
             className="flex items-center gap-2 px-4 py-2 text-xs font-extrabold text-amber-400 bg-amber-500/10 border border-amber-500/30 hover:bg-amber-500/20 rounded-xl transition"
@@ -691,30 +723,66 @@ export default function WarehousePage() {
         <div className="p-5">
           {activeTab === 'items' && (
             <div className="space-y-4">
-              <div data-tour="warehouse-search-bar" className="flex flex-wrap items-center gap-3">
-                <div className="relative flex-1 min-w-[200px] max-w-sm">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                  <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Hledat..." className="w-full pl-10 pr-3 py-2 rounded-xl border border-white/10 bg-white/[0.06] text-white placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40" />
-                </div>
-                <select
-                  value={sourceFilter}
-                  onChange={e => setSourceFilter(e.target.value)}
-                  className={`px-3 py-2 text-sm border rounded-xl outline-none focus:ring-2 focus:ring-blue-500/40 transition ${
-                    sourceFilter ? 'bg-blue-500/10 border-blue-200 text-blue-400 font-semibold' : 'bg-white/[0.06] border-white/10 text-slate-300'
-                  }`}
-                >
-                  {SOURCE_FILTERS.map(f => (
-                    <option key={f.key} value={f.key}>{f.label}</option>
-                  ))}
-                </select>
+              <ListToolbar
+                bare
+                tourId="warehouse-search-bar"
+                search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat název, SKU nebo kategorii…' }}
+                activeCount={list.activeCount}
+                onReset={list.reset}
+                moreCount={sourceFilter ? 1 : 0}
+                more={(
+                  <FilterChips
+                    label="Zdroj"
+                    options={SOURCE_FILTERS}
+                    selected={sourceFilter ? [sourceFilter] : []}
+                    onToggle={(key) => list.set({ zdroj: sourceFilter === key ? '' : key })}
+                  />
+                )}
+                right={(
+                  <>
+                    <SortControl
+                      options={warehouseSortOptions}
+                      sortKey={sortKey}
+                      sortDir={sortDir}
+                      onChange={(k, d) => list.set({ razeni: k === 'name' && d === 'asc' ? '' : formatSort(k, d) })}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowScanner(true)}
+                      title="QR skener"
+                      aria-label="QR skener"
+                      className={`${TOOL_BUTTON_CLASS} text-emerald-400 bg-emerald-500/10 border-emerald-500/30 hover:bg-emerald-500/20`}
+                    >
+                      <ScanLine className="w-4 h-4" /> <span className="hidden lg:inline">QR skener</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/warehouse/print-qr')}
+                      title="Tisk QR kódů"
+                      aria-label="Tisk QR kódů"
+                      className={`${TOOL_BUTTON_CLASS} text-slate-300 bg-white/[0.07] border-white/10 hover:bg-white/[0.12]`}
+                    >
+                      <Printer className="w-4 h-4" /> <span className="hidden lg:inline">Tisk QR</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setMovForm({ item_id: '', project_id: '', type: 'in', quantity: 0, note: '' }); setShowMovModal(true); }}
+                      title="Zapsat skladový pohyb"
+                      aria-label="Zapsat skladový pohyb"
+                      className={`${TOOL_BUTTON_CLASS} text-slate-300 bg-white/[0.07] border-white/10 hover:bg-white/[0.12]`}
+                    >
+                      <ArrowDownToLine className="w-4 h-4" /> <span className="hidden lg:inline">Pohyb</span>
+                    </button>
+                  </>
+                )}
+              >
                 <select
                   value={categoryFilter}
-                  onChange={e => { setCategoryFilter(e.target.value); setSubcategoryFilter(''); }}
-                  className={`px-3 py-2 text-sm border rounded-xl outline-none focus:ring-2 focus:ring-blue-500/40 transition ${
-                    categoryFilter ? 'bg-blue-500/10 border-blue-200 text-blue-400 font-semibold' : 'bg-white/[0.06] border-white/10 text-slate-300'
-                  }`}
+                  onChange={e => list.set({ kategorie: e.target.value, podkategorie: '' })}
+                  aria-label="Kategorie"
+                  className={SELECT_CLASS}
                 >
-                  <option value="">Vše kategorie</option>
+                  <option value="">Všechny kategorie</option>
                   {categoryOptions.map(c => (
                     <option key={c.id} value={c.id}>{c.name} ({c.count})</option>
                   ))}
@@ -722,58 +790,30 @@ export default function WarehousePage() {
                 {subcategoryOptions.length > 0 && (
                   <select
                     value={subcategoryFilter}
-                    onChange={e => setSubcategoryFilter(e.target.value)}
-                    className={`px-3 py-2 text-sm border rounded-xl outline-none focus:ring-2 focus:ring-blue-500/40 transition ${
-                      subcategoryFilter ? 'bg-blue-500/10 border-blue-200 text-blue-400 font-semibold' : 'bg-white/[0.06] border-white/10 text-slate-300'
-                    }`}
+                    onChange={e => list.set({ podkategorie: e.target.value })}
+                    aria-label="Podkategorie"
+                    className={SELECT_CLASS}
                   >
-                    <option value="">Vše podkategorie</option>
-                    {subcategoryOptions.map(s => (
-                      <option key={s.id} value={s.id}>{s.name} ({s.count})</option>
+                    <option value="">Všechny podkategorie</option>
+                    {subcategoryOptions.map(sub => (
+                      <option key={sub.id} value={sub.id}>{sub.name} ({sub.count})</option>
                     ))}
                   </select>
                 )}
-                {activeFilterCount > 0 && (
-                  <button
-                    onClick={() => { setCategoryFilter(''); setSubcategoryFilter(''); setSourceFilter(''); }}
-                    className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-400 hover:bg-white/[0.04] rounded-xl transition"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    Zrušit filtry
-                  </button>
-                )}
-                <SortControl
-                  options={warehouseSortOptions}
-                  sortKey={sortKey}
-                  sortDir={sortDir}
-                  onChange={(k, d) => { setSortKey(k); setSortDir(d); }}
-                />
-                <div className="flex items-center gap-2 ml-auto">
-                  <button
-                    onClick={() => setShowScanner(true)}
-                    className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded-xl hover:bg-emerald-500/20 transition"
-                  >
-                    <ScanLine className="w-4 h-4" /> QR Scanner
-                  </button>
-                  <button
-                    onClick={() => navigate('/warehouse/print-qr')}
-                    className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-400 bg-white/[0.06] border border-white/10 rounded-xl hover:bg-white/[0.04] transition"
-                  >
-                    <Printer className="w-4 h-4" /> Tisk QR
-                  </button>
-                  <button onClick={() => { setMovForm({ item_id: '', project_id: '', type: 'in', quantity: 0, note: '' }); setShowMovModal(true); }} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-400 bg-white/[0.06] border border-white/10 rounded-xl hover:bg-white/[0.04] transition">
-                    <ArrowDownToLine className="w-4 h-4" /> Pohyb
-                  </button>
-                  <button onClick={() => {
-                    setEditItem(null);
-                    setItemForm({ name: '', sku: '', unit: 'ks', quantity: 0, min_quantity: 0, price_per_unit: 0, category: '', location: '' });
-                    setShowItemModal(true);
-                  }} className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-xl hover:bg-blue-700 transition">
-                    <Plus className="w-4 h-4" /> Nová položka
-                  </button>
-                </div>
-              </div>
+              </ListToolbar>
 
+              {filteredItems.length === 0 ? (
+                <EmptyState
+                  bare
+                  filtered={list.activeCount > 0}
+                  icon={Package}
+                  emptyTitle="Sklad je zatím prázdný"
+                  emptyHint="Přidejte první položku ručně, nebo načtěte položky z katalogu tlačítkem „Synchronizovat“."
+                  action={{ label: 'Přidat první položku', onClick: openNewItem }}
+                  filteredTitle="Hledání ani filtrům neodpovídá žádná položka"
+                  onReset={list.reset}
+                />
+              ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -789,7 +829,7 @@ export default function WarehousePage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/[0.06]">
-                    {filteredItems.map(item => (
+                    {pagedItems.items.map(item => (
                       <tr key={item.id} className="hover:bg-white/[0.04] transition">
                         <td className="py-3 pr-4">
                           <div className="flex items-center gap-2">
@@ -874,19 +914,27 @@ export default function WarehousePage() {
                     ))}
                   </tbody>
                 </table>
-                {filteredItems.length === 0 && (
-                  <div className="text-center py-12 text-sm text-slate-500">
-                    {activeFilterCount > 0 || search ? 'Žádné položky odpovídající filtru' : 'Žádné položky'}
-                  </div>
-                )}
               </div>
+              )}
+              <Pagination info={pagedItems} onPage={list.setPage} unit="položek" />
             </div>
           )}
 
           {activeTab === 'movements' && (
             <div className={`space-y-2 ${movementsLoading ? 'opacity-60' : ''}`}>
               {transactions.length === 0 ? (
-                <div className="text-center py-12 text-sm text-slate-500">{movementsLoading ? 'Načítám pohyby…' : 'Zatím žádné pohyby'}</div>
+                movementsLoading ? (
+                  <div className="text-center py-12 text-sm text-slate-500">Načítám pohyby…</div>
+                ) : (
+                  <EmptyState
+                    bare
+                    filtered={false}
+                    icon={ArrowDownToLine}
+                    emptyTitle="Zatím tu nejsou žádné pohyby"
+                    emptyHint="Příjem, výdej nebo korekci zapíšete na záložce Sklad tlačítkem „Pohyb“ nebo QR skenerem."
+                    filteredTitle=""
+                  />
+                )
               ) : (
                 transactions.map(t => (
                   <div key={t.id} className="flex items-center gap-4 p-3 rounded-lg hover:bg-white/[0.04] transition">
@@ -925,10 +973,14 @@ export default function WarehousePage() {
           {activeTab === 'alerts' && (
             <div className="space-y-3">
               {lowStockItems.length === 0 ? (
-                <div className="text-center py-12">
-                  <Package className="w-12 h-12 text-slate-400 mx-auto mb-3" />
-                  <p className="text-sm text-slate-500">Všechny položky mají dostatečný stav</p>
-                </div>
+                <EmptyState
+                  bare
+                  filtered={false}
+                  icon={Package}
+                  emptyTitle="Všechny položky mají dostatečný stav"
+                  emptyHint="Upozornění se objeví, když množství klesne na nastavené minimum nebo pod něj."
+                  filteredTitle=""
+                />
               ) : (
                 lowStockItems.map(item => (
                   <div key={item.id} className="flex items-center gap-4 p-4 rounded-xl bg-amber-500/10 border border-amber-200">

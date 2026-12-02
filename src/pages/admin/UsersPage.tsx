@@ -10,6 +10,12 @@ import { usePlanLimits } from '../../hooks/usePlanLimits';
 import { sendTeamInviteEmail } from '../../lib/transactionalEmail';
 import { loadQuoteCompanyInfo, type QuoteCompanyInfo } from '../../lib/quoteHeaderHtml';
 import Modal from '../../components/ui/Modal';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { paginate, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import type { Profile, Project } from '../../types/database';
 import type { CustomRole, RolePermissions, ModuleKey, DataPermissionKey } from '../../lib/permissions';
 import {
@@ -45,8 +51,10 @@ const ORG_ROLE_COLORS: Record<OrgRole, string> = {
   viewer: 'bg-white/[0.06] text-slate-500 border-white/10',
 };
 
+type UserProject = Pick<Project, 'id' | 'user_id' | 'name' | 'project_name' | 'client_name' | 'created_at'>;
+
 interface UserWithProjects extends Profile {
-  projects: Project[];
+  projects: UserProject[];
 }
 
 interface TeamMember {
@@ -85,6 +93,24 @@ const PRESET_COLORS = [
   '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6',
   '#ec4899', '#06b6d4', '#84cc16', '#f97316', '#64748b',
 ];
+
+/** Filtry seznamu uživatelů uložené v adrese stránky (např. /admin/users?q=novak&role=admin). */
+const USER_FILTERS = {
+  q: { type: 'string' },
+  role: { type: 'string' },
+} satisfies FilterSchema;
+const USERS_PAGE_SIZE = 50;
+const USER_ROLE_OPTIONS = [
+  { key: 'admin', label: 'Admin' },
+  { key: 'manager', label: 'Manažer' },
+  { key: 'employee', label: 'Zaměstnanec' },
+  { key: 'user', label: 'Uživatel' },
+];
+
+function usersUnit(count: number): string {
+  if (count === 1) return 'uživatel';
+  return count >= 2 && count <= 4 ? 'uživatelé' : 'uživatelů';
+}
 
 export default function UsersPage() {
   const [tab, setTab] = useState<Tab>('users');
@@ -129,19 +155,25 @@ export default function UsersPage() {
   const [creating, setCreating] = useState(false);
 
   const loadUsers = useCallback(async () => {
-    const { data: profiles } = await supabase
+    // Po částech, aby seznam nekončil na tisícím uživateli.
+    const { data: profiles } = await fetchAllRows<Profile>((from, to) => supabase
       .from('profiles')
       .select('*')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to));
 
-    const { data: projects } = await supabase
+    // Jen sloupce, které se tu zobrazují: řádek projektu nese i megabajtový původní návrh.
+    const { data: projects } = await fetchAllRows<UserProject>((from, to) => supabase
       .from('projects')
-      .select('*')
-      .order('created_at', { ascending: false });
+      .select('id, user_id, name, project_name, client_name, created_at')
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to));
 
-    const mapped: UserWithProjects[] = (profiles ?? []).map((p) => ({
+    const mapped: UserWithProjects[] = profiles.map((p) => ({
       ...p,
-      projects: (projects ?? []).filter((pr) => pr.user_id === p.id),
+      projects: projects.filter((pr) => pr.user_id === p.id),
     }));
     setUsers(mapped);
   }, []);
@@ -730,6 +762,21 @@ function UsersTab({
   onRefresh: () => void;
   onCreateUser: () => void;
 }) {
+  const list = useListState(USER_FILTERS, { remember: 'admin-uzivatele' });
+  const { q: search, role: roleFilter } = list.values;
+
+  const needle = search.trim().toLowerCase();
+  const filtered = users.filter((u) => {
+    // Role mimo nabídku (prázdná, neznámá) se v seznamu ukazují jako „Uživatel“.
+    if (roleFilter) {
+      const shown = u.role === 'admin' || u.role === 'manager' || u.role === 'employee' ? u.role : 'user';
+      if (shown !== roleFilter) return false;
+    }
+    if (!needle) return true;
+    return (u.display_name ?? '').toLowerCase().includes(needle) || (u.email ?? '').toLowerCase().includes(needle);
+  });
+  const paged = paginate(filtered, list.page, USERS_PAGE_SIZE);
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -745,13 +792,35 @@ function UsersTab({
         </div>
       </div>
 
-      {users.length === 0 ? (
-        <div className="bg-navy-800/60 backdrop-blur-sm border border-white/[0.08] rounded-2xl p-10 text-center">
-          <div className="text-lg font-extrabold text-white">Zatím žádní uživatelé</div>
-        </div>
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat jméno nebo e-mail…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+      >
+        <select
+          value={roleFilter}
+          onChange={(e) => list.set({ role: e.target.value })}
+          aria-label="Role"
+          className="px-3 py-2.5 text-sm font-medium rounded-xl border border-white/10 bg-white/[0.04] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50"
+        >
+          <option value="">Všechny role</option>
+          {USER_ROLE_OPTIONS.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
+        </select>
+      </ListToolbar>
+
+      {filtered.length === 0 ? (
+        <EmptyState
+          filtered={list.activeCount > 0}
+          icon={Users}
+          emptyTitle="Zatím tu nejsou žádní uživatelé"
+          emptyHint="Prvního uživatele založíte tlačítkem „Nový uživatel“."
+          action={{ label: 'Nový uživatel', onClick: onCreateUser }}
+          filteredTitle="Hledání ani filtru neodpovídá žádný uživatel"
+          onReset={list.reset}
+        />
       ) : (
         <div className="space-y-3">
-          {users.map((u) => {
+          {paged.items.map((u) => {
             const isExpanded = expandedId === u.id;
             const isSelf = u.id === currentUser?.id;
             return (
@@ -853,6 +922,8 @@ function UsersTab({
           })}
         </div>
       )}
+
+      <Pagination info={paged} onPage={list.setPage} unit={usersUnit(paged.total)} />
     </div>
   );
 }
@@ -1195,9 +1266,13 @@ function TeamTab({
       </div>
 
       {members.length === 0 ? (
-        <div className="bg-navy-800/60 backdrop-blur-sm border border-white/[0.08] rounded-2xl p-10 text-center">
-          <div className="text-lg font-extrabold text-white">Zatím žádní členové</div>
-        </div>
+        <EmptyState
+          filtered={false}
+          icon={Users}
+          emptyTitle="Tým zatím nemá žádné členy"
+          emptyHint={canManageTeam ? 'Přidejte existujícího uživatele e-mailem, nebo vytvořte nový účet.' : undefined}
+          filteredTitle="Hledání neodpovídá žádný člen"
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {members.map((m) => {
@@ -2176,9 +2251,15 @@ function RoleAssignmentSection({
             <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
           </div>
         ) : filteredMembers.length === 0 ? (
-          <div className="text-center py-12 text-sm text-slate-400">
-            {search ? 'Žádný člen neodpovídá hledání' : 'Žádní členové'}
-          </div>
+          <EmptyState
+            bare
+            filtered={!!search.trim()}
+            icon={Users}
+            emptyTitle="Tým zatím nemá žádné členy"
+            emptyHint="Členy přidáte na záložce „Tým“."
+            filteredTitle="Hledání neodpovídá žádný člen"
+            onReset={() => setSearch('')}
+          />
         ) : (
           <div className="divide-y divide-white/[0.06]">
             {filteredMembers.map((m) => {

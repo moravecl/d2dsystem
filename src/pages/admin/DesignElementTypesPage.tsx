@@ -1,7 +1,7 @@
 import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useMemo, useRef } from 'react';
 import { sanitizeSvg } from '../../lib/sanitize';
-import { Plus, Pencil, Trash2, X, Check, Search, ChevronDown, ChevronRight, RotateCcw, Upload } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, Check, ChevronDown, ChevronRight, RotateCcw, Upload, Shapes } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
 import { useOrganization } from '../../contexts/OrganizationContext';
@@ -12,6 +12,24 @@ import ElementTypeGlyph from '../../components/editor/ElementTypeGlyph';
 import MarkPricingInfo from '../../components/boq/MarkPricingInfo';
 import { disciplineName, disciplineOf, legendCodeOf, symbolForType } from '../../lib/designDisciplines';
 import { useCategoryColors } from '../../hooks/useCategoryColors';
+import { fetchAllRows } from '../../lib/fetchAll';
+import { useListState } from '../../hooks/useListState';
+import { paginate, type FilterSchema } from '../../lib/listState';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
+
+/** Filtry seznamu uložené v adrese stránky (např. /admin/design-element-types?kategorie=elektro&q=zasuvka). */
+const TYPE_FILTERS = {
+  q: { type: 'string' },
+  kategorie: { type: 'string' },
+} satisfies FilterSchema;
+const PAGE_SIZE = 50;
+
+function typesUnit(count: number): string {
+  if (count === 1) return 'značka';
+  return count >= 2 && count <= 4 ? 'značky' : 'značek';
+}
 
 const emptyForm = {
   name: '',
@@ -34,8 +52,10 @@ export default function DesignElementTypesPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
   const editingType = useMemo(() => (editId ? types.find((t) => t.id === editId) ?? null : null), [editId, types]);
-  const [search, setSearch] = useState('');
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
+  const list = useListState(TYPE_FILTERS, { remember: 'admin-znacky' });
+  const search = list.values.q;
+  const activeCategory = list.values.kategorie || null;
+  const setActiveCategory = (category: string | null) => list.set({ kategorie: category ?? '' });
   const [showIconPicker, setShowIconPicker] = useState(false);
   const [iconSearch, setIconSearch] = useState('');
   const [expandedIconCats, setExpandedIconCats] = useState<Set<string>>(new Set(ICON_CATEGORIES));
@@ -53,16 +73,19 @@ export default function DesignElementTypesPage() {
   const { colorMap, updateColor, resetToDefault, getColor: getCategoryColor } = useCategoryColors();
 
   const load = async () => {
-    const { data, error } = await supabase
+    // Po částech, aby seznam nekončil na tisící značce.
+    const { data, error } = await fetchAllRows<DesignElementType>((from, to) => supabase
       .from('design_element_types')
       .select('*')
       .order('category')
       .order('sort_order')
-      .order('name');
+      .order('name')
+      .order('id')
+      .range(from, to));
     if (error) {
       toast('Chyba při načítání', 'error');
     } else {
-      setTypes(data || []);
+      setTypes(data);
     }
     setLoading(false);
   };
@@ -85,6 +108,8 @@ export default function DesignElementTypesPage() {
     }
     return result;
   }, [types, activeCategory, search]);
+
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
 
   const categoryCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -322,22 +347,25 @@ export default function DesignElementTypesPage() {
 
         <div className="flex-1">
           <div className="mb-4">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Hledat značku..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 bg-white/[0.06] text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-              />
-            </div>
+            <ListToolbar
+              search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat značku…' }}
+              activeCount={list.activeCount}
+              onReset={list.reset}
+            />
           </div>
 
           {filtered.length === 0 ? (
-            <div className="text-center py-16 bg-navy-800/30 rounded-2xl border border-white/5">
-              <p className="text-slate-400 text-sm">Žádné značky nenalezeny</p>
-            </div>
+            <EmptyState
+              filtered={list.activeCount > 0}
+              icon={Shapes}
+              emptyTitle="Zatím tu nejsou žádné značky"
+              emptyHint="První značku pro schematický návrh založíte tlačítkem „Přidat značku“."
+              action={{ label: 'Přidat značku', onClick: openNew }}
+              filteredTitle="Hledání ani kategorii neodpovídá žádná značka"
+              onReset={list.reset}
+            />
           ) : (
+            <>
             <div className="bg-navy-800/50 rounded-2xl border border-white/10 overflow-hidden">
               <table className="w-full">
                 <thead>
@@ -351,7 +379,7 @@ export default function DesignElementTypesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((t) => {
+                  {paged.items.map((t) => {
                     const catColor = colorMap[t.category] ?? '#6b7280';
                     return (
                       <tr
@@ -412,6 +440,10 @@ export default function DesignElementTypesPage() {
                 </tbody>
               </table>
             </div>
+            <div className="mt-4">
+              <Pagination info={paged} onPage={list.setPage} unit={typesUnit(paged.total)} />
+            </div>
+            </>
           )}
         </div>
       </div>

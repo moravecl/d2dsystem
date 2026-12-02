@@ -1,8 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Search, Car, Cpu, Building2, Wrench, MapPin, User } from 'lucide-react';
+import { Plus, Car, Cpu, Building2, Wrench, MapPin, User } from 'lucide-react';
 import { useHeader } from '../../contexts/HeaderContext';
 import { supabase } from '../../lib/supabase';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { paginate, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { ASSET_TYPE_LABELS, computeDueStatus, dueStatusColor, dueStatusLabel } from '../../types/assets';
 import AssetFormModal from '../../components/assets/AssetFormModal';
 import type { Asset, AssetType, DueItem } from '../../types/assets';
@@ -29,46 +35,84 @@ const typeGradient = (t: AssetType) => {
   }
 };
 
+/** Filtry seznamu uložené v adrese stránky (např. /majetek/vozidla?q=octavia). */
+const ASSET_FILTERS = {
+  q: { type: 'string' },
+} satisfies FilterSchema;
+// Rod se u typů liší, proto celé popisky místo skládání „Nový“ + typ.
+const NEW_ASSET_LABELS: Record<AssetType, string> = {
+  vehicle: 'Nové vozidlo',
+  appliance: 'Nové zařízení',
+  building: 'Nová budova',
+  tool: 'Nové nářadí',
+};
+const PAGE_SIZE = 50;
+/** Kolik id se posílá v jednom dotazu na termíny (delší výčet by se nevešel do adresy dotazu). */
+const DUE_ID_CHUNK = 200;
+
+/**
+ * Jedna komponenta slouží čtyřem adresám (vozidla, zařízení, budovy, nářadí).
+ * Klíč ji při změně druhu založí znovu, aby si každý druh pamatoval vlastní hledání.
+ */
 export default function AssetListPage({ assetType }: Props) {
+  return <AssetList key={assetType} assetType={assetType} />;
+}
+
+function AssetList({ assetType }: Props) {
   const { setConfig } = useHeader();
   const navigate = useNavigate();
   const [assets, setAssets] = useState<(Asset & { nextDue?: DueItem })[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const list = useListState(ASSET_FILTERS, { remember: `majetek-${assetType}` });
+  const search = list.values.q;
   const [showForm, setShowForm] = useState(false);
 
   const label = ASSET_TYPE_LABELS[assetType];
   const Icon = typeIcon(assetType);
 
   useEffect(() => {
-    setConfig({ breadcrumbs: [{ label: 'Majetek', href: '/majetek' }, { label }] });
-  }, [setConfig, label]);
+    setConfig({
+      breadcrumbs: [{ label: 'Majetek', href: '/majetek' }, { label }],
+      primaryAction: {
+        label: NEW_ASSET_LABELS[assetType],
+        icon: <Plus className="w-4 h-4" />,
+        onClick: () => setShowForm(true),
+      },
+    });
+  }, [setConfig, label, assetType]);
 
-  const loadAssets = async () => {
-    const { data } = await supabase.from('assets').select('*')
+  const loadAssets = useCallback(async () => {
+    // Po částech, aby seznam nekončil na tisícím řádku.
+    const { data: rows } = await fetchAllRows<Asset>((from, to) => supabase.from('assets').select('*')
       .eq('asset_type', assetType).eq('is_active', true)
-      .order('name');
-    const list = (data || []) as Asset[];
+      .order('name').order('id').range(from, to));
 
-    if (list.length > 0) {
-      const ids = list.map(a => a.id);
-      const { data: dues } = await supabase.from('due_items').select('*')
-        .in('asset_id', ids).neq('status', 'completed')
-        .order('due_date', { ascending: true });
+    if (rows.length > 0) {
+      const ids = rows.map(a => a.id);
+      const dues: DueItem[] = [];
+      for (let i = 0; i < ids.length; i += DUE_ID_CHUNK) {
+        const chunk = ids.slice(i, i + DUE_ID_CHUNK);
+        const { data: part } = await fetchAllRows<DueItem>((from, to) => supabase.from('due_items').select('*')
+          .in('asset_id', chunk).neq('status', 'completed')
+          .order('due_date', { ascending: true }).order('id').range(from, to));
+        dues.push(...part);
+      }
+      // Části přicházejí seřazené každá zvlášť; nejbližší termín se hledá přes všechny.
+      dues.sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999'));
 
       const dueMap = new Map<string, DueItem>();
-      ((dues || []) as DueItem[]).forEach(d => {
+      dues.forEach(d => {
         if (!dueMap.has(d.asset_id)) dueMap.set(d.asset_id, d);
       });
 
-      setAssets(list.map(a => ({ ...a, nextDue: dueMap.get(a.id) })));
+      setAssets(rows.map(a => ({ ...a, nextDue: dueMap.get(a.id) })));
     } else {
       setAssets([]);
     }
     setLoading(false);
-  };
+  }, [assetType]);
 
-  useEffect(() => { loadAssets(); }, [assetType]);
+  useEffect(() => { loadAssets(); }, [loadAssets]);
 
   const filtered = assets.filter(a =>
     !search || a.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -76,32 +120,33 @@ export default function AssetListPage({ assetType }: Props) {
     a.manufacturer.toLowerCase().includes(search.toLowerCase()) ||
     a.license_plate.toLowerCase().includes(search.toLowerCase())
   );
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
 
   if (loading) {
     return <div className="space-y-3">{[1, 2, 3].map(i => <div key={i} className="h-16 bg-navy-800/60 rounded-xl border border-white/[0.08] animate-pulse" />)}</div>;
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Hledat..." className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
-        </div>
-        <button onClick={() => setShowForm(true)} className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-xl hover:bg-blue-700 transition">
-          <Plus className="w-4 h-4" />
-          Nový {label.toLowerCase()}
-        </button>
-      </div>
+    <div className="space-y-5">
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat název, kód, výrobce nebo SPZ…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+      />
 
       {filtered.length === 0 ? (
-        <div className="text-center py-16">
-          <Icon className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <p className="text-sm text-slate-400">{assets.length === 0 ? 'Zatím žádný majetek. Přidejte první!' : 'Nic nenalezeno'}</p>
-        </div>
+        <EmptyState
+          filtered={list.activeCount > 0}
+          icon={Icon}
+          emptyTitle="Zatím tu není žádný majetek tohoto druhu"
+          emptyHint="První položku založíte tlačítkem vpravo nahoře."
+          action={{ label: `Přidat ${label.toLowerCase()}`, onClick: () => setShowForm(true) }}
+          filteredTitle="Hledání neodpovídá žádný majetek"
+          onReset={list.reset}
+        />
       ) : (
         <div className="bg-navy-800/60 rounded-xl border border-white/[0.08] divide-y divide-white/[0.06]">
-          {filtered.map(asset => {
+          {paged.items.map(asset => {
             const dueStatus = asset.nextDue ? computeDueStatus(asset.nextDue) : null;
             return (
               <Link key={asset.id} to={`/majetek/${asset.id}`} className="flex items-center gap-4 px-5 py-4 hover:bg-white/[0.04]/70 transition group">
@@ -139,6 +184,8 @@ export default function AssetListPage({ assetType }: Props) {
           })}
         </div>
       )}
+
+      <Pagination info={paged} onPage={list.setPage} unit="položek" />
 
       {showForm && (
         <AssetFormModal

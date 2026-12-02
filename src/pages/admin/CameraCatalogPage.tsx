@@ -8,6 +8,7 @@ import type { CategoryGroupDef } from '../../hooks/useCatalogCategories';
 import CategoryManager from '../../components/admin/CategoryManager';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import { useToast } from '../../components/ui/Toast';
+import EmptyState from '../../components/ui/list/EmptyState';
 import type { CameraModel, CameraNvr, CameraCable, CameraPoeSwitch, CameraAccessory } from '../../hooks/useCameraCatalog';
 
 type Tab = 'cameras' | 'nvrs' | 'cables' | 'switches' | 'accessories' | 'categories';
@@ -395,11 +396,14 @@ export default function CameraCatalogPage() {
  {catalog.loading ? (
  <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 animate-spin text-blue-500"/></div>
  ) : items.length === 0 && !adding ? (
- <div className="text-center py-12 text-slate-400">
- <Camera className="w-12 h-12 mx-auto mb-3 opacity-20"/>
- <div className="font-extrabold">Žádné položky</div>
- <div className="text-sm mt-1">Klikněte na "Přidat"pro první položku.</div>
- </div>
+ <EmptyState
+ filtered={false}
+ icon={Camera}
+ emptyTitle="V této části katalogu zatím nic není"
+ emptyHint="První položku přidáte tlačítkem „Přidat“."
+ action={{ label: 'Přidat první položku', onClick: startAdd }}
+ filteredTitle="Hledání neodpovídá žádná položka"
+ />
  ) : (
  <div className="space-y-2">
  {items.map(item => (

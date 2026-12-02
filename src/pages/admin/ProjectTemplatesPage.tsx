@@ -1,12 +1,19 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Plus, Search, Edit2, Trash2, Copy, FolderOpen, ChevronDown, ChevronRight,
+  Plus, Edit2, Trash2, Copy, FolderOpen, ChevronDown, ChevronRight,
   Flag, ListChecks, Settings2, Folder, X,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import { useToast } from '../../components/ui/Toast';
 import Modal from '../../components/ui/Modal';
+import { useListState } from '../../hooks/useListState';
+import type { FilterSchema } from '../../lib/listState';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import EmptyState from '../../components/ui/list/EmptyState';
+
+/** Hledání uložené v adrese stránky (např. /admin/project-templates?q=rd). */
+const TEMPLATE_FILTERS = { q: { type: 'string' } } satisfies FilterSchema;
 
 interface TemplateFolder {
   id: string;
@@ -86,7 +93,8 @@ export default function ProjectTemplatesPage() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [fieldDefs, setFieldDefs] = useState<FieldDef[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const list = useListState(TEMPLATE_FILTERS, { remember: 'admin-sablony-projektu' });
+  const search = list.values.q;
   const [editorOpen, setEditorOpen] = useState(false);
   const [editTemplate, setEditTemplate] = useState<Template | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Template | null>(null);
@@ -206,16 +214,22 @@ export default function ProjectTemplatesPage() {
         </button>
       </div>
 
-      <div className="relative max-w-sm">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Hledat šablonu..." className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
-      </div>
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat šablonu…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+      />
 
       {filtered.length === 0 ? (
-        <div className="text-center py-16">
-          <FolderOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <p className="text-sm text-slate-400">{templates.length === 0 ? 'Zatím žádné šablony. Vytvořte první!' : 'Žádné šablony neodpovídají filtru'}</p>
-        </div>
+        <EmptyState
+          filtered={templates.length > 0}
+          icon={FolderOpen}
+          emptyTitle="Zatím tu nejsou žádné šablony projektů"
+          emptyHint="Šablona připraví novému projektu milníky, úkoly, složky a vlastní pole."
+          action={{ label: 'Vytvořit první šablonu', onClick: () => { setEditTemplate(null); setEditorOpen(true); } }}
+          filteredTitle="Hledání neodpovídá žádná šablona"
+          onReset={list.reset}
+        />
       ) : (
         <div className="space-y-3">
           {filtered.map((tpl) => {

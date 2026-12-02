@@ -15,12 +15,25 @@ import {
   describeQuantity, describeTrigger, emptyRuleDraft, formatQuantity, missingTemplates, ruleHasPrice, sectionName,
 } from '../../lib/designPricing';
 import type {
-  BoqSection, OrgPricingSettings, PricingRule, RuleDraft, RuleQuantityMode, RuleTriggerKind,
+  OrgPricingSettings, PricingRule, RuleDraft, RuleQuantityMode, RuleTriggerKind,
 } from '../../lib/designPricing';
 import { PALETTE_DISCIPLINES, disciplineOf, legendCodeOf } from '../../lib/designDisciplines';
 import { formatKc, plural } from '../../lib/money';
 import type { Material, Product } from '../../types/database';
 import type { DesignElementType } from '../../types/designElements';
+import { useListState } from '../../hooks/useListState';
+import type { FilterSchema } from '../../lib/listState';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import EmptyState from '../../components/ui/list/EmptyState';
+
+/** Filtry seznamu uložené v adrese stránky (např. /admin/pricing-rules?sekce=labor&bezceny=1). */
+const RULE_FILTERS = {
+  q: { type: 'string' },
+  sekce: { type: 'string' },
+  obor: { type: 'string' },
+  bezceny: { type: 'boolean' },
+} satisfies FilterSchema;
+const FILTER_SELECT = 'px-3 py-2.5 text-sm font-medium rounded-xl border border-white/10 bg-white/[0.04] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50';
 
 const CIRCUIT_TYPES = [
   { id: 'electric', name: 'Elektro' },
@@ -521,10 +534,8 @@ export default function PricingRulesPage() {
     rules, settings, loading, error, missingSchema, saveRule, removeRule, toggleRule, loadDefaults, saveSettings,
   } = usePricingRules();
 
-  const [sectionFilter, setSectionFilter] = useState<BoqSection | 'all'>('all');
-  const [disciplineFilter, setDisciplineFilter] = useState<string>('all');
-  const [search, setSearch] = useState('');
-  const [onlyUnpriced, setOnlyUnpriced] = useState(false);
+  const list = useListState(RULE_FILTERS, { remember: 'admin-pravidla-doplnku' });
+  const { q: search, sekce: sectionFilter, obor: disciplineFilter, bezceny: onlyUnpriced } = list.values;
   const [editing, setEditing] = useState<PricingRule | 'new' | null>(null);
   const [trying, setTrying] = useState<PricingRule | null>(null);
   const [deleting, setDeleting] = useState<PricingRule | null>(null);
@@ -556,7 +567,7 @@ export default function PricingRulesPage() {
   );
 
   const matchesDiscipline = (rule: PricingRule): boolean => {
-    if (disciplineFilter === 'all') return true;
+    if (!disciplineFilter) return true;
     if (rule.trigger_kind === 'discipline') return rule.trigger_refs.length === 0 || rule.trigger_refs.includes(disciplineFilter);
     if (rule.trigger_kind === 'element_type') {
       return rule.trigger_refs.length === 0 || rule.trigger_refs.some((slug) => {
@@ -568,7 +579,7 @@ export default function PricingRulesPage() {
   };
 
   const filtered = rules.filter((rule) => {
-    if (sectionFilter !== 'all' && rule.section !== sectionFilter) return false;
+    if (sectionFilter && rule.section !== sectionFilter) return false;
     if (!matchesDiscipline(rule)) return false;
     if (onlyUnpriced && ruleHasPrice(rule, priceLookup)) return false;
     const q = search.trim().toLowerCase();
@@ -719,70 +730,66 @@ export default function PricingRulesPage() {
       </section>
 
       {/* Filtr */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div role="group" aria-label="Sekce nabídky" className="flex flex-wrap gap-1.5">
-          {[{ id: 'all' as const, name: 'Vše' }, ...RULE_SECTIONS].map((section) => (
-            <button
-              key={section.id}
-              type="button"
-              aria-pressed={sectionFilter === section.id}
-              onClick={() => setSectionFilter(section.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                sectionFilter === section.id ? 'bg-blue-600 text-white' : 'bg-white/[0.06] text-slate-400 hover:text-white'
-              }`}
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat pravidlo…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+        moreCount={disciplineFilter ? 1 : 0}
+        more={(
+          <label className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-400">
+            Obor značek
+            <select
+              value={disciplineFilter}
+              onChange={(e) => list.set({ obor: e.target.value })}
+              className={FILTER_SELECT}
             >
-              {section.name}
-              <span className="ml-1.5 opacity-60">{section.id === 'all' ? rules.length : rules.filter((r) => r.section === section.id).length}</span>
-            </button>
-          ))}
-        </div>
+              <option value="" className="bg-slate-800">Všechny obory</option>
+              {PALETTE_DISCIPLINES.map((d) => <option key={d.id} value={d.id} className="bg-slate-800">{d.name}</option>)}
+            </select>
+          </label>
+        )}
+      >
         <select
-          value={disciplineFilter}
-          onChange={(e) => setDisciplineFilter(e.target.value)}
-          aria-label="Obor značek"
-          className="px-3 py-1.5 rounded-lg border border-white/10 bg-white/[0.06] text-xs font-bold text-slate-200 focus:outline-none"
+          value={sectionFilter}
+          onChange={(e) => list.set({ sekce: e.target.value })}
+          aria-label="Sekce nabídky"
+          className={FILTER_SELECT}
         >
-          <option value="all" className="bg-slate-800">Všechny obory</option>
-          {PALETTE_DISCIPLINES.map((d) => <option key={d.id} value={d.id} className="bg-slate-800">{d.name}</option>)}
+          <option value="" className="bg-slate-800">Všechny sekce ({rules.length})</option>
+          {RULE_SECTIONS.map((section) => (
+            <option key={section.id} value={section.id} className="bg-slate-800">
+              {section.name} ({rules.filter((r) => r.section === section.id).length})
+            </option>
+          ))}
         </select>
-        <div className="relative flex-1 min-w-[10rem] max-w-xs">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Hledat pravidlo" aria-label="Hledat pravidlo" className={`${INPUT} pl-9 py-1.5`} />
-        </div>
-        {unpricedCount > 0 && (
+        {(unpricedCount > 0 || onlyUnpriced) && (
           <button
             type="button"
             aria-pressed={onlyUnpriced}
-            onClick={() => setOnlyUnpriced((v) => !v)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-              onlyUnpriced ? 'bg-amber-500 text-slate-900' : 'bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+            onClick={() => list.set({ bezceny: !onlyUnpriced })}
+            className={`px-3 py-2.5 rounded-xl text-sm font-bold transition shrink-0 ${
+              onlyUnpriced ? 'bg-amber-600 text-white' : 'bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
             }`}
           >
             Bez ceny: {unpricedCount}
           </button>
         )}
-      </div>
+      </ListToolbar>
 
-      {/* Seznam */}
-      {rules.length === 0 ? (
-        <div className="bg-navy-800/30 rounded-2xl border border-white/5 py-16 text-center">
-          <Package className="w-12 h-12 text-slate-600 mx-auto mb-3" />
-          <p className="text-white font-bold">Zatím žádná pravidla</p>
-          <p className="text-sm text-slate-400 mt-1 max-w-md mx-auto">
-            Výchozí sada obsahuje krabice, svorky, trubky, jištění, kabely, drobný materiál, dopravu, revizi a montáž. Ceny si doplníte podle sebe.
-          </p>
-          {!missingSchema && (
-            <button
-              onClick={() => void handleLoadDefaults()}
-              disabled={loadingDefaults}
-              className="mt-4 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 transition disabled:opacity-50"
-            >
-              {loadingDefaults ? 'Načítám…' : 'Načíst výchozí sadu'}
-            </button>
-          )}
-        </div>
-      ) : grouped.length === 0 ? (
-        <div className="py-12 text-center text-sm text-slate-400">Filtru neodpovídá žádné pravidlo.</div>
+      {/* Seznam – seskupený podle sekcí nabídky, proto bez stránkování. */}
+      {grouped.length === 0 ? (
+        <EmptyState
+          filtered={rules.length > 0}
+          icon={Package}
+          emptyTitle="Zatím tu nejsou žádná pravidla"
+          emptyHint="Výchozí sada obsahuje krabice, svorky, trubky, jištění, kabely, drobný materiál, dopravu, revizi a montáž. Ceny si doplníte podle sebe."
+          action={missingSchema ? undefined : {
+            label: loadingDefaults ? 'Načítám…' : 'Načíst výchozí sadu',
+            onClick: () => { if (!loadingDefaults) void handleLoadDefaults(); },
+          }}
+          filteredTitle="Hledání ani filtru neodpovídá žádné pravidlo"
+          onReset={list.reset}
+        />
       ) : grouped.map(({ section, rules: sectionRules }) => (
         <section key={section.id} className="bg-navy-800/50 rounded-2xl border border-white/10 overflow-hidden">
           <div className="px-5 py-3 border-b border-white/10 flex items-center justify-between">

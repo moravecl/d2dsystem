@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Calendar, AlertTriangle, Clock, ChevronRight, Shield, Ticket } from 'lucide-react';
+import { Calendar, AlertTriangle, Clock, ChevronRight, Shield, Ticket, Plus } from 'lucide-react';
 import { useHeader } from '../../contexts/HeaderContext';
 import { supabase } from '../../lib/supabase';
 import Tabs from '../../components/ui/Tabs';
@@ -33,13 +33,11 @@ export default function ServicePage() {
   const tabParam = searchParams.get('tab') ?? '';
   const activeTab = ['tickets', 'schedules', 'map'].includes(tabParam) ? tabParam : 'dashboard';
   const setActiveTab = useCallback((tab: string) => {
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      if (tab === 'dashboard') next.delete('tab');
-      else next.set('tab', tab);
-      return next;
-    }, { replace: true });
+    // Nová záložka začíná s čistou adresou (bez filtrů a strany té předchozí); seznam si svůj poslední filtr obnoví sám.
+    setSearchParams(tab === 'dashboard' ? {} : { tab }, { replace: true });
   }, [setSearchParams]);
+  // Tlačítko v hlavičce otevírá formulář, který žije v seznamu plánovaných servisů.
+  const [createScheduleSignal, setCreateScheduleSignal] = useState(0);
   const [stats, setStats] = useState<DashboardStats>({
     totalSchedules: 0, overdueSchedules: 0, upcomingSchedules: 0,
     openTickets: 0, urgentTickets: 0, expiringWarranties: 0,
@@ -50,8 +48,17 @@ export default function ServicePage() {
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
 
   useEffect(() => {
-    setConfig({ breadcrumbs: [{ label: 'Servis' }] });
-  }, [setConfig]);
+    setConfig({
+      breadcrumbs: [{ label: 'Servis' }],
+      primaryAction: activeTab === 'schedules'
+        ? {
+            label: 'Naplánovat servis',
+            icon: <Plus className="w-4 h-4" />,
+            onClick: () => setCreateScheduleSignal((n) => n + 1),
+          }
+        : undefined,
+    });
+  }, [setConfig, activeTab]);
 
   const loadDashboard = useCallback(async () => {
     const today = new Date().toISOString().slice(0, 10);
@@ -227,7 +234,7 @@ export default function ServicePage() {
       )}
 
       {activeTab === 'tickets' && <ServiceTicketsList />}
-      {activeTab === 'schedules' && <ServiceSchedulesList />}
+      {activeTab === 'schedules' && <ServiceSchedulesList createSignal={createScheduleSignal} />}
       {activeTab === 'map' && <ServiceMapView />}
 
       <ServiceTicketDetailDrawer

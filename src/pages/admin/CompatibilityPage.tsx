@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { Search, Plus, X, Check, Star, AlertTriangle, HelpCircle, Trash2, Filter } from 'lucide-react';
+import { Search, Plus, X, Check, Star, AlertTriangle, HelpCircle, Trash2, Filter, Shapes } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
 import { useDesignElementTypes } from '../../hooks/useDesignElementTypes';
@@ -7,6 +7,16 @@ import { useCatalogData } from '../../hooks/useCatalogData';
 import { getCategoryColor } from '../../types/designElements';
 import ElementTypeGlyph from '../../components/editor/ElementTypeGlyph';
 import type { Product } from '../../types/database';
+import { fetchAllRows } from '../../lib/fetchAll';
+import { useListState } from '../../hooks/useListState';
+import type { FilterSchema } from '../../lib/listState';
+import EmptyState from '../../components/ui/list/EmptyState';
+
+/** Hledání značky a filtr nabízení uložené v adrese stránky (např. /admin/compatibility?q=zasuvka&stav=recommended). */
+const COMPAT_FILTERS = {
+  q: { type: 'string' },
+  stav: { type: 'string' },
+} satisfies FilterSchema;
 
 interface CompatibilityRecord {
   id: string;
@@ -34,9 +44,11 @@ export default function CompatibilityPage() {
   const [saving, setSaving] = useState(false);
 
   const [selectedTypeId, setSelectedTypeId] = useState<string | null>(null);
-  const [typeSearch, setTypeSearch] = useState('');
+  const list = useListState(COMPAT_FILTERS, { remember: 'admin-nabizene-produkty' });
+  const typeSearch = list.values.q;
+  const filterCompat = list.values.stav || null;
+  const setFilterCompat = (value: string | null) => list.set({ stav: value ?? '' });
   const [productSearch, setProductSearch] = useState('');
-  const [filterCompat, setFilterCompat] = useState<string | null>(null);
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [addForm, setAddForm] = useState({
@@ -47,15 +59,18 @@ export default function CompatibilityPage() {
 
   const loadRecords = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await supabase
+    // Po částech: počty u značek musí vycházet ze všech vazeb, ne z první tisícovky.
+    const { data, error } = await fetchAllRows<CompatibilityRecord>((from, to) => supabase
       .from('element_type_product_compatibility')
       .select('*')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to));
 
     if (error) {
-      toast(`Chyba: ${error.message}`);
+      toast(`Chyba: ${(error as { message?: string }).message ?? 'načtení se nezdařilo'}`);
     } else {
-      setRecords(data as CompatibilityRecord[]);
+      setRecords(data);
     }
     setLoading(false);
   }, [toast]);
@@ -206,13 +221,24 @@ export default function CompatibilityPage() {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                 <input
                   value={typeSearch}
-                  onChange={(e) => setTypeSearch(e.target.value)}
+                  onChange={(e) => list.set({ q: e.target.value })}
                   placeholder="Hledat typ prvku..."
                   className="w-full pl-10 pr-4 py-2 rounded-xl border border-white/10 bg-white/[0.06] text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/30"
                 />
               </div>
             </div>
             <div className="max-h-[calc(100vh-280px)] overflow-y-auto">
+              {filteredTypes.length === 0 && (
+                <EmptyState
+                  bare
+                  filtered={elementTypes.length > 0}
+                  icon={Shapes}
+                  emptyTitle="Zatím tu nejsou žádné značky"
+                  emptyHint="Značky založíte v Administraci → Schematické značky."
+                  filteredTitle="Hledání neodpovídá žádná značka"
+                  onReset={() => list.set({ q: '' })}
+                />
+              )}
               {filteredTypes.map((type) => {
                 const catColor = getCategoryColor(type.category);
                 const counts = compatCounts[type.id];
@@ -318,16 +344,15 @@ export default function CompatibilityPage() {
               </div>
 
               {selectedTypeRecords.length === 0 ? (
-                <div className="py-16 text-center">
-                  <HelpCircle className="w-12 h-12 text-slate-600 mx-auto mb-3" />
-                  <p className="text-slate-400 text-sm">Ke značce zatím není nastaven žádný produkt</p>
-                  <button
-                    onClick={() => setShowAddModal(true)}
-                    className="mt-4 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 transition"
-                  >
-                    Přidat první produkt
-                  </button>
-                </div>
+                <EmptyState
+                  bare
+                  filtered={!!filterCompat}
+                  icon={HelpCircle}
+                  emptyTitle="Ke značce zatím není nastaven žádný produkt"
+                  action={{ label: 'Přidat první produkt', onClick: () => setShowAddModal(true) }}
+                  filteredTitle="Filtru neodpovídá žádný produkt této značky"
+                  onReset={() => setFilterCompat(null)}
+                />
               ) : (
                 <div className="divide-y divide-white/5">
                   {selectedTypeRecords.map((record) => {

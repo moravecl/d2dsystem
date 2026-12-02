@@ -5,6 +5,9 @@ import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import AutomationFormModal from './AutomationFormModal';
+import { useListState } from '../../hooks/useListState';
+import type { FilterSchema } from '../../lib/listState';
+import EmptyState from '../../components/ui/list/EmptyState';
 import { getEntityLabel, getEntityColor, getActionLabel, buildTriggerSummary, type AutomationRule, type AutomationAction } from './automationDefinitions';
 
 interface AutomationRow {
@@ -32,6 +35,9 @@ interface LogRow {
  executed_at: string;
 }
 
+/** Filtr podle druhu záznamu uložený v adrese stránky (např. /admin/automatizace?typ=project). */
+const AUTOMATION_FILTERS = { typ: { type: 'string' } } satisfies FilterSchema;
+
 export default function AutomationsPage() {
  const { toast } = useToast();
  const { organization } = useOrganization();
@@ -42,7 +48,9 @@ export default function AutomationsPage() {
  const [editing, setEditing] = useState<AutomationRow | null>(null);
  const [activeTab, setActiveTab] = useState<'rules' | 'logs'>('rules');
  const [expandedLog, setExpandedLog] = useState<string | null>(null);
- const [filterEntity, setFilterEntity] = useState<string>('');
+ const list = useListState(AUTOMATION_FILTERS, { remember: 'admin-automatizace' });
+ const filterEntity = list.values.typ;
+ const setFilterEntity = (entity: string) => list.set({ typ: entity });
  const [projectStatuses, setProjectStatuses] = useState<{ key: string; label: string }[]>([]);
  const [taskStatuses, setTaskStatuses] = useState<{ key: string; label: string }[]>([]);
  const [teamMembers, setTeamMembers] = useState<{ id: string; display_name: string; email: string }[]>([]);
@@ -255,28 +263,16 @@ export default function AutomationsPage() {
 
  {activeTab === 'rules' && (
  <div className="space-y-3">
- {filteredAutomations.length === 0 && automations.length === 0 && (
- <div className="text-center py-16 bg-navy-800/60 rounded-2xl border border-white/10">
- <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-amber-500/10 flex items-center justify-center">
- <Zap className="w-8 h-8 text-amber-400"/>
- </div>
- <div className="text-lg font-extrabold text-slate-300 mb-1">Zatím žádné automatizace</div>
- <div className="text-sm text-slate-400 mb-5 max-w-sm mx-auto">
- Vytvořte první pravidlo. Např.: když se projekt změní na "Dokončeno", automaticky odeslat email klientovi.
- </div>
- <button
- onClick={openCreate}
- className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white text-sm font-extrabold rounded-xl hover:bg-blue-700 transition"
- >
- <Plus className="w-4 h-4"/> Vytvořit automatizaci
- </button>
- </div>
- )}
-
- {filteredAutomations.length === 0 && automations.length > 0 && (
- <div className="text-center py-10 text-sm text-slate-400 font-extrabold">
- Žádné automatizace pro tento filtr.
- </div>
+ {filteredAutomations.length === 0 && (
+ <EmptyState
+ filtered={automations.length > 0}
+ icon={Zap}
+ emptyTitle="Zatím tu nejsou žádné automatizace"
+ emptyHint="Vytvořte první pravidlo. Např.: když se projekt změní na „Dokončeno“, automaticky odeslat e-mail klientovi."
+ action={{ label: 'Vytvořit automatizaci', onClick: openCreate }}
+ filteredTitle="Filtru neodpovídá žádná automatizace"
+ onReset={list.reset}
+ />
  )}
 
  {filteredAutomations.map(auto => (
@@ -363,15 +359,13 @@ export default function AutomationsPage() {
  {activeTab === 'logs' && (
  <div className="space-y-2">
  {logs.length === 0 && (
- <div className="text-center py-16 bg-navy-800/60 rounded-2xl border border-white/10">
- <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-white/[0.04] flex items-center justify-center">
- <Clock className="w-8 h-8 text-slate-300"/>
- </div>
- <div className="text-lg font-extrabold text-slate-300 mb-1">Zatím žádné záznamy</div>
- <div className="text-sm text-slate-400">
- Zde se zobrazí historie spuštěných automatizací.
- </div>
- </div>
+ <EmptyState
+ filtered={false}
+ icon={Clock}
+ emptyTitle="Zatím tu nejsou žádné záznamy"
+ emptyHint="Zde se zobrazí historie spuštěných automatizací."
+ filteredTitle="Filtru neodpovídá žádný záznam"
+ />
  )}
 
  {logs.map(log => {

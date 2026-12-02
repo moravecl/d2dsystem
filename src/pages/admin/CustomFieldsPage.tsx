@@ -1,9 +1,16 @@
 import { useState, useEffect } from 'react';
-import { Plus, Search, Edit2, Trash2, GripVertical, ToggleLeft, ToggleRight, Settings2 } from 'lucide-react';
+import { Plus, Edit2, Trash2, GripVertical, ToggleLeft, ToggleRight, Settings2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import { useToast } from '../../components/ui/Toast';
 import Modal from '../../components/ui/Modal';
+import { useListState } from '../../hooks/useListState';
+import type { FilterSchema } from '../../lib/listState';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import EmptyState from '../../components/ui/list/EmptyState';
+
+/** Hledání uložené v adrese stránky (např. /admin/custom-fields?q=vykon). */
+const FIELD_FILTERS = { q: { type: 'string' } } satisfies FilterSchema;
 
 interface FieldDef {
  id: string;
@@ -32,7 +39,8 @@ export default function CustomFieldsPage() {
  const { toast } = useToast();
  const [fields, setFields] = useState<FieldDef[]>([]);
  const [loading, setLoading] = useState(true);
- const [search, setSearch] = useState('');
+ const list = useListState(FIELD_FILTERS, { remember: 'admin-vlastni-pole' });
+ const search = list.values.q;
  const [modalOpen, setModalOpen] = useState(false);
  const [editField, setEditField] = useState<FieldDef | null>(null);
  const [deleteTarget, setDeleteTarget] = useState<FieldDef | null>(null);
@@ -168,23 +176,22 @@ export default function CustomFieldsPage() {
  </button>
  </div>
 
- <div className="relative max-w-sm">
- <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"/>
- <input
- value={search}
- onChange={(e) => setSearch(e.target.value)}
- placeholder="Hledat pole..."
- className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+ <ListToolbar
+ search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat pole…' }}
+ activeCount={list.activeCount}
+ onReset={list.reset}
  />
- </div>
 
  {filtered.length === 0 ? (
- <div className="text-center py-16">
- <Settings2 className="w-12 h-12 text-slate-300 mx-auto mb-3"/>
- <p className="text-sm text-slate-400">
- {fields.length === 0 ? 'Zatím žádná vlastní pole. Vytvořte první!' : 'Žádná pole neodpovídají filtru'}
- </p>
- </div>
+ <EmptyState
+ filtered={fields.length > 0}
+ icon={Settings2}
+ emptyTitle="Zatím tu nejsou žádná vlastní pole"
+ emptyHint="Vlastní pole doplní ke každému projektu údaje, které potřebujete sledovat."
+ action={{ label: 'Vytvořit první pole', onClick: openCreate }}
+ filteredTitle="Hledání neodpovídá žádné pole"
+ onReset={list.reset}
+ />
  ) : (
  <div className="space-y-6">
  {Object.entries(groupedBySection).map(([section, sectionFields]) => (

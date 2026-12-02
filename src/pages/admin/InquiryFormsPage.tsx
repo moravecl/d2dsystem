@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
 import InquiryFormEditor from '../../components/inquiries/InquiryFormEditor';
 import EmbedScriptModal from '../../components/inquiries/EmbedScriptModal';
+import EmptyState from '../../components/ui/list/EmptyState';
 
 export type FormType = 'inquiry' | 'service';
 
@@ -127,20 +128,14 @@ export default function InquiryFormsPage() {
  <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"/>
  </div>
  ) : forms.length === 0 ? (
- <div className="text-center py-20 bg-navy-800/60 rounded-2xl border border-white/10">
- <FileText className="w-12 h-12 text-slate-300 mx-auto mb-4"/>
- <h3 className="text-lg font-bold text-slate-300 mb-2">Zatím nemáte žádné formuláře</h3>
- <p className="text-sm text-slate-500 mb-6">
- Vytvořte svůj první formulář a začněte sbírat poptávky nebo servisní požadavky
- </p>
- <button
- onClick={openNew}
- className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition"
- >
- <Plus className="w-4 h-4"/>
- Vytvořit formulář
- </button>
- </div>
+ <EmptyState
+ filtered={false}
+ icon={FileText}
+ emptyTitle="Zatím tu nejsou žádné formuláře"
+ emptyHint="Vytvořte první formulář a začněte sbírat poptávky nebo servisní požadavky."
+ action={{ label: 'Vytvořit formulář', onClick: openNew }}
+ filteredTitle="Hledání neodpovídá žádný formulář"
+ />
  ) : (
  <div className="space-y-3">
  {forms.map((form) => (

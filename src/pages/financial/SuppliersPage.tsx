@@ -1,7 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
 import {
-  Plus, Search, Edit2, Trash2, Users, Building2, Phone, Mail,
+  Plus, Edit2, Trash2, Users, Building2, Phone, Mail,
 } from 'lucide-react';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { paginate, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
@@ -28,6 +34,17 @@ interface Props {
   embedded?: boolean;
 }
 
+/** Hledání uložené v adrese stránky (např. /finance/dodavatele?q=elektro). */
+const SUPPLIER_FILTERS = {
+  q: { type: 'string' },
+} satisfies FilterSchema;
+const PAGE_SIZE = 50;
+
+function suppliersUnit(count: number): string {
+  if (count === 1) return 'dodavatel';
+  return count >= 2 && count <= 4 ? 'dodavatelé' : 'dodavatelů';
+}
+
 const EMPTY_FORM = {
   name: '', ico: '', dic: '', address: '', email: '', phone: '',
   contact_person: '', default_due_days: 14, note: '',
@@ -39,7 +56,8 @@ export default function SuppliersPage({ embedded }: Props) {
   const { toast } = useToast();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const list = useListState(SUPPLIER_FILTERS, { remember: 'dodavatele' });
+  const search = list.values.q;
   const [showModal, setShowModal] = useState(false);
   const [editSupplier, setEditSupplier] = useState<Supplier | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -60,12 +78,15 @@ export default function SuppliersPage({ embedded }: Props) {
   }, [setConfig, embedded]);
 
   const loadData = useCallback(async () => {
-    const { data } = await supabase
+    // Po částech, aby seznam ani počty nahoře nekončily na tisícím dodavateli.
+    const { data } = await fetchAllRows<Supplier>((from, to) => supabase
       .from('suppliers')
       .select('*')
       .eq('is_active', true)
-      .order('name');
-    setSuppliers((data || []) as Supplier[]);
+      .order('name')
+      .order('id')
+      .range(from, to));
+    setSuppliers(data);
     setLoading(false);
   }, []);
 
@@ -114,6 +135,9 @@ export default function SuppliersPage({ embedded }: Props) {
     return s.name.toLowerCase().includes(q) || s.ico.includes(q) || s.contact_person.toLowerCase().includes(q);
   });
 
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
+  const openNew = () => { setEditSupplier(null); setForm(EMPTY_FORM); setShowModal(true); };
+
   if (loading) {
     return <div className="space-y-4">{[1, 2, 3].map(i => <div key={i} className="h-20 bg-navy-800/60 rounded-xl border border-white/[0.08] animate-pulse" />)}</div>;
   }
@@ -156,28 +180,34 @@ export default function SuppliersPage({ embedded }: Props) {
         </div>
       </div>
 
-      <div className="bg-navy-800/60 rounded-xl border border-white/[0.08] p-5">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Hledat dodavatele..."
-              className="w-full pl-10 pr-3 py-2 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            />
-          </div>
-          {embedded && (
-            <button
-              onClick={() => { setEditSupplier(null); setForm(EMPTY_FORM); setShowModal(true); }}
-              className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-xl hover:bg-blue-700 transition"
-            >
-              <Plus className="w-4 h-4" /> Nový dodavatel
-            </button>
-          )}
-        </div>
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat název, IČO nebo kontaktní osobu…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+        right={embedded ? (
+          <button
+            onClick={openNew}
+            className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-blue-600 rounded-xl hover:bg-blue-700 transition"
+          >
+            <Plus className="w-4 h-4" /> Nový dodavatel
+          </button>
+        ) : undefined}
+      />
 
-        <div className="overflow-x-auto">
+      <div className="bg-navy-800/60 rounded-xl border border-white/[0.08]">
+        {filtered.length === 0 ? (
+          <EmptyState
+            bare
+            filtered={list.activeCount > 0}
+            icon={Users}
+            emptyTitle="Zatím tu nejsou žádní dodavatelé"
+            emptyHint={embedded ? undefined : 'Prvního dodavatele založíte tlačítkem vpravo nahoře.'}
+            filteredTitle="Hledání neodpovídá žádný dodavatel"
+            onReset={list.reset}
+            action={{ label: 'Přidat prvního dodavatele', onClick: openNew }}
+          />
+        ) : (
+        <div className="overflow-x-auto p-5">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wider border-b border-white/10">
@@ -190,7 +220,7 @@ export default function SuppliersPage({ embedded }: Props) {
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06]">
-              {filtered.map(s => (
+              {paged.items.map(s => (
                 <tr key={s.id} className="hover:bg-white/[0.04] transition">
                   <td className="py-3 pr-4">
                     <div className="font-semibold text-white">{s.name}</div>
@@ -246,14 +276,11 @@ export default function SuppliersPage({ embedded }: Props) {
               ))}
             </tbody>
           </table>
-          {filtered.length === 0 && (
-            <div className="text-center py-12">
-              <Users className="w-12 h-12 text-slate-200 mx-auto mb-3" />
-              <p className="text-sm text-slate-400">Žádní dodavatelé</p>
-            </div>
-          )}
         </div>
+        )}
       </div>
+
+      <Pagination info={paged} onPage={list.setPage} unit={suppliersUnit(paged.total)} />
 
       <Modal
         open={showModal}

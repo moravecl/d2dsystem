@@ -1,9 +1,14 @@
 import EmptyState from '../../components/ui/list/EmptyState';
-import { useState, useEffect, useCallback } from 'react';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  Search, Zap, Calendar, LayoutGrid, List, Plus,
+  Zap, Calendar, LayoutGrid, List,
   User,
 } from 'lucide-react';
+import { useListState } from '../../hooks/useListState';
+import { paginate, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { useAuth } from '../../contexts/AuthContext';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import { useToast } from '../../components/ui/Toast';
@@ -21,16 +26,34 @@ interface Props {
   refreshKey: number;
 }
 
+/** Filtry seznamu uložené v adrese stránky (např. /rychle-zakazky?tab=jobs&priorita=high&moje=1). */
+const QUICK_JOB_FILTERS = {
+  q: { type: 'string' },
+  priorita: { type: 'string' },
+  moje: { type: 'boolean' },
+  zobrazeni: { type: 'string', default: 'kanban' },
+} satisfies FilterSchema;
+const NOT_FILTERS: (keyof typeof QUICK_JOB_FILTERS)[] = ['zobrazeni'];
+const PAGE_SIZE = 50;
+const SELECT_CLASS = 'px-3 py-2.5 text-sm font-medium rounded-xl border border-white/10 bg-white/[0.04] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 max-w-[14rem]';
+
+function jobsUnit(count: number): string {
+  if (count === 1) return 'zakázka';
+  return count >= 2 && count <= 4 ? 'zakázky' : 'zakázek';
+}
+
 export default function QuickJobsList({ onAdd, refreshKey }: Props) {
   const { user } = useAuth();
   const { isAdmin } = useOrganization();
   const { toast } = useToast();
   const [jobs, setJobs] = useState<QuickJobRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [priorityFilter, setPriorityFilter] = useState('');
-  const [myOnly, setMyOnly] = useState(false);
-  const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban');
+  const list = useListState(QUICK_JOB_FILTERS, { remember: 'rychle-zakazky', notFilters: NOT_FILTERS });
+  const { q: search, priorita: priorityFilter, moje: myOnly } = list.values;
+  const viewMode: 'kanban' | 'list' = list.values.zobrazeni === 'list' ? 'list' : 'kanban';
+  const setViewMode = (mode: 'kanban' | 'list') => list.set({ zobrazeni: mode });
+  // Pořadí načítání: starší odpověď nesmí přepsat novější (filtr se mění i obnovením z paměti).
+  const loadSeq = useRef(0);
   const [selectedJob, setSelectedJob] = useState<QuickJobRow | null>(null);
   const [editJob, setEditJob] = useState<QuickJobRow | null>(null);
   const [completionJob, setCompletionJob] = useState<QuickJobRow | null>(null);
@@ -38,12 +61,15 @@ export default function QuickJobsList({ onAdd, refreshKey }: Props) {
   const { columns, loading: colsLoading, addColumn, updateColumn, removeColumn } = useKanbanColumns('quick_jobs');
 
   const loadJobs = useCallback(async () => {
-    let q = supabase.from('quick_jobs').select('*').neq('status', 'cancelled').order('created_at', { ascending: false });
-    if (priorityFilter) q = q.eq('priority', priorityFilter);
-    if (myOnly && user) q = q.eq('claimed_by', user.id);
-
-    const { data } = await q;
-    const rows = (data || []) as QuickJobRow[];
+    const seq = ++loadSeq.current;
+    // Po částech, aby seznam ani kanban nekončily na tisící zakázce.
+    const { data: rows } = await fetchAllRows<QuickJobRow>((from, to) => {
+      let q = supabase.from('quick_jobs').select('*').neq('status', 'cancelled')
+        .order('created_at', { ascending: false }).order('id');
+      if (priorityFilter) q = q.eq('priority', priorityFilter);
+      if (myOnly && user) q = q.eq('claimed_by', user.id);
+      return q.range(from, to);
+    });
 
     const projectIds = [...new Set(rows.map(r => r.project_id).filter(Boolean))] as string[];
     const claimedIds = [...new Set(rows.map(r => r.claimed_by).filter(Boolean))] as string[];
@@ -59,6 +85,7 @@ export default function QuickJobsList({ onAdd, refreshKey }: Props) {
     const profileMap = new Map((profileRes.data || []).map((p: any) => [p.id, p.display_name || p.email]));
     const clientMap = new Map((clientRes.data || []).map((c: any) => [c.id, c.name]));
 
+    if (seq !== loadSeq.current) return;
     setJobs(rows.map(r => ({
       ...r,
       project_name: r.project_id ? projMap.get(r.project_id) || '' : '',
@@ -106,6 +133,8 @@ export default function QuickJobsList({ onAdd, refreshKey }: Props) {
       (j.address || '').toLowerCase().includes(q) ||
       (j.project_name || '').toLowerCase().includes(q);
   });
+
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
 
   const handleJobUpdated = () => {
     setSelectedJob(null);
@@ -169,52 +198,63 @@ export default function QuickJobsList({ onAdd, refreshKey }: Props) {
   return (
     <>
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Hledat zakázky..." className="w-full pl-10 pr-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/30" />
-          </div>
+        <ListToolbar
+          search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat zakázku, klienta, adresu nebo projekt…' }}
+          activeCount={list.activeCount}
+          onReset={list.reset}
+          right={(
+            <div className="flex bg-navy-900/50 rounded-lg p-0.5" role="group" aria-label="Zobrazení">
+              <button
+                type="button"
+                aria-pressed={viewMode === 'kanban'}
+                onClick={() => setViewMode('kanban')}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'kanban' ? 'bg-white/[0.07] text-white ' : 'text-slate-400'}`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />Kanban
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === 'list'}
+                onClick={() => setViewMode('list')}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'list' ? 'bg-white/[0.07] text-white ' : 'text-slate-400'}`}
+              >
+                <List className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />Seznam
+              </button>
+            </div>
+          )}
+        >
           <select
             value={priorityFilter}
-            onChange={e => setPriorityFilter(e.target.value)}
-            className={`px-3 py-2 text-sm border rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 transition ${priorityFilter ? 'bg-blue-500/10 border-blue-500/25 text-blue-400 font-semibold' : 'bg-white/[0.06] border-white/10 text-slate-400'}`}
+            onChange={e => list.set({ priorita: e.target.value })}
+            aria-label="Priorita"
+            className={SELECT_CLASS}
           >
             <option value="" className="bg-navy-800">Všechny priority</option>
             {Object.entries(PRIORITY_MAP).map(([k, v]) => <option key={k} value={k} className="bg-navy-800">{v.label}</option>)}
           </select>
           <button
-            onClick={() => setMyOnly(!myOnly)}
-            className={`px-3 py-2 text-xs font-bold rounded-xl border transition ${myOnly ? 'bg-blue-500/10 border-blue-500/25 text-blue-400' : 'bg-white/[0.06] border-white/10 text-slate-400'}`}
+            type="button"
+            aria-pressed={myOnly}
+            onClick={() => list.set({ moje: !myOnly })}
+            title="Jen zakázky, které jsem si vzal"
+            className={`px-3 py-2.5 text-sm font-medium rounded-xl border transition-all ${
+              myOnly
+                ? 'bg-blue-600 text-white border-blue-600'
+                : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'
+            }`}
           >
             Moje
           </button>
-          <div className="flex bg-white/[0.06] rounded-lg p-0.5 ml-auto">
-            <button
-              onClick={() => setViewMode('kanban')}
-              className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'kanban' ? 'bg-white/[0.08] text-white shadow-sm' : 'text-slate-500 hover:text-slate-300'}`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />Kanban
-            </button>
-            <button
-              onClick={() => setViewMode('list')}
-              className={`px-3 py-1.5 rounded-md text-xs font-bold transition ${viewMode === 'list' ? 'bg-white/[0.08] text-white shadow-sm' : 'text-slate-500 hover:text-slate-300'}`}
-            >
-              <List className="w-3.5 h-3.5 inline -mt-0.5 mr-1" />Seznam
-            </button>
-          </div>
-          <button onClick={onAdd} className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 rounded-xl shadow-sm shadow-blue-500/20 transition">
-            <Plus className="w-3.5 h-3.5" /> Nová
-          </button>
-        </div>
+        </ListToolbar>
 
         {filtered.length === 0 ? (
           <EmptyState
-            bare
             filtered={!!(search || priorityFilter || myOnly)}
             icon={Zap}
             emptyTitle="Zatím tu nejsou žádné rychlé zakázky"
+            emptyHint="Rychlá zakázka je drobná práce bez projektu, kterou si může vzít kdokoli z týmu."
             filteredTitle="Hledání ani filtru neodpovídá žádná zakázka"
-            onReset={() => { setSearch(''); setPriorityFilter(''); setMyOnly(false); }}
+            onReset={list.reset}
             action={{ label: 'Přidat první zakázku', onClick: onAdd }}
           />
         ) : viewMode === 'kanban' ? (
@@ -233,7 +273,7 @@ export default function QuickJobsList({ onAdd, refreshKey }: Props) {
           />
         ) : (
           <div className="bg-navy-800/60 rounded-xl border border-white/[0.08] divide-y divide-white/[0.06]">
-            {filtered.map(j => {
+            {paged.items.map(j => {
               const colDef = columns.find(c => c.key === j.status);
               const colColor = colDef ? getColorConfig(colDef.color) : getColorConfig('slate');
               const pr = PRIORITY_MAP[j.priority] || PRIORITY_MAP.normal;
@@ -257,6 +297,8 @@ export default function QuickJobsList({ onAdd, refreshKey }: Props) {
             })}
           </div>
         )}
+
+        {viewMode === 'list' && <Pagination info={paged} onPage={list.setPage} unit={jobsUnit(paged.total)} />}
       </div>
 
       {selectedJob && (

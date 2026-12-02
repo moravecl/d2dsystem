@@ -1,7 +1,12 @@
 import EmptyState from '../../components/ui/list/EmptyState';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
 import { useEffect, useState, useCallback } from 'react';
-import { Plus, Wallet, TrendingUp, TrendingDown, Search, Download, CreditCard as Edit2, Trash2, ArrowUpCircle, ArrowDownCircle, FileText, Receipt, Banknote, AlertTriangle } from 'lucide-react';
-import SortControl, { sortItems, type SortDir } from '../../components/ui/SortControl';
+import { Plus, Wallet, TrendingUp, TrendingDown, Download, CreditCard as Edit2, Trash2, ArrowUpCircle, ArrowDownCircle, FileText, Receipt, Banknote, AlertTriangle } from 'lucide-react';
+import SortControl, { sortItems } from '../../components/ui/SortControl';
+import { useListState } from '../../hooks/useListState';
+import { formatSort, paginate, parseSort, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
@@ -17,6 +22,20 @@ const SOURCE_LABELS: Record<string, { label: string; icon: typeof Banknote }> = 
   received_invoice_payment: { label: 'Faktura (přijatá)', icon: Receipt },
 };
 
+/** Filtry seznamu uložené v adrese stránky (např. /finance/pokladna?typ=expense). */
+const CASH_FILTERS = {
+  q: { type: 'string' },
+  typ: { type: 'string' },
+  razeni: { type: 'string' },
+} satisfies FilterSchema;
+const NOT_FILTERS: (keyof typeof CASH_FILTERS)[] = ['razeni'];
+const PAGE_SIZE = 50;
+
+function movementsUnit(count: number): string {
+  if (count === 1) return 'pohyb';
+  return count >= 2 && count <= 4 ? 'pohyby' : 'pohybů';
+}
+
 export default function CashRegisterPage() {
   const { setConfig } = useHeader();
   const { toast } = useToast();
@@ -24,10 +43,9 @@ export default function CashRegisterPage() {
   const isAdmin = profile?.role === 'admin';
   const [transactions, setTransactions] = useState<CashTransaction[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState<'all' | 'income' | 'expense'>('all');
-  const [sortKey, setSortKey] = useState('transaction_date');
-  const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const list = useListState(CASH_FILTERS, { remember: 'pokladna', notFilters: NOT_FILTERS });
+  const { q: search, typ: typeFilter } = list.values;
+  const { key: sortKey, dir: sortDir } = parseSort(list.values.razeni, 'transaction_date', 'desc');
 
   const [showModal, setShowModal] = useState(false);
   const [editingTx, setEditingTx] = useState<CashTransaction | null>(null);
@@ -40,18 +58,32 @@ export default function CashRegisterPage() {
         { label: 'Finance', href: '/finance' },
         { label: 'Pokladna' },
       ],
+      primaryAction: {
+        label: 'Nový příjem',
+        icon: <Plus className="w-4 h-4" />,
+        onClick: () => { setEditingTx(null); setDefaultType('income'); setShowModal(true); },
+      },
+      secondaryAction: {
+        label: 'Nový výdej',
+        icon: <Plus className="w-4 h-4" />,
+        onClick: () => { setEditingTx(null); setDefaultType('expense'); setShowModal(true); },
+      },
     });
   }, [setConfig]);
 
   const loadData = useCallback(async () => {
-    const { data, error } = await supabase
+    // Po částech: stav pokladny a průběžné zůstatky se počítají ze všech pohybů,
+    // rozhraní jich na jeden dotaz vrátí nejvýš 1000.
+    const { data, error } = await fetchAllRows<CashTransaction>((from, to) => supabase
       .from('cash_transactions')
       .select('*')
-      .order('transaction_date', { ascending: false });
+      .order('transaction_date', { ascending: false })
+      .order('id')
+      .range(from, to));
     if (error) {
       toast('Chyba při načítání', 'error');
     }
-    setTransactions((data || []) as CashTransaction[]);
+    setTransactions(data);
     setLoading(false);
   }, [toast]);
 
@@ -79,7 +111,7 @@ export default function CashRegisterPage() {
 
   const filtered = sortItems(
     transactions.filter(tx => {
-      if (typeFilter !== 'all' && tx.transaction_type !== typeFilter) return false;
+      if (typeFilter && tx.transaction_type !== typeFilter) return false;
       if (search) {
         const s = search.toLowerCase();
         return tx.description.toLowerCase().includes(s) ||
@@ -126,6 +158,8 @@ export default function CashRegisterPage() {
       running += Number(tx.amount);
     }
   }
+
+  const paged = paginate(sortedForBalance, list.page, PAGE_SIZE);
 
   const handleExport = () => {
     downloadCsv(filtered.map(tx => ({
@@ -187,72 +221,59 @@ export default function CashRegisterPage() {
         </div>
       </div>
 
-      <div className="bg-navy-800/60 rounded-xl border border-white/[0.08]">
-        <div className="flex flex-wrap items-center gap-3 p-4 border-b border-white/[0.06]">
-          <div className="flex gap-1.5">
-            {([
-              { key: 'all', label: 'Vše' },
-              { key: 'income', label: 'Příjmy' },
-              { key: 'expense', label: 'Výdeje' },
-            ] as const).map(t => (
-              <button
-                key={t.key}
-                onClick={() => setTypeFilter(t.key)}
-                className={`px-3 py-1.5 text-xs font-bold rounded-lg transition ${
-                  typeFilter === t.key
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-white/[0.06] text-slate-400 hover:bg-white/[0.08]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex-1" />
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => { setEditingTx(null); setDefaultType('income'); setShowModal(true); }}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 rounded-lg transition"
-            >
-              <Plus className="w-3 h-3" /> Příjem
-            </button>
-            <button
-              onClick={() => { setEditingTx(null); setDefaultType('expense'); setShowModal(true); }}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-400 bg-red-500/10 hover:bg-red-500/20 rounded-lg transition"
-            >
-              <Plus className="w-3 h-3" /> Výdej
-            </button>
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-              <input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Hledat..."
-                className="pl-9 pr-3 py-1.5 text-xs rounded-lg border border-white/10 focus:outline-none focus:ring-2 focus:ring-blue-500/20 w-48"
-              />
-            </div>
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat popis, poznámku nebo osobu…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+        right={(
+          <>
             <SortControl
               options={sortOptions}
               sortKey={sortKey}
               sortDir={sortDir}
-              onChange={(k, d) => { setSortKey(k); setSortDir(d); }}
+              onChange={(k, d) => list.set({ razeni: k === 'transaction_date' && d === 'desc' ? '' : formatSort(k, d) })}
             />
-            <button onClick={handleExport} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-400 bg-white/[0.06] hover:bg-white/[0.08] rounded-lg transition">
+            <button type="button" onClick={handleExport} className="flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium text-slate-300 bg-white/[0.07] border border-white/10 hover:bg-white/[0.12] rounded-xl transition">
               <Download className="w-3.5 h-3.5" /> CSV
             </button>
-          </div>
+          </>
+        )}
+      >
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Typ pohybu">
+          {[
+            { key: '', label: 'Vše' },
+            { key: 'income', label: 'Příjmy' },
+            { key: 'expense', label: 'Výdeje' },
+          ].map(t => (
+            <button
+              key={t.key}
+              type="button"
+              aria-pressed={typeFilter === t.key}
+              onClick={() => list.set({ typ: t.key })}
+              className={`px-3 py-2.5 text-sm font-medium rounded-xl border transition-all ${
+                typeFilter === t.key
+                  ? 'bg-blue-600 text-white border-blue-600'
+                  : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
+      </ListToolbar>
 
+      <div className="bg-navy-800/60 rounded-xl border border-white/[0.08]">
         <div className="p-5">
           {filtered.length === 0 ? (
             <EmptyState
               bare
-              filtered={!!search || typeFilter !== 'all'}
+              filtered={list.activeCount > 0}
               icon={Wallet}
               emptyTitle="Pokladna je prázdná"
-              emptyHint="Příjem nebo výdej přidáte tlačítky nahoře."
+              emptyHint="Příjem nebo výdej přidáte tlačítky vpravo nahoře."
               filteredTitle="Hledání ani filtru neodpovídá žádný pohyb"
-              onReset={() => { setSearch(''); setTypeFilter('all'); }}
+              onReset={list.reset}
+              action={{ label: 'Přidat první příjem', onClick: () => { setEditingTx(null); setDefaultType('income'); setShowModal(true); } }}
             />
           ) : (
             <div className="overflow-x-auto">
@@ -270,7 +291,7 @@ export default function CashRegisterPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.06]">
-                  {sortedForBalance.map(tx => {
+                  {paged.items.map(tx => {
                     const isIncome = tx.transaction_type === 'income';
                     const src = SOURCE_LABELS[tx.source] || SOURCE_LABELS.manual;
                     const txBalance = balanceMap.get(tx.id) ?? 0;
@@ -344,6 +365,8 @@ export default function CashRegisterPage() {
           )}
         </div>
       </div>
+
+      <Pagination info={paged} onPage={list.setPage} unit={movementsUnit(paged.total)} />
 
       <CashTransactionModal
         open={showModal}

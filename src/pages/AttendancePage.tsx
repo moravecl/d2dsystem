@@ -1,8 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Download, Filter, User, Calendar, FileText, Plus, X } from 'lucide-react';
+import { Download, Calendar, CalendarDays, FileText, Plus, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
+import { useHeader } from '../contexts/HeaderContext';
 import { useToast } from '../components/ui/Toast';
+import ListToolbar from '../components/ui/list/ListToolbar';
+import Pagination from '../components/ui/list/Pagination';
+import EmptyState from '../components/ui/list/EmptyState';
+import { useListState } from '../hooks/useListState';
+import { paginate, type FilterSchema } from '../lib/listState';
+import { fetchAllRows } from '../lib/fetchAll';
 
 interface AttendanceRecord {
   id: string;
@@ -82,9 +89,27 @@ function dateRange(from: string, to: string): string[] {
   return result;
 }
 
+function currentMonth(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Filtry seznamu uložené v adrese stránky (např. /dochazka?osoba=…&mesic=2026-11).
+ * Výchozí je aktuální měsíc; ten se do adresy nezapisuje.
+ */
+const ATTENDANCE_FILTERS = {
+  osoba: { type: 'string' },
+  mesic: { type: 'string', default: currentMonth() },
+  den: { type: 'string' },
+} satisfies FilterSchema;
+const PAGE_SIZE = 50;
+const FILTER_INPUT_CLASS = 'px-3 py-2.5 text-sm font-medium rounded-xl border border-white/10 bg-white/[0.04] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 max-w-[14rem]';
+
 export default function AttendancePage() {
   const { profile } = useAuth();
   const { toast } = useToast();
+  const { setConfig } = useHeader();
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
@@ -92,12 +117,23 @@ export default function AttendancePage() {
   const [showForm, setShowForm] = useState(false);
   const [showLeaveForm, setShowLeaveForm] = useState(false);
 
-  const [selectedEmployee, setSelectedEmployee] = useState<string>('all');
-  const [selectedMonth, setSelectedMonth] = useState(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  });
-  const [selectedDate, setSelectedDate] = useState('');
+  const list = useListState(ATTENDANCE_FILTERS, { remember: 'dochazka' });
+  // Hodnoty z adresy může kdokoli přepsat; nesmysl by skončil chybou dotazu.
+  const selectedEmployee = /^[0-9a-f-]{36}$/i.test(list.values.osoba) ? list.values.osoba : 'all';
+  // Měsíc z adresy může být cokoli; neplatný tvar se bere jako aktuální měsíc.
+  const selectedMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(list.values.mesic) ? list.values.mesic : currentMonth();
+  const selectedDate = /^\d{4}-\d{2}-\d{2}$/.test(list.values.den) ? list.values.den : '';
+
+  useEffect(() => {
+    setConfig({
+      breadcrumbs: [{ label: 'Docházka' }],
+      primaryAction: {
+        label: 'Záznam práce',
+        icon: <Plus className="w-4 h-4" />,
+        onClick: () => setShowForm(true),
+      },
+    });
+  }, [setConfig]);
 
   const [formData, setFormData] = useState({
     employee_id: profile?.id || '',
@@ -144,15 +180,20 @@ export default function AttendancePage() {
         .lte('start_date', endDate)
         .gte('end_date', startDate);
 
-      const { data: existingLeave } = await supabase
+      // Po částech: při oříznutí na 1000 řádků by se nepřítomnosti z dovolených zakládaly podruhé.
+      const { data: existingLeave, error: existingError } = await fetchAllRows<{ employee_id: string; date: string }>((from, to) => supabase
         .from('attendance_records')
         .select('employee_id, date')
         .gte('date', startDate)
         .lte('date', endDate)
-        .neq('leave_type', 'work');
+        .neq('leave_type', 'work')
+        .order('date')
+        .order('id')
+        .range(from, to));
+      if (existingError) throw existingError;
 
       const existingSet = new Set(
-        (existingLeave || []).map((r: any) => `${r.employee_id}_${r.date}`)
+        existingLeave.map((r) => `${r.employee_id}_${r.date}`)
       );
 
       const toInsert: any[] = [];
@@ -184,29 +225,34 @@ export default function AttendancePage() {
         await supabase.from('attendance_records').insert(toInsert);
       }
 
-      let query = supabase
-        .from('attendance_records')
-        .select('*')
-        .order('date', { ascending: false })
-        .order('start_time', { ascending: false });
+      // Po částech: součty nahoře (záznamy, dny, hodiny) vycházejí ze všech záznamů
+      // období, ne z první tisícovky. Tabulka se pak stránkuje v prohlížeči.
+      const { data, error } = await fetchAllRows<AttendanceRecord>((from, to) => {
+        let query = supabase
+          .from('attendance_records')
+          .select('*')
+          .order('date', { ascending: false })
+          .order('start_time', { ascending: false })
+          .order('id');
 
-      if (selectedEmployee !== 'all') {
-        query = query.eq('employee_id', selectedEmployee);
-      }
+        if (selectedEmployee !== 'all') {
+          query = query.eq('employee_id', selectedEmployee);
+        }
 
-      if (selectedDate) {
-        query = query.eq('date', selectedDate);
-      } else if (selectedMonth) {
-        query = query.gte('date', startDate).lte('date', endDate);
-      }
+        if (selectedDate) {
+          query = query.eq('date', selectedDate);
+        } else if (selectedMonth) {
+          query = query.gte('date', startDate).lte('date', endDate);
+        }
 
-      const { data, error } = await query;
+        return query.range(from, to);
+      });
       if (error) throw error;
 
       const employeeMap = new Map(employeesRes.data?.map(e => [e.id, e.display_name]) || []);
       const projectMap = new Map(projectsRes.data?.map(p => [p.id, p.name]) || []);
 
-      const formatted = (data || []).map((r: any) => ({
+      const formatted = data.map((r) => ({
         ...r,
         employee_name: employeeMap.get(r.employee_id) || 'Neznámý',
         project_name: r.project_id ? projectMap.get(r.project_id) || null : null,
@@ -411,6 +457,7 @@ export default function AttendancePage() {
   const uniqueDays = new Set(records.map(r => r.date)).size;
   const totalHours = records.reduce((sum, r) => sum + calculateHours(r.start_time, r.end_time, r.break_minutes), 0);
   const avgHoursPerDay = uniqueDays > 0 ? totalHours / uniqueDays : 0;
+  const paged = paginate(records, list.page, PAGE_SIZE);
 
   function exportToCSV() {
     const headers = ['Datum', 'Zaměstnanec', 'Typ', 'Příchod', 'Odchod', 'Přestávka (min)', 'Hodiny', 'Činnost', 'Projekt', 'Poznámka'];
@@ -446,11 +493,15 @@ export default function AttendancePage() {
       const daysInMonth = new Date(year, month, 0).getDate();
       const monthNames = ['Leden', 'Únor', 'Březen', 'Duben', 'Květen', 'Červen', 'Červenec', 'Srpen', 'Září', 'Říjen', 'Listopad', 'Prosinec'];
 
-      const { data: allRecords, error: recErr } = await supabase
+      // Po částech, aby součty hodin v rozpisu nevycházely jen z první tisícovky záznamů.
+      const { data: allRecords, error: recErr } = await fetchAllRows<AttendanceRecord>((from, to) => supabase
         .from('attendance_records')
         .select('*')
         .gte('date', `${year}-${String(month).padStart(2, '0')}-01`)
-        .lte('date', `${year}-${String(month).padStart(2, '0')}-${daysInMonth}`);
+        .lte('date', `${year}-${String(month).padStart(2, '0')}-${daysInMonth}`)
+        .order('date')
+        .order('id')
+        .range(from, to));
       if (recErr) throw recErr;
 
       const { data: profilesData, error: profErr } = await supabase
@@ -480,7 +531,7 @@ export default function AttendancePage() {
       }).join('');
 
       const employeeRowsHtml = employeeList.map((emp, idx) => {
-        const empRecords = (allRecords || []).filter((r: any) => r.employee_id === emp.id);
+        const empRecords = allRecords.filter((r) => r.employee_id === emp.id);
         const recordsByDate = new Map<string, any>();
         empRecords.forEach((r: any) => recordsByDate.set(r.date, r));
 
@@ -569,43 +620,6 @@ export default function AttendancePage() {
 
   return (
     <div className="p-6 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-white">Docházka</h1>
-          <p className="text-slate-400 text-sm mt-1">Evidence pracovní doby</p>
-        </div>
-        <div className="flex gap-2 flex-wrap">
-          <button
-            onClick={exportToCSV}
-            className="flex items-center gap-2 px-4 py-2 bg-white/[0.06] border border-white/10 text-slate-300 rounded-lg hover:bg-white/[0.08] transition-colors"
-          >
-            <Download className="w-4 h-4" />
-            CSV
-          </button>
-          <button
-            onClick={exportToPDF}
-            className="flex items-center gap-2 px-4 py-2 bg-white/[0.06] border border-white/10 text-slate-300 rounded-lg hover:bg-white/[0.08] transition-colors"
-          >
-            <FileText className="w-4 h-4" />
-            PDF
-          </button>
-          <button
-            onClick={() => setShowLeaveForm(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition-colors"
-          >
-            <Calendar className="w-4 h-4" />
-            Nepřítomnost
-          </button>
-          <button
-            onClick={() => setShowForm(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            Záznam práce
-          </button>
-        </div>
-      </div>
-
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
         {[
           { label: 'Počet záznamů', value: totalRecords },
@@ -620,50 +634,74 @@ export default function AttendancePage() {
         ))}
       </div>
 
-      <div className="bg-navy-800/60 rounded-lg border border-white/10 p-4 mb-6">
-        <div className="flex items-center gap-2 mb-4">
-          <Filter className="w-4 h-4 text-slate-400" />
-          <span className="font-medium text-white">Filtry</span>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1">
-              <User className="w-4 h-4 inline mr-1" />Zaměstnanec
+      <div className="mb-6">
+        <ListToolbar
+          activeCount={list.activeCount}
+          onReset={list.reset}
+          moreCount={selectedDate ? 1 : 0}
+          more={(
+            <label className="flex flex-wrap items-center gap-2 text-sm text-slate-300">
+              <CalendarDays className="w-4 h-4 text-slate-400" />
+              Konkrétní den
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => list.set({ den: e.target.value })}
+                className={FILTER_INPUT_CLASS}
+              />
             </label>
-            <select
-              value={selectedEmployee}
-              onChange={(e) => setSelectedEmployee(e.target.value)}
-              className="w-full px-3 py-2 border border-white/10 bg-white/[0.06] text-white rounded-lg focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="all" className="bg-navy-800">Všichni</option>
-              {employees.map(emp => (
-                <option key={emp.id} value={emp.id} className="bg-navy-800">{emp.display_name}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1">
-              <Calendar className="w-4 h-4 inline mr-1" />Měsíc
-            </label>
-            <input
-              type="month"
-              value={selectedMonth}
-              onChange={(e) => { setSelectedMonth(e.target.value); setSelectedDate(''); }}
-              className="w-full px-3 py-2 border border-white/10 bg-white/[0.06] text-white rounded-lg focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1">
-              <Calendar className="w-4 h-4 inline mr-1" />Konkrétní den
-            </label>
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="w-full px-3 py-2 border border-white/10 bg-white/[0.06] text-white rounded-lg focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-        </div>
+          )}
+          right={(
+            <>
+              {/* Nepřítomnost je tady, ne v hlavičce: vedlejší akce hlavičky se na telefonu skrývá. */}
+              <button
+                type="button"
+                onClick={() => setShowLeaveForm(true)}
+                title="Zapsat nepřítomnost"
+                aria-label="Zapsat nepřítomnost"
+                className="flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium text-white bg-amber-600 rounded-xl hover:bg-amber-700 transition"
+              >
+                <Calendar className="w-4 h-4" />
+                <span className="hidden sm:inline">Nepřítomnost</span>
+              </button>
+              <button
+                type="button"
+                onClick={exportToCSV}
+                className="flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium text-slate-300 bg-white/[0.07] border border-white/10 rounded-xl hover:bg-white/[0.12] transition"
+              >
+                <Download className="w-4 h-4" />
+                CSV
+              </button>
+              <button
+                type="button"
+                onClick={exportToPDF}
+                className="flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium text-slate-300 bg-white/[0.07] border border-white/10 rounded-xl hover:bg-white/[0.12] transition"
+              >
+                <FileText className="w-4 h-4" />
+                PDF
+              </button>
+            </>
+          )}
+        >
+          <select
+            value={selectedEmployee === 'all' ? '' : selectedEmployee}
+            onChange={(e) => list.set({ osoba: e.target.value })}
+            aria-label="Zaměstnanec"
+            className={FILTER_INPUT_CLASS}
+          >
+            <option value="" className="bg-navy-800">Všichni zaměstnanci</option>
+            {employees.map(emp => (
+              <option key={emp.id} value={emp.id} className="bg-navy-800">{emp.display_name}</option>
+            ))}
+          </select>
+          <input
+            type="month"
+            value={selectedMonth}
+            onChange={(e) => list.set({ mesic: e.target.value, den: '' })}
+            aria-label="Měsíc"
+            className={FILTER_INPUT_CLASS}
+          />
+        </ListToolbar>
       </div>
 
       <div className="bg-navy-800/60 rounded-lg border border-white/10 overflow-hidden">
@@ -690,10 +728,20 @@ export default function AttendancePage() {
                 </tr>
               ) : records.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-8 text-center text-slate-500">Žádné záznamy</td>
+                  <td colSpan={10}>
+                    <EmptyState
+                      bare
+                      filtered={list.activeCount > 0}
+                      icon={Calendar}
+                      emptyTitle="V tomto měsíci zatím nejsou žádné záznamy"
+                      emptyHint="Práci zapíšete tlačítkem „Záznam práce“ vpravo nahoře, nepřítomnost tlačítkem nad tabulkou."
+                      filteredTitle="Filtru neodpovídá žádný záznam docházky"
+                      onReset={list.reset}
+                    />
+                  </td>
                 </tr>
               ) : (
-                records.map(record => {
+                paged.items.map(record => {
                   const lt = LEAVE_TYPES[record.leave_type] || LEAVE_TYPES.work;
                   const isWork = record.leave_type === 'work';
                   return (
@@ -733,6 +781,12 @@ export default function AttendancePage() {
           </table>
         </div>
       </div>
+
+      {!loading && (
+        <div className="mt-4">
+          <Pagination info={paged} onPage={list.setPage} unit="záznamů" />
+        </div>
+      )}
 
       {showForm && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">

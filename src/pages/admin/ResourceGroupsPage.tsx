@@ -7,6 +7,16 @@ import {
 import { supabase } from '../../lib/supabase';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import { useToast } from '../../components/ui/Toast';
+import { useListState } from '../../hooks/useListState';
+import type { FilterSchema } from '../../lib/listState';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import EmptyState from '../../components/ui/list/EmptyState';
+
+/** Filtry seznamu uložené v adrese stránky (např. /admin/resource-groups?typ=vehicle&q=dodavka). */
+const GROUP_FILTERS = {
+  q: { type: 'string' },
+  typ: { type: 'string' },
+} satisfies FilterSchema;
 
 const RESOURCE_TYPES = [
   { value: 'installation_team', label: 'Montážní tým', icon: HardHat, color: 'text-blue-400', bg: 'bg-blue-500/10' },
@@ -77,8 +87,8 @@ export default function ResourceGroupsPage() {
   const [form, setForm] = useState({ ...DEFAULT_FORM });
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [filterType, setFilterType] = useState<string>('all');
-  const [search, setSearch] = useState('');
+  const list = useListState(GROUP_FILTERS, { remember: 'admin-skupiny-zdroju' });
+  const { q: search, typ: filterType } = list.values;
   const [addMemberGroupId, setAddMemberGroupId] = useState<string | null>(null);
   const [memberSearch, setMemberSearch] = useState('');
 
@@ -226,7 +236,7 @@ export default function ResourceGroupsPage() {
   }, {} as Record<string, number>);
 
   const filtered = groups.filter(g => {
-    if (filterType !== 'all' && g.type !== filterType) return false;
+    if (filterType && g.type !== filterType) return false;
     if (search && !g.name.toLowerCase().includes(search.toLowerCase())) return false;
     return true;
   });
@@ -247,37 +257,38 @@ export default function ResourceGroupsPage() {
         </button>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <button
-          onClick={() => setFilterType('all')}
-          className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${filterType === 'all' ? 'bg-blue-600 text-white' : 'bg-white/[0.06] text-slate-400 hover:bg-white/[0.1]'}`}
-        >
-          Vše ({groups.length})
-        </button>
-        {RESOURCE_TYPES.filter(t => typeCounts[t.value] > 0).map(t => {
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.value}
-              onClick={() => setFilterType(t.value)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition ${filterType === t.value ? 'bg-white/20 text-white' : 'bg-white/[0.06] text-slate-400 hover:bg-white/[0.1]'}`}
-            >
-              <Icon className={`w-3 h-3 ${t.color}`} />
-              {t.label} ({typeCounts[t.value]})
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-        <input
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="Hledat skupinu..."
-          className="w-full pl-9 pr-4 py-2.5 text-sm bg-white/[0.04] border border-white/[0.08] rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 text-white placeholder-slate-500"
-        />
-      </div>
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat skupinu…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+      >
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Typ zdroje">
+          <button
+            type="button"
+            aria-pressed={!filterType}
+            onClick={() => list.set({ typ: '' })}
+            className={`px-3 py-2.5 text-sm font-medium rounded-xl border transition ${!filterType ? 'bg-blue-600 text-white border-blue-600' : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'}`}
+          >
+            Vše ({groups.length})
+          </button>
+          {/* Zvolený typ zůstává v nabídce i bez skupin, aby šel filtr z adresy vypnout. */}
+          {RESOURCE_TYPES.filter(t => typeCounts[t.value] > 0 || filterType === t.value).map(t => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.value}
+                type="button"
+                aria-pressed={filterType === t.value}
+                onClick={() => list.set({ typ: t.value })}
+                className={`flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium rounded-xl border transition ${filterType === t.value ? 'bg-white/20 text-white border-white/30' : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'}`}
+              >
+                <Icon className={`w-3.5 h-3.5 ${t.color}`} />
+                {t.label} ({typeCounts[t.value]})
+              </button>
+            );
+          })}
+        </div>
+      </ListToolbar>
 
       {editingId === 'new' && (
         <GroupForm
@@ -297,11 +308,15 @@ export default function ResourceGroupsPage() {
       )}
 
       {!loading && filtered.length === 0 && (
-        <div className="text-center py-16 rounded-2xl border border-white/[0.06] bg-white/[0.02]">
-          <Users className="w-10 h-10 text-slate-600 mx-auto mb-3" />
-          <p className="text-slate-400 font-semibold">Žádné skupiny</p>
-          <p className="text-slate-600 text-sm mt-1">Přidejte první skupinu zdrojů kliknutím na tlačítko výše</p>
-        </div>
+        <EmptyState
+          filtered={groups.length > 0}
+          icon={Users}
+          emptyTitle="Zatím tu nejsou žádné skupiny zdrojů"
+          emptyHint="Skupiny (týmy, vozidla, vybavení, externisté) se používají při plánování montáží."
+          action={editingId === 'new' ? undefined : { label: 'Přidat první skupinu', onClick: startNew }}
+          filteredTitle="Hledání ani typu neodpovídá žádná skupina"
+          onReset={list.reset}
+        />
       )}
 
       <div className="space-y-3">

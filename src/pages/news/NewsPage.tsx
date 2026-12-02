@@ -1,6 +1,12 @@
 import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
-import { Newspaper, Plus, Search, Pin, Pencil, Trash2, MessageCircle, Send, ChevronDown, Filter, FileText, Download, Maximize2, X } from 'lucide-react';
+import { Newspaper, Plus, Pin, Pencil, Trash2, MessageCircle, Send, FileText, Download, Maximize2, X } from 'lucide-react';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { paginate, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useOrganization } from '../../contexts/OrganizationContext';
@@ -37,6 +43,14 @@ interface ProfileRef {
   email: string;
 }
 
+/** Filtry seznamu uložené v adrese stránky (např. /nastenka?kategorie=…&q=bozp). */
+const NEWS_FILTERS = {
+  q: { type: 'string' },
+  kategorie: { type: 'string' },
+} satisfies FilterSchema;
+const PAGE_SIZE = 50;
+const SELECT_CLASS = 'px-3 py-2.5 text-sm font-medium rounded-xl border border-white/10 bg-white/[0.04] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 max-w-[14rem]';
+
 export default function NewsPage() {
   const { setConfig } = useHeader();
   const { user, isAdmin } = useAuth();
@@ -46,36 +60,49 @@ export default function NewsPage() {
   const [comments, setComments] = useState<Comment[]>([]);
   const [profiles, setProfiles] = useState<ProfileRef[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [filterCat, setFilterCat] = useState('');
+  const list = useListState(NEWS_FILTERS, { remember: 'nastenka' });
+  const { q: search, kategorie: filterCat } = list.values;
   const [showModal, setShowModal] = useState(false);
   const [editPost, setEditPost] = useState<any>(null);
   const [expandedPost, setExpandedPost] = useState<string | null>(null);
   const [commentText, setCommentText] = useState<Record<string, string>>({});
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
-  useEffect(() => { setConfig({ breadcrumbs: [{ label: 'Nástěnka' }] }); }, [setConfig]);
+  const canWrite = isAdmin || isManager;
+
+  useEffect(() => {
+    setConfig({
+      breadcrumbs: [{ label: 'Nástěnka' }],
+      primaryAction: canWrite ? {
+        label: 'Nový příspěvek',
+        icon: <Plus className="w-4 h-4" />,
+        onClick: () => { setEditPost(null); setShowModal(true); },
+      } : undefined,
+    });
+  }, [setConfig, canWrite]);
 
   const load = async () => {
     // Publikované příspěvky vidí všichni, koncept jen jeho autor – dřív koncept po uložení zmizel i autorovi.
-    const postsQuery = supabase.from('news_posts').select('*');
+    // Příspěvky i komentáře po částech (rozhraní vrací nejvýš 1000 řádků na dotaz).
     const [postsRes, commentsRes, profRes] = await Promise.all([
-      (user?.id
-        ? postsQuery.or(`is_published.eq.true,author_id.eq.${user.id}`)
-        : postsQuery.eq('is_published', true)
-      ).order('is_pinned', { ascending: false }).order('publish_date', { ascending: false }),
-      supabase.from('news_comments').select('*').order('created_at', { ascending: true }),
+      fetchAllRows<NewsPost>((from, to) => {
+        const postsQuery = supabase.from('news_posts').select('*');
+        return (user?.id
+          ? postsQuery.or(`is_published.eq.true,author_id.eq.${user.id}`)
+          : postsQuery.eq('is_published', true)
+        ).order('is_pinned', { ascending: false }).order('publish_date', { ascending: false }).order('id').range(from, to);
+      }),
+      fetchAllRows<Comment>((from, to) => supabase.from('news_comments').select('*').order('created_at', { ascending: true }).order('id').range(from, to)),
       supabase.from('profiles').select('id, display_name, email'),
     ]);
-    setPosts((postsRes.data || []) as NewsPost[]);
-    setComments((commentsRes.data || []) as Comment[]);
+    setPosts(postsRes.data);
+    setComments(commentsRes.data);
     setProfiles((profRes.data || []) as ProfileRef[]);
     setLoading(false);
   };
 
   useEffect(() => { load(); }, []);
 
-  const canWrite = isAdmin || isManager;
   const getProfileName = (id: string | null) => {
     if (!id) return 'Neznámý';
     const p = profiles.find(pr => pr.id === id);
@@ -133,6 +160,7 @@ export default function NewsPage() {
     }
     return true;
   });
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
 
   const timeSince = (date: string) => {
     const seconds = Math.floor((Date.now() - new Date(date).getTime()) / 1000);
@@ -156,46 +184,35 @@ export default function NewsPage() {
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-3 flex-1 min-w-0">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Hledat příspěvky..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
-          </div>
-          <div className="relative">
-            <select value={filterCat} onChange={e => setFilterCat(e.target.value)}
-              className="appearance-none pl-8 pr-8 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white/[0.06]">
-              <option value="">Všechny kategorie</option>
-              {CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
-            </select>
-            <Filter className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-          </div>
-        </div>
-        {canWrite && (
-          <button onClick={() => { setEditPost(null); setShowModal(true); }}
-            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition shadow-lg shadow-blue-500/20">
-            <Plus className="w-4 h-4" /> Nový příspěvek
-          </button>
-        )}
-      </div>
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat příspěvky…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+      >
+        <select
+          value={filterCat}
+          onChange={e => list.set({ kategorie: e.target.value })}
+          aria-label="Kategorie"
+          className={SELECT_CLASS}
+        >
+          <option value="">Všechny kategorie</option>
+          {CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+        </select>
+      </ListToolbar>
 
       {filtered.length === 0 ? (
-        <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-16 text-center">
-          <Newspaper className="w-12 h-12 text-slate-200 mx-auto mb-4" />
-          <h3 className="text-lg font-semibold text-slate-400 mb-1">Žádné příspěvky</h3>
-          <p className="text-sm text-slate-400 mb-4">Nástěnka je zatím prázdná</p>
-          {canWrite && (
-            <button onClick={() => { setEditPost(null); setShowModal(true); }}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition">
-              <Plus className="w-4 h-4" /> Nový příspěvek
-            </button>
-          )}
-        </div>
+        <EmptyState
+          filtered={list.activeCount > 0}
+          icon={Newspaper}
+          emptyTitle="Nástěnka je zatím prázdná"
+          emptyHint={canWrite ? 'Napište první příspěvek pro kolegy.' : 'Příspěvky sem přidává vedení firmy.'}
+          action={canWrite ? { label: 'Nový příspěvek', onClick: () => { setEditPost(null); setShowModal(true); } } : undefined}
+          filteredTitle="Hledání ani filtru neodpovídá žádný příspěvek"
+          onReset={list.reset}
+        />
       ) : (
         <div className="space-y-4">
-          {filtered.map(post => {
+          {paged.items.map(post => {
             const catInfo = getCatInfo(post.category);
             const postComments = getPostComments(post.id);
             const isExpanded = expandedPost === post.id;
@@ -343,6 +360,8 @@ export default function NewsPage() {
           })}
         </div>
       )}
+
+      <Pagination info={paged} onPage={list.setPage} unit="příspěvků" />
 
       {lightboxUrl && (
         <div

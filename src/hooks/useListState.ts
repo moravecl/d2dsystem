@@ -73,19 +73,24 @@ export function useListState<S extends FilterSchema>(schema: S, options: Options
   const values = useMemo(() => readFilters(schema, params), [schema, params]);
   const page = useMemo(() => readPage(params), [params]);
 
+  // Směrovač vrací při každé změně adresy novou funkci. Držíme si tu poslední,
+  // aby set / setPage / reset zůstaly stálé a šly dát do závislostí efektů.
+  const latestSetParams = useRef(setParams);
+  useEffect(() => { latestSetParams.current = setParams; }, [setParams]);
+
   /** Změní filtry; seznam se vrátí na první stranu. */
   const set = useCallback((patch: Partial<FilterValues<S>>) => {
-    setParams((prev) => writeFilters(schema, prev, patch), { replace: true });
-  }, [schema, setParams]);
+    latestSetParams.current((prev) => writeFilters(schema, prev, patch), { replace: true });
+  }, [schema]);
 
   const setPage = useCallback((next: number) => {
-    setParams((prev) => writePage(prev, next), { replace: true });
-  }, [setParams]);
+    latestSetParams.current((prev) => writePage(prev, next), { replace: true });
+  }, []);
 
   /** Zruší všechny filtry; řazení (notFilters) zůstává. */
   const reset = useCallback(() => {
-    setParams((prev) => clearFilters(schema, prev, notFilters), { replace: true });
-  }, [schema, notFilters, setParams]);
+    latestSetParams.current((prev) => clearFilters(schema, prev, notFilters), { replace: true });
+  }, [schema, notFilters]);
 
   const activeCount = useMemo(() => countActiveFilters(schema, values, notFilters), [schema, values, notFilters]);
 

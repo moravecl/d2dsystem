@@ -1,6 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Plus, Search, Filter, ChevronDown, MapPin, Users as UsersIcon, FolderKanban, MessageSquare, CalendarDays, User } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Plus, MapPin, Users as UsersIcon, FolderKanban, MessageSquare, CalendarDays, User } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { PAGE_PARAM, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { useHeader } from '../../contexts/HeaderContext';
 import { supabase } from '../../lib/supabase';
 import MeetingFormModal from './MeetingFormModal';
@@ -33,6 +38,16 @@ const STATUS_MAP: Record<string, { label: string; color: string }> = {
   cancelled: { label: 'Zrušeno', color: 'bg-red-500/10 text-red-400' },
 };
 
+/** Filtry uložené v adrese stránky (např. /porady?tab=schuzka&stav=planned&minule=1). */
+const MEETING_FILTERS = {
+  q: { type: 'string' },
+  stav: { type: 'string' },
+  minule: { type: 'boolean' },
+} satisfies FilterSchema;
+const SELECT_CLASS = 'px-3 py-2.5 text-sm font-medium rounded-xl border border-white/10 bg-white/[0.04] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 max-w-[14rem]';
+/** Kolik porad se najednou posílá do dotazu na účastníky a úkoly (delší seznam by se nevešel do adresy dotazu). */
+const ID_CHUNK = 100;
+
 export default function MeetingsPage() {
   const { setConfig } = useHeader();
   const [meetings, setMeetings] = useState<MeetingRow[]>([]);
@@ -42,44 +57,78 @@ export default function MeetingsPage() {
   const [projects, setProjects] = useState<ProjectRef[]>([]);
   const [clients, setClients] = useState<ClientRef[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [filterStatus, setFilterStatus] = useState('');
-  const [activeType, setActiveType] = useState<'porada' | 'schuzka'>('porada');
-  const [showPast, setShowPast] = useState(false);
+  // Záložka (porady / schůzky) je v adrese jako `tab`, filtry také.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeType: 'porada' | 'schuzka' = searchParams.get('tab') === 'schuzka' ? 'schuzka' : 'porada';
+  const setActiveType = useCallback((type: 'porada' | 'schuzka') => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (type === 'porada') next.delete('tab');
+      else next.set('tab', type);
+      next.delete(PAGE_PARAM);
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+  const list = useListState(MEETING_FILTERS, { remember: 'porady' });
+  const { q: search, stav: filterStatus, minule: showPast } = list.values;
   const [showModal, setShowModal] = useState(false);
   const [editData, setEditData] = useState<any>(null);
+  // Pořadí načítání: starší odpověď nesmí přepsat novější (přepínač „Minulé“ se mění i obnovením z paměti).
+  const loadSeq = useRef(0);
 
-  useEffect(() => { setConfig({ breadcrumbs: [{ label: 'Porady a schůzky' }] }); }, [setConfig]);
+  const newLabel = activeType === 'porada' ? 'Nová porada' : 'Nová schůzka';
+  const openNew = useCallback(() => { setEditData(null); setShowModal(true); }, []);
+
+  useEffect(() => {
+    setConfig({
+      breadcrumbs: [{ label: 'Porady a schůzky' }],
+      primaryAction: { label: newLabel, icon: <Plus className="w-4 h-4" />, onClick: openNew },
+    });
+  }, [setConfig, newLabel, openNew]);
 
   const load = async () => {
+    const seq = ++loadSeq.current;
     const today = new Date().toISOString().split('T')[0];
-    let q = supabase.from('meetings').select('*').order('start_date', { ascending: true });
-    if (!showPast) q = q.gte('start_date', today);
 
+    // Po částech: s minulými poradami může seznam přesáhnout tisíc řádků.
     const [meetRes, profRes, projRes, cliRes] = await Promise.all([
-      q,
+      fetchAllRows<MeetingRow>((from, to) => {
+        let q = supabase.from('meetings').select('*')
+          .order('start_date', { ascending: true })
+          .order('start_time', { ascending: true, nullsFirst: true })
+          .order('id');
+        if (!showPast) q = q.gte('start_date', today);
+        return q.range(from, to);
+      }),
       supabase.from('profiles').select('id, display_name, email'),
-      supabase.from('projects').select('id, project_name'),
-      supabase.from('clients').select('id, name'),
+      fetchAllRows<ProjectRef>((from, to) => supabase.from('projects').select('id, project_name').order('id').range(from, to)),
+      fetchAllRows<ClientRef>((from, to) => supabase.from('clients').select('id, name').order('id').range(from, to)),
     ]);
+    if (seq !== loadSeq.current) return;
 
-    const rows = (meetRes.data || []) as MeetingRow[];
+    const rows = meetRes.data;
     setMeetings(rows);
     setProfiles((profRes.data || []) as ProfileRef[]);
-    setProjects((projRes.data || []) as ProjectRef[]);
-    setClients((cliRes.data || []) as ClientRef[]);
+    setProjects(projRes.data);
+    setClients(cliRes.data);
 
     if (rows.length > 0) {
       const ids = rows.map(m => m.id);
-      const [attRes, actRes] = await Promise.all([
-        supabase.from('meeting_attendees').select('meeting_id').in('meeting_id', ids),
-        supabase.from('meeting_action_items').select('meeting_id, status').in('meeting_id', ids),
+      const chunks: string[][] = [];
+      for (let i = 0; i < ids.length; i += ID_CHUNK) chunks.push(ids.slice(i, i + ID_CHUNK));
+      // Počty se sčítají ze všech řádků, ne jen z první tisícovky.
+      const [attParts, actParts] = await Promise.all([
+        Promise.all(chunks.map(chunk => fetchAllRows<{ meeting_id: string }>((from, to) =>
+          supabase.from('meeting_attendees').select('meeting_id').in('meeting_id', chunk).order('id').range(from, to)))),
+        Promise.all(chunks.map(chunk => fetchAllRows<{ meeting_id: string; status: string }>((from, to) =>
+          supabase.from('meeting_action_items').select('meeting_id, status').in('meeting_id', chunk).order('id').range(from, to)))),
       ]);
+      if (seq !== loadSeq.current) return;
       const attCounts: Record<string, number> = {};
-      (attRes.data || []).forEach((a: any) => { attCounts[a.meeting_id] = (attCounts[a.meeting_id] || 0) + 1; });
+      attParts.flatMap(part => part.data).forEach((a) => { attCounts[a.meeting_id] = (attCounts[a.meeting_id] || 0) + 1; });
       setAttendeeCounts(attCounts);
       const actCounts: Record<string, { total: number; done: number }> = {};
-      (actRes.data || []).forEach((a: any) => {
+      actParts.flatMap(part => part.data).forEach((a) => {
         if (!actCounts[a.meeting_id]) actCounts[a.meeting_id] = { total: 0, done: 0 };
         actCounts[a.meeting_id].total++;
         if (a.status === 'completed') actCounts[a.meeting_id].done++;
@@ -148,48 +197,47 @@ export default function MeetingsPage() {
         </button>
       </div>
 
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-3 flex-1 min-w-0">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Hledat..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20" />
-          </div>
-          <div className="relative">
-            <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
-              className="appearance-none pl-8 pr-8 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 bg-white/[0.06]">
-              <option value="">Všechny stavy</option>
-              {Object.entries(STATUS_MAP).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-            </select>
-            <Filter className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-          </div>
-          <label className="flex items-center gap-2 cursor-pointer shrink-0">
-            <input type="checkbox" checked={showPast} onChange={e => setShowPast(e.target.checked)}
-              className="w-4 h-4 rounded border-slate-300 text-blue-400 focus:ring-blue-500/20" />
-            <span className="text-sm text-slate-400">Minulé</span>
-          </label>
-        </div>
-        <button onClick={() => { setEditData(null); setShowModal(true); }}
-          className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition shadow-lg shadow-blue-500/20">
-          <Plus className="w-4 h-4" /> {activeType === 'porada' ? 'Nová porada' : 'Nová schůzka'}
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat název, místo nebo popis…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+      >
+        <select
+          value={filterStatus}
+          onChange={e => list.set({ stav: e.target.value })}
+          aria-label="Stav"
+          className={SELECT_CLASS}
+        >
+          <option value="" className="bg-navy-800">Všechny stavy</option>
+          {Object.entries(STATUS_MAP).map(([k, v]) => <option key={k} value={k} className="bg-navy-800">{v.label}</option>)}
+        </select>
+        <button
+          type="button"
+          aria-pressed={showPast}
+          onClick={() => list.set({ minule: !showPast })}
+          title="Zobrazit i proběhlé"
+          className={`px-3 py-2.5 text-sm font-medium rounded-xl border transition-all ${
+            showPast
+              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+              : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'
+          }`}
+        >
+          Minulé
         </button>
-      </div>
+      </ListToolbar>
 
       {sortedDates.length === 0 ? (
-        <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] p-16 text-center">
-          <MessageSquare className="w-12 h-12 text-slate-200 mx-auto mb-4" />
-          <h3 className="text-lg font-semibold text-slate-400 mb-1">
-            {activeType === 'porada' ? 'Žádné porady' : 'Žádné schůzky'}
-          </h3>
-          <p className="text-sm text-slate-400 mb-4">
-            {activeType === 'porada' ? 'Vytvořte první interní poradu' : 'Naplánujte schůzku s klientem'}
-          </p>
-          <button onClick={() => { setEditData(null); setShowModal(true); }}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 transition">
-            <Plus className="w-4 h-4" /> {activeType === 'porada' ? 'Nová porada' : 'Nová schůzka'}
-          </button>
-        </div>
+        <EmptyState
+          filtered={!!(search || filterStatus)}
+          icon={MessageSquare}
+          emptyTitle={activeType === 'porada'
+            ? (showPast ? 'Zatím tu nejsou žádné porady' : 'Žádné nadcházející porady')
+            : (showPast ? 'Zatím tu nejsou žádné schůzky' : 'Žádné nadcházející schůzky')}
+          emptyHint={activeType === 'porada' ? 'Vytvořte první interní poradu.' : 'Naplánujte schůzku s klientem.'}
+          filteredTitle={activeType === 'porada' ? 'Hledání ani filtru neodpovídá žádná porada' : 'Hledání ani filtru neodpovídá žádná schůzka'}
+          onReset={list.reset}
+          action={{ label: newLabel, onClick: openNew }}
+        />
       ) : (
         <div className="space-y-6">
           {sortedDates.map(date => (

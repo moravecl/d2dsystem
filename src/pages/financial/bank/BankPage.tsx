@@ -1,10 +1,16 @@
 import { confirmDialog } from '../../../lib/dialogs';
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Plus, Upload, Search, TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight,
+  Plus, Upload, TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight,
   Link2, MoreHorizontal, Trash2, Eye, Building2, ChevronDown, RefreshCw,
   CheckCircle2, Clock, EyeOff, Settings2,
 } from 'lucide-react';
+import ListToolbar, { FilterChips } from '../../../components/ui/list/ListToolbar';
+import Pagination from '../../../components/ui/list/Pagination';
+import EmptyState from '../../../components/ui/list/EmptyState';
+import { useListState } from '../../../hooks/useListState';
+import { paginate, type FilterSchema } from '../../../lib/listState';
+import { fetchAllRows } from '../../../lib/fetchAll';
 import { useHeader } from '../../../contexts/HeaderContext';
 import { supabase } from '../../../lib/supabase';
 import { useToast } from '../../../components/ui/Toast';
@@ -21,6 +27,25 @@ const STATUS_CONFIG = {
   ignored: { label: 'Ignorován', color: 'text-slate-500', bg: 'bg-slate-500/10', icon: EyeOff },
 };
 
+/** Filtry seznamu uložené v adrese stránky (např. /finance/banka?stav=new&typ=credit). */
+const BANK_FILTERS = {
+  q: { type: 'string' },
+  ucet: { type: 'string' },
+  stav: { type: 'string' },
+  typ: { type: 'string' },
+} satisfies FilterSchema;
+const PAGE_SIZE = 50;
+
+const TYPE_OPTIONS = [
+  { key: 'credit', label: 'Příjmy', activeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
+  { key: 'debit', label: 'Výdaje', activeClass: 'bg-red-500/15 text-red-300 border-red-500/40' },
+];
+
+function movementsUnit(count: number): string {
+  if (count === 1) return 'pohyb';
+  return count >= 2 && count <= 4 ? 'pohyby' : 'pohybů';
+}
+
 function fmtCZK(v: number) {
   return Math.abs(v).toLocaleString('cs-CZ', { maximumFractionDigits: 0 }) + ' Kč';
 }
@@ -32,10 +57,11 @@ export default function BankPage() {
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [transactions, setTransactions] = useState<BankTransaction[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedAccountId, setSelectedAccountId] = useState<string | 'all'>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'new' | 'matched' | 'ignored'>('all');
-  const [typeFilter, setTypeFilter] = useState<'all' | 'credit' | 'debit'>('all');
-  const [search, setSearch] = useState('');
+  const list = useListState(BANK_FILTERS, { remember: 'banka' });
+  const { q: search, stav, typ, ucet } = list.values;
+  const selectedAccountId = ucet || 'all';
+  const statusFilter = stav || 'all';
+  const typeFilter = typ || 'all';
   const [openMenu, setOpenMenu] = useState<string | null>(null);
 
   const [showTxModal, setShowTxModal] = useState(false);
@@ -64,14 +90,24 @@ export default function BankPage() {
 
   const loadData = useCallback(async () => {
     setLoading(true);
+    // Pohyby po částech: součty příjmů a výdajů i počty „ke zpracování“ se počítají
+    // ze všech pohybů, rozhraní jich na jeden dotaz vrátí nejvýš 1000.
     const [accRes, txRes] = await Promise.all([
       supabase.from('bank_accounts').select('*').order('is_default', { ascending: false }).order('name'),
-      supabase.from('bank_transactions').select('*').order('date', { ascending: false }).order('created_at', { ascending: false }),
+      fetchAllRows<BankTransaction>((from, to) => supabase
+        .from('bank_transactions')
+        .select('*')
+        .order('date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to)),
     ]);
     setAccounts((accRes.data || []) as BankAccount[]);
-    setTransactions((txRes.data || []) as BankTransaction[]);
+    setTransactions(txRes.data);
     setLoading(false);
-  }, []);
+    if (txRes.error) toast('Pohyby se nepodařilo načíst celé', 'error');
+    else if (txRes.truncated) toast(`Načteno prvních ${txRes.data.length.toLocaleString('cs-CZ')} pohybů; součty nezahrnují starší`, 'info');
+  }, [toast]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
@@ -115,6 +151,8 @@ export default function BankPage() {
   const totalDebit = filtered.filter(t => t.type === 'debit').reduce((s, t) => s + Number(t.amount), 0);
   const countNew = transactions.filter(t => t.status === 'new').length;
   const countMatched = transactions.filter(t => t.status === 'matched').length;
+
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
 
   const selectedAccount = accounts.find(a => a.id === selectedAccountId);
   const computedBalance = selectedAccountId === 'all'
@@ -189,7 +227,7 @@ export default function BankPage() {
             {accounts.map(acc => (
               <div key={acc.id}
                 className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all ${selectedAccountId === acc.id ? 'border-blue-500/40 bg-blue-500/10' : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]'}`}
-                onClick={() => setSelectedAccountId(a => a === acc.id ? 'all' : acc.id)}>
+                onClick={() => list.set({ ucet: selectedAccountId === acc.id ? '' : acc.id })}>
                 <div>
                   <div className="flex items-center gap-2 text-sm font-medium text-white">
                     {acc.name}
@@ -213,65 +251,59 @@ export default function BankPage() {
         )}
       </div>
 
-      <div className="bg-white/[0.04] border border-white/10 rounded-2xl">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3 px-5 py-4 border-b border-white/10">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
-            <input
-              type="text" value={search} onChange={e => setSearch(e.target.value)}
-              placeholder="Hledat pohyb, protistranu, VS..."
-              className="w-full bg-white/[0.06] border border-white/10 rounded-lg pl-9 pr-3 py-2 text-white text-sm focus:outline-none focus:border-blue-500/50" />
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <select value={selectedAccountId} onChange={e => setSelectedAccountId(e.target.value)}
-              className="bg-white/[0.06] border border-white/10 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-blue-500/50">
-              <option value="all">Všechny účty</option>
-              {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
-            {(['all', 'new', 'matched', 'ignored'] as const).map(s => (
-              <button key={s} onClick={() => setStatusFilter(s)}
-                className={`px-3 py-2 rounded-lg text-xs font-medium transition-all ${statusFilter === s ? 'bg-blue-600/20 border border-blue-500/40 text-blue-300' : 'bg-white/[0.04] border border-white/10 text-slate-400 hover:text-white'}`}>
-                {s === 'all' ? 'Vše' : STATUS_CONFIG[s].label}
-              </button>
-            ))}
-            {(['all', 'credit', 'debit'] as const).map(t => (
-              <button key={t} onClick={() => setTypeFilter(t)}
-                className={`px-3 py-2 rounded-lg text-xs font-medium transition-all ${typeFilter === t ? 'bg-blue-600/20 border border-blue-500/40 text-blue-300' : 'bg-white/[0.04] border border-white/10 text-slate-400 hover:text-white'}`}>
-                {t === 'all' ? 'Příjem+Výdaj' : t === 'credit' ? 'Příjmy' : 'Výdaje'}
-              </button>
-            ))}
-            <button onClick={loadData} className="p-2 text-slate-400 hover:text-white transition-colors">
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat pohyb, protistranu, VS…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+        moreCount={typ ? 1 : 0}
+        more={(
+          <FilterChips
+            label="Typ"
+            options={TYPE_OPTIONS}
+            selected={typ ? [typ] : []}
+            onToggle={(key) => list.set({ typ: typ === key ? '' : key })}
+          />
+        )}
+        right={(
+          <button type="button" onClick={loadData} title="Načíst znovu" aria-label="Načíst znovu" className="p-2.5 text-slate-400 hover:text-white transition-colors">
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+        )}
+      >
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Stav pohybu">
+          {(['all', 'new', 'matched', 'ignored'] as const).map(s => (
+            <button key={s} type="button" aria-pressed={statusFilter === s} onClick={() => list.set({ stav: s === 'all' ? '' : s })}
+              className={`px-3 py-2.5 text-sm font-medium rounded-xl border transition-all ${statusFilter === s ? 'bg-blue-600 text-white border-blue-600' : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'}`}>
+              {s === 'all' ? 'Vše' : STATUS_CONFIG[s].label}
             </button>
-          </div>
+          ))}
         </div>
+        <select value={ucet} onChange={e => list.set({ ucet: e.target.value })} aria-label="Bankovní účet"
+          className="bg-white/[0.06] border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-blue-500/50">
+          <option value="">Všechny účty</option>
+          {accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+      </ListToolbar>
 
+      <div className="bg-white/[0.04] border border-white/10 rounded-2xl">
         {loading ? (
           <div className="flex items-center justify-center py-16">
             <div className="w-8 h-8 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
           </div>
         ) : filtered.length === 0 ? (
-          <div className="text-center py-16 text-slate-500">
-            <Building2 className="w-10 h-10 mx-auto mb-3 opacity-30" />
-            <p className="text-sm">Žádné pohyby nenalezeny</p>
-            {transactions.length === 0 && (
-              <div className="mt-4 flex items-center justify-center gap-3">
-                <button onClick={() => { setEditingTx(null); setShowTxModal(true); }}
-                  className="flex items-center gap-2 px-4 py-2 bg-blue-600/20 border border-blue-500/30 text-blue-300 text-sm rounded-lg hover:bg-blue-600/30 transition-colors">
-                  <Plus className="w-3.5 h-3.5" />
-                  Přidat ručně
-                </button>
-                <button onClick={() => setShowImport(true)}
-                  className="flex items-center gap-2 px-4 py-2 bg-white/[0.04] border border-white/10 text-slate-300 text-sm rounded-lg hover:bg-white/[0.08] transition-colors">
-                  <Upload className="w-3.5 h-3.5" />
-                  Importovat výpis
-                </button>
-              </div>
-            )}
-          </div>
+          <EmptyState
+            bare
+            filtered={list.activeCount > 0}
+            icon={Building2}
+            emptyTitle="Zatím tu nejsou žádné pohyby"
+            emptyHint="Pohyb přidáte ručně tlačítkem vpravo nahoře, nebo importujte výpis z banky."
+            filteredTitle="Hledání ani filtrům neodpovídá žádný pohyb"
+            onReset={list.reset}
+            action={{ label: 'Importovat výpis', onClick: () => setShowImport(true) }}
+          />
         ) : (
           <div className="divide-y divide-white/[0.05]">
-            {filtered.map(tx => {
+            {paged.items.map(tx => {
               const statusCfg = STATUS_CONFIG[tx.status];
               const StatusIcon = statusCfg.icon;
               const acc = accounts.find(a => a.id === tx.account_id);
@@ -356,15 +388,16 @@ export default function BankPage() {
           </div>
         )}
 
-        {filtered.length > 0 && (
-          <div className="flex items-center justify-between px-5 py-3 border-t border-white/[0.06] text-xs text-slate-500">
-            <span>{filtered.length} pohybů</span>
+        {!loading && filtered.length > 0 && (
+          <div className="flex items-center justify-end px-5 py-3 border-t border-white/[0.06] text-xs text-slate-500">
             <span className={`font-medium ${(totalCredit - totalDebit) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>
               Saldo: {Math.round(totalCredit - totalDebit) > 0 ? '+' : ''}{formatKcRounded(totalCredit - totalDebit)}
             </span>
           </div>
         )}
       </div>
+
+      {!loading && <Pagination info={paged} onPage={list.setPage} unit={movementsUnit(paged.total)} />}
 
       {showTxModal && (
         <BankTransactionModal

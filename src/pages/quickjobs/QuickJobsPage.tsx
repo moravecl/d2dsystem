@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Zap, Calendar, Clock,
   ChevronRight, ArrowRight, User, Plus, Inbox, CheckCircle2, TrendingUp,
@@ -74,7 +75,14 @@ export default function QuickJobsPage() {
   const { setConfig } = useHeader();
   const { user } = useAuth();
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState('dashboard');
+  // Záložka je v adrese (/rychle-zakazky?tab=jobs), takže přežije obnovení stránky i návrat tlačítkem Zpět.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab') ?? '';
+  const activeTab = ['jobs', 'map'].includes(tabParam) ? tabParam : 'dashboard';
+  const setActiveTab = useCallback((tab: string) => {
+    // Nová záložka začíná s čistou adresou; seznam si svůj poslední filtr obnoví sám.
+    setSearchParams(tab === 'dashboard' ? {} : { tab }, { replace: true });
+  }, [setSearchParams]);
   const [stats, setStats] = useState<DashboardStats>({ poolCount: 0, myCount: 0, scheduledThisWeek: 0, doneThisWeek: 0, inProgressCount: 0 });
   const [loading, setLoading] = useState(true);
   const [recentJobs, setRecentJobs] = useState<any[]>([]);
@@ -83,7 +91,14 @@ export default function QuickJobsPage() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
-    setConfig({ breadcrumbs: [{ label: 'Rychlé zakázky' }] });
+    setConfig({
+      breadcrumbs: [{ label: 'Rychlé zakázky' }],
+      primaryAction: {
+        label: 'Nová zakázka',
+        icon: <Plus className="w-4 h-4" />,
+        onClick: () => setShowForm(true),
+      },
+    });
   }, [setConfig]);
 
   const loadDashboard = useCallback(async () => {
@@ -196,12 +211,6 @@ export default function QuickJobsPage() {
                 </div>
               );
             })}
-          </div>
-
-          <div className="flex justify-end">
-            <button onClick={() => setShowForm(true)} className="flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 rounded-xl shadow-lg shadow-blue-500/25 transition-all hover:shadow-blue-500/40 hover:scale-[1.02]">
-              <Plus className="w-4 h-4" /> Nová zakázka
-            </button>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

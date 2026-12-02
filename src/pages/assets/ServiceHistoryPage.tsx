@@ -1,8 +1,13 @@
 import EmptyState from '../../components/ui/list/EmptyState';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import { useListState } from '../../hooks/useListState';
+import { paginate, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ClipboardList, Search, Calendar, CreditCard as Edit2, Trash2 } from 'lucide-react';
+import { ClipboardList, Calendar, CreditCard as Edit2, Trash2 } from 'lucide-react';
 import { useHeader } from '../../contexts/HeaderContext';
 import { supabase } from '../../lib/supabase';
 import { EVENT_TYPE_LABELS, ASSET_TYPE_LABELS } from '../../types/assets';
@@ -14,13 +19,21 @@ interface EventWithAsset extends AssetEvent {
   asset?: Asset;
 }
 
+/** Filtry seznamu uložené v adrese stránky (např. /majetek/historie?typ=service). */
+const HISTORY_FILTERS = {
+  q: { type: 'string' },
+  typ: { type: 'string' },
+} satisfies FilterSchema;
+const PAGE_SIZE = 50;
+const SELECT_CLASS = 'px-3 py-2.5 text-sm font-medium rounded-xl border border-white/10 bg-white/[0.04] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 max-w-[14rem]';
+
 export default function ServiceHistoryPage() {
   const { setConfig } = useHeader();
   const { toast } = useToast();
   const [events, setEvents] = useState<EventWithAsset[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [filterType, setFilterType] = useState('');
+  const list = useListState(HISTORY_FILTERS, { remember: 'majetek-historie' });
+  const { q: search, typ: filterType } = list.values;
   const [editEvent, setEditEvent] = useState<EventWithAsset | null>(null);
 
   useEffect(() => {
@@ -28,13 +41,16 @@ export default function ServiceHistoryPage() {
   }, [setConfig]);
 
   const loadEvents = async () => {
-    const { data } = await supabase
+    // Celá historie po částech (dřív jen posledních 200 záznamů): hledání i součet
+    // nákladů mají vycházet ze všech událostí. Zobrazuje se po stranách.
+    const { data } = await fetchAllRows<AssetEvent & { assets: Asset }>((from, to) => supabase
       .from('asset_events')
       .select('*, assets(id, name, asset_type, code)')
       .order('event_date', { ascending: false })
-      .limit(200);
+      .order('id')
+      .range(from, to) as unknown as PromiseLike<{ data: (AssetEvent & { assets: Asset })[] | null; error: unknown }>);
 
-    const mapped = ((data || []) as unknown as (AssetEvent & { assets: Asset })[]).map(e => ({
+    const mapped = data.map(e => ({
       ...e,
       asset: e.assets,
     }));
@@ -66,6 +82,7 @@ export default function ServiceHistoryPage() {
   });
 
   const totalCost = filtered.reduce((s, e) => s + (e.cost || 0), 0);
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
 
   if (loading) {
     return <div className="space-y-3">{[1, 2, 3, 4].map(i => <div key={i} className="h-14 bg-navy-800/60 rounded-xl border border-white/[0.08] animate-pulse" />)}</div>;
@@ -73,48 +90,43 @@ export default function ServiceHistoryPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div className="flex items-center gap-3 flex-1 min-w-0">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Hledat událost, majetek, dodavatele..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            />
-          </div>
-          <select
-            value={filterType}
-            onChange={e => setFilterType(e.target.value)}
-            className="px-3 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          >
-            <option value="">Všechny typy</option>
-            {Object.entries(EVENT_TYPE_LABELS).map(([k, v]) => (
-              <option key={k} value={k}>{v}</option>
-            ))}
-          </select>
-        </div>
-        {totalCost > 0 && (
-          <div className="text-right shrink-0">
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat událost, majetek, dodavatele…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+        right={totalCost > 0 ? (
+          <div className="text-right">
             <div className="text-[10px] text-slate-400 uppercase tracking-wider">Celkové náklady</div>
-            <div className="text-lg font-extrabold text-white">{totalCost.toLocaleString('cs-CZ')} Kč</div>
+            <div className="text-lg font-extrabold text-white leading-tight">{totalCost.toLocaleString('cs-CZ')} Kč</div>
           </div>
-        )}
-      </div>
+        ) : undefined}
+      >
+        <select
+          value={filterType}
+          onChange={e => list.set({ typ: e.target.value })}
+          aria-label="Typ události"
+          className={SELECT_CLASS}
+        >
+          <option value="">Všechny typy</option>
+          {Object.entries(EVENT_TYPE_LABELS).map(([k, v]) => (
+            <option key={k} value={k}>{v}</option>
+          ))}
+        </select>
+      </ListToolbar>
 
       {filtered.length === 0 ? (
         <EmptyState
           bare
-          filtered={!!(search || filterType)}
+          filtered={list.activeCount > 0}
           icon={ClipboardList}
           emptyTitle="Zatím žádné servisní záznamy"
+          emptyHint="Servisní události se zapisují u jednotlivého majetku."
           filteredTitle="Hledání ani filtru neodpovídá žádný záznam"
-          onReset={() => { setSearch(''); setFilterType(''); }}
+          onReset={list.reset}
         />
       ) : (
         <div className="bg-navy-800/60 rounded-xl border border-white/[0.08] divide-y divide-white/[0.06]">
-          {filtered.map(ev => {
+          {paged.items.map(ev => {
             const typeColorMap: Record<string, string> = {
               service: 'bg-emerald-500/20 text-emerald-400',
               revision: 'bg-blue-500/20 text-blue-400',
@@ -174,6 +186,8 @@ export default function ServiceHistoryPage() {
           })}
         </div>
       )}
+
+      <Pagination info={paged} onPage={list.setPage} unit="záznamů" />
 
       {editEvent && (
         <EventFormModal

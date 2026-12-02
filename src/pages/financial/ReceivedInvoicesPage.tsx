@@ -1,12 +1,18 @@
 import { confirmDialog } from '../../lib/dialogs';
-import { useEffect, useState, useCallback } from 'react';
-import { Plus, FileText, CheckCircle2, Clock, AlertCircle, Search, CreditCard as Edit2, Trash2, Download, Repeat as RepeatIcon, TrendingUp, CheckSquare, X } from 'lucide-react';
-import SortControl, { sortItems, type SortDir } from '../../components/ui/SortControl';
+import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Plus, FileText, CheckCircle2, Clock, AlertCircle, CreditCard as Edit2, Trash2, Download, Repeat as RepeatIcon, TrendingUp, CheckSquare, X } from 'lucide-react';
+import SortControl, { sortItems } from '../../components/ui/SortControl';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { formatSort, paginate, parseSort, PAGE_PARAM, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { useHeader } from '../../contexts/HeaderContext';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
 import { downloadCsv } from '../../lib/csvExport';
-import Tabs from '../../components/ui/Tabs';
 import ReceivedInvoiceModal, { type ReceivedInvoice } from '../../components/financial/ReceivedInvoiceModal';
 import FixedCostsTab from '../../components/financial/FixedCostsTab';
 import CashflowTab from '../../components/cashflow/CashflowTab';
@@ -111,20 +117,49 @@ const tabs = [
   { key: 'paid', label: 'Zaplacené' },
 ];
 
+type MainTab = 'faktury' | 'naklady' | 'cashflow';
+
+/** Filtry seznamu uložené v adrese stránky (např. /finance/prijate?stav=pending&q=elektro). */
+const RECEIVED_FILTERS = {
+  q: { type: 'string' },
+  stav: { type: 'string' },
+  razeni: { type: 'string' },
+} satisfies FilterSchema;
+const NOT_FILTERS: (keyof typeof RECEIVED_FILTERS)[] = ['razeni'];
+const PAGE_SIZE = 50;
+
+function invoicesUnit(count: number): string {
+  if (count === 1) return 'faktura';
+  return count >= 2 && count <= 4 ? 'faktury' : 'faktur';
+}
+
 export default function ReceivedInvoicesPage() {
   const { setConfig } = useHeader();
   const { toast } = useToast();
   const [invoices, setInvoices] = useState<InvoiceWithItems[]>([]);
   const [projects, setProjects] = useState<ProjectRef[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('all');
-  const [search, setSearch] = useState('');
+  const list = useListState(RECEIVED_FILTERS, { remember: 'prijate-faktury', notFilters: NOT_FILTERS });
+  const { q: search, stav } = list.values;
+  const activeTab = stav || 'all';
+  const { key: sortKey, dir: sortDir } = parseSort(list.values.razeni, 'created_at', 'desc');
   const [showModal, setShowModal] = useState(false);
   const [editInvoice, setEditInvoice] = useState<ReceivedInvoice | null>(null);
-  const [sortKey, setSortKey] = useState('created_at');
-  const [sortDir, setSortDir] = useState<SortDir>('desc');
-  const [mainTab, setMainTab] = useState<'invoices' | 'fixed' | 'cashflow'>('invoices');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const mainTab: MainTab = tabParam === 'naklady' || tabParam === 'cashflow' ? tabParam : 'faktury';
   const [payModal, setPayModal] = useState<PayModalState | null>(null);
+
+  /** Záložka je v adrese (`tab`); přepnutí vrací seznam na první stranu. */
+  const setMainTab = (tab: MainTab) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (tab === 'faktury') next.delete('tab');
+      else next.set('tab', tab);
+      next.delete(PAGE_PARAM);
+      return next;
+    }, { replace: true });
+  };
 
   useEffect(() => {
     setConfig({
@@ -132,7 +167,7 @@ export default function ReceivedInvoicesPage() {
         { label: 'Finance', href: '/finance' },
         { label: 'Přijaté faktury' },
       ],
-      primaryAction: mainTab === 'invoices' ? {
+      primaryAction: mainTab === 'faktury' ? {
         label: 'Nová faktura',
         icon: <Plus className="w-4 h-4" />,
         onClick: () => { setEditInvoice(null); setShowModal(true); },
@@ -141,19 +176,28 @@ export default function ReceivedInvoicesPage() {
   }, [setConfig, mainTab]);
 
   const loadData = useCallback(async () => {
+    // Po částech: rozhraní vrací nejvýš 1000 řádků na dotaz a součty nahoře
+    // (celkem, ke schválení, zaplaceno, po splatnosti) musí počítat se všemi fakturami.
     const [invRes, projRes] = await Promise.all([
-      supabase.from('received_invoices').select('*').order('created_at', { ascending: false }),
-      supabase.from('projects').select('id, project_name'),
+      fetchAllRows<ReceivedInvoice>((from, to) => supabase.from('received_invoices')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to)),
+      fetchAllRows<ProjectRef>((from, to) => supabase.from('projects').select('id, project_name').order('id').range(from, to)),
     ]);
+    if (invRes.error) toast('Přijaté faktury se nepodařilo načíst celé', 'error');
 
-    const invoicesData = (invRes.data || []) as ReceivedInvoice[];
+    const invoicesData = invRes.data;
 
     if (invoicesData.length > 0) {
-      const { data: itemCounts } = await supabase
+      const { data: itemCounts } = await fetchAllRows<{ received_invoice_id: string }>((from, to) => supabase
         .from('received_invoice_items')
-        .select('received_invoice_id');
+        .select('received_invoice_id')
+        .order('id')
+        .range(from, to));
       const countMap = new Map<string, number>();
-      (itemCounts || []).forEach((row: { received_invoice_id: string }) => {
+      itemCounts.forEach((row) => {
         countMap.set(row.received_invoice_id, (countMap.get(row.received_invoice_id) || 0) + 1);
       });
       const enriched = invoicesData.map(inv => ({
@@ -165,15 +209,16 @@ export default function ReceivedInvoicesPage() {
       setInvoices([]);
     }
 
-    setProjects((projRes.data || []) as ProjectRef[]);
+    setProjects(projRes.data);
     setLoading(false);
-  }, []);
+  }, [toast]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
+  const projectNames = useMemo(() => new Map(projects.map(p => [p.id, p.project_name])), [projects]);
   const getProjectName = (id: string | null) => {
     if (!id) return '';
-    return projects.find(p => p.id === id)?.project_name || '';
+    return projectNames.get(id) || '';
   };
 
   const handleDelete = async (inv: ReceivedInvoice) => {
@@ -223,6 +268,8 @@ export default function ReceivedInvoicesPage() {
   });
   const totalOverdue = overdue.reduce((s, i) => s + i.total_amount, 0);
 
+  const paged = paginate(filtered, list.page, PAGE_SIZE);
+
   if (loading) {
     return (
       <div className="space-y-4">
@@ -237,14 +284,14 @@ export default function ReceivedInvoicesPage() {
     <div className="space-y-6">
       <div className="flex gap-1 bg-white/[0.03] border border-white/[0.06] rounded-xl p-1 w-fit">
         <button
-          onClick={() => setMainTab('invoices')}
-          className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition ${mainTab === 'invoices' ? 'bg-white/[0.1] text-white' : 'text-slate-500 hover:text-slate-300'}`}
+          onClick={() => setMainTab('faktury')}
+          className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition ${mainTab === 'faktury' ? 'bg-white/[0.1] text-white' : 'text-slate-500 hover:text-slate-300'}`}
         >
           Přijaté faktury
         </button>
         <button
-          onClick={() => setMainTab('fixed')}
-          className={`flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm font-semibold transition ${mainTab === 'fixed' ? 'bg-white/[0.1] text-white' : 'text-slate-500 hover:text-slate-300'}`}
+          onClick={() => setMainTab('naklady')}
+          className={`flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm font-semibold transition ${mainTab === 'naklady' ? 'bg-white/[0.1] text-white' : 'text-slate-500 hover:text-slate-300'}`}
         >
           <RepeatIcon className="w-3.5 h-3.5" />
           Stálé náklady
@@ -258,10 +305,10 @@ export default function ReceivedInvoicesPage() {
         </button>
       </div>
 
-      {mainTab === 'fixed' && <FixedCostsTab />}
+      {mainTab === 'naklady' && <FixedCostsTab />}
       {mainTab === 'cashflow' && <CashflowTab />}
 
-      {mainTab === 'invoices' && <>
+      {mainTab === 'faktury' && <>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className="bg-navy-800/60 rounded-xl border border-white/[0.08] p-4">
           <div className="flex items-center gap-3">
@@ -309,53 +356,76 @@ export default function ReceivedInvoicesPage() {
         </div>
       </div>
 
-      <div className="bg-navy-800/60 rounded-xl border border-white/[0.08]">
-        <div className="flex items-center">
-          <div className="flex-1">
-            <Tabs tabs={tabs} active={activeTab} onChange={setActiveTab} />
-          </div>
-          <button
-            onClick={() => {
-              downloadCsv(
-                filtered.map(i => ({
-                  Dodavatel: i.supplier_name,
-                  Číslo: i.invoice_number,
-                  Datum: i.invoice_date,
-                  Splatnost: i.due_date,
-                  Částka: i.total_amount,
-                  DPH: i.tax_amount,
-                  Stav: STATUS_MAP[i.status]?.label || i.status,
-                  Projekt: getProjectName(i.project_id),
-                  Položek: i.item_count || 0,
-                })),
-                `prijate_faktury_${new Date().toISOString().slice(0, 10)}`
-              );
-            }}
-            className="mr-4 flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-400 bg-white/[0.06] hover:bg-white/[0.08] rounded-lg transition"
-          >
-            <Download className="w-3.5 h-3.5" /> Export CSV
-          </button>
-        </div>
-
-        <div className="p-5">
-          <div className="flex items-center gap-3 mb-4 flex-wrap">
-            <div className="relative flex-1 min-w-[200px] max-w-sm">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Hledat dodavatele, číslo faktury..."
-                className="w-full pl-10 pr-3 py-2 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-              />
-            </div>
+      <ListToolbar
+        search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat dodavatele, číslo faktury…' }}
+        activeCount={list.activeCount}
+        onReset={list.reset}
+        right={(
+          <>
             <SortControl
               options={recInvSortOptions}
               sortKey={sortKey}
               sortDir={sortDir}
-              onChange={(k, d) => { setSortKey(k); setSortDir(d); }}
+              onChange={(k, d) => list.set({ razeni: k === 'created_at' && d === 'desc' ? '' : formatSort(k, d) })}
             />
-          </div>
+            <button
+              type="button"
+              onClick={() => {
+                downloadCsv(
+                  filtered.map(i => ({
+                    Dodavatel: i.supplier_name,
+                    Číslo: i.invoice_number,
+                    Datum: i.invoice_date,
+                    Splatnost: i.due_date,
+                    Částka: i.total_amount,
+                    DPH: i.tax_amount,
+                    Stav: STATUS_MAP[i.status]?.label || i.status,
+                    Projekt: getProjectName(i.project_id),
+                    Položek: i.item_count || 0,
+                  })),
+                  `prijate_faktury_${new Date().toISOString().slice(0, 10)}`
+                );
+              }}
+              className="flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium text-slate-300 bg-white/[0.07] border border-white/10 hover:bg-white/[0.12] rounded-xl transition"
+            >
+              <Download className="w-3.5 h-3.5" /> Export CSV
+            </button>
+          </>
+        )}
+      >
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Stav faktury">
+          {tabs.map(t => (
+            <button
+              key={t.key}
+              type="button"
+              aria-pressed={activeTab === t.key}
+              onClick={() => list.set({ stav: t.key === 'all' ? '' : t.key })}
+              className={`px-3 py-2.5 text-sm font-medium rounded-xl border transition-all whitespace-nowrap ${
+                activeTab === t.key
+                  ? 'bg-blue-600 text-white border-blue-600'
+                  : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </ListToolbar>
 
+      <div className="bg-navy-800/60 rounded-xl border border-white/[0.08]">
+        {filtered.length === 0 ? (
+          <EmptyState
+            bare
+            filtered={list.activeCount > 0}
+            icon={FileText}
+            emptyTitle="Zatím tu nejsou žádné přijaté faktury"
+            emptyHint="Fakturu od dodavatele zapíšete tlačítkem vpravo nahoře."
+            filteredTitle="Hledání ani filtru neodpovídá žádná faktura"
+            onReset={list.reset}
+            action={{ label: 'Zapsat první fakturu', onClick: () => { setEditInvoice(null); setShowModal(true); } }}
+          />
+        ) : (
+        <div className="p-5">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -371,7 +441,7 @@ export default function ReceivedInvoicesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.06]">
-                {filtered.map(inv => {
+                {paged.items.map(inv => {
                   const st = STATUS_MAP[inv.status] || STATUS_MAP.draft;
                   const isOverdue = inv.status !== 'paid' && new Date(inv.due_date) < new Date();
                   return (
@@ -432,15 +502,12 @@ export default function ReceivedInvoicesPage() {
                 })}
               </tbody>
             </table>
-            {filtered.length === 0 && (
-              <div className="text-center py-12">
-                <FileText className="w-12 h-12 text-slate-200 mx-auto mb-3" />
-                <p className="text-sm text-slate-400">Žádné přijaté faktury</p>
-              </div>
-            )}
           </div>
         </div>
+        )}
       </div>
+
+      <Pagination info={paged} onPage={list.setPage} unit={invoicesUnit(paged.total)} />
 
       <ReceivedInvoiceModal
         open={showModal}

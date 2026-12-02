@@ -1,14 +1,19 @@
 import EmptyState from '../../components/ui/list/EmptyState';
-import { useEffect, useState, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Plus, DollarSign, CheckCircle2, AlertCircle, Clock, Download, Search, Eye, FileText, PenLine, Trash2, CreditCard as Edit2, TrendingUp, TrendingDown, Zap, ChevronDown, ArrowDownCircle, Receipt, FileCheck, Banknote, CreditCard } from 'lucide-react';
-import SortControl, { sortItems, type SortDir } from '../../components/ui/SortControl';
+import ListToolbar, { FilterChips } from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Plus, DollarSign, CheckCircle2, AlertCircle, Clock, Download, Eye, FileText, PenLine, Trash2, CreditCard as Edit2, TrendingUp, TrendingDown, Zap } from 'lucide-react';
+import SortControl, { sortItems } from '../../components/ui/SortControl';
 import { useHeader } from '../../contexts/HeaderContext';
+import { useListState } from '../../hooks/useListState';
+import { formatSort, paginate, parseSort, PAGE_PARAM, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
+import { runUndoable, withoutPendingUndo } from '../../lib/undoableAction';
 import { supabase } from '../../lib/supabase';
 import { downloadCsv } from '../../lib/csvExport';
 import { formatCZK, formatDate } from '../../lib/invoiceUtils';
 import { isInvoiceOverdue, countsInTotals } from '../../lib/invoiceStatus';
-import Tabs from '../../components/ui/Tabs';
 import { useToast } from '../../components/ui/Toast';
 import ManualEntryModal, { type FinancialEntry } from '../../components/financial/ManualEntryModal';
 import BillingQuickJobsTab from '../../components/financial/BillingQuickJobsTab';
@@ -35,9 +40,22 @@ interface Invoice {
   paid_at: string | null;
   paid_amount?: number | null;
   invoice_type: string;
+  created_at: string;
 }
 
 interface ProjectRef { id: string; project_name: string; }
+
+interface ServiceScheduleRow {
+  id: string;
+  service_type_id: string;
+  client_name: string;
+  client_address: string;
+  project_id: string | null;
+  last_completed_date: string | null;
+  agreed_price: number | null;
+  final_price: number | null;
+  billing_status: string;
+}
 
 interface BillingQuickJob {
   id: string;
@@ -84,6 +102,35 @@ const filterTabs = [
   { key: 'overdue', label: 'Po splatnosti' },
 ];
 
+type MainTab = 'faktury' | 'zaznamy' | 'fakturace';
+
+/**
+ * Filtry v adrese stránky (např. /finance?stav=overdue&typ=credit_note).
+ * `stav` a `typ` patří fakturám, `druh` (výnos / náklad) ručním záznamům; hledání je společné.
+ */
+const FINANCE_FILTERS = {
+  q: { type: 'string' },
+  stav: { type: 'string' },
+  typ: { type: 'string' },
+  druh: { type: 'string' },
+  razeni: { type: 'string' },
+} satisfies FilterSchema;
+const NOT_FILTERS: (keyof typeof FINANCE_FILTERS)[] = ['razeni'];
+const PAGE_SIZE = 50;
+
+const NEW_DOC_MENU = [
+  { type: INVOICE_TYPES.DEPOSIT_INVOICE, label: 'Nová zálohová faktura' },
+  { type: INVOICE_TYPES.CREDIT_NOTE, label: 'Nový dobropis' },
+  { type: INVOICE_TYPES.TAX_DOCUMENT, label: 'Nový daňový doklad' },
+  { type: INVOICE_TYPES.SETTLEMENT_INVOICE, label: 'Nová vyúčtovací faktura' },
+  { type: INVOICE_TYPES.CASH_RECEIPT, label: 'Nový pokladní doklad' },
+];
+
+function plural(count: number, forms: [string, string, string]): string {
+  if (count === 1) return forms[0];
+  return count >= 2 && count <= 4 ? forms[1] : forms[2];
+}
+
 export default function FinancialPage() {
   const { setConfig } = useHeader();
   const navigate = useNavigate();
@@ -92,74 +139,102 @@ export default function FinancialPage() {
   const [projects, setProjects] = useState<ProjectRef[]>([]);
   const [manualEntries, setManualEntries] = useState<FinancialEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeFilter, setActiveFilter] = useState('all');
-  const [search, setSearch] = useState('');
-  const [mainTab, setMainTab] = useState<'invoices' | 'entries' | 'billing'>('invoices');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const mainTab: MainTab = tabParam === 'zaznamy' || tabParam === 'fakturace' ? tabParam : 'faktury';
+  const list = useListState(FINANCE_FILTERS, { remember: 'finance', notFilters: NOT_FILTERS });
+  const { q: search, stav, typ, druh: entryFilter } = list.values;
+  const activeFilter = stav || 'all';
+  const typeFilter = typ || 'all';
+  const { key: sortKey, dir: sortDir } = parseSort(list.values.razeni, 'created_at', 'desc');
   const [billingJobs, setBillingJobs] = useState<BillingQuickJob[]>([]);
   const [billingServices, setBillingServices] = useState<BillingServiceSchedule[]>([]);
-  const [sortKey, setSortKey] = useState('created_at');
-  const [sortDir, setSortDir] = useState<SortDir>('desc');
 
   const [showEntryModal, setShowEntryModal] = useState(false);
   const [editingEntry, setEditingEntry] = useState<FinancialEntry | null>(null);
   const [defaultEntryType, setDefaultEntryType] = useState<'income' | 'expense'>('income');
-  const [entryFilter, setEntryFilter] = useState<'all' | 'income' | 'expense'>('all');
-  const [typeFilter, setTypeFilter] = useState<string>('all');
-  const [showNewDocMenu, setShowNewDocMenu] = useState(false);
-  const newDocMenuRef = useRef<HTMLDivElement>(null);
+
+  /** Záložka je v adrese (`tab`); přepnutí vrací seznam na první stranu. */
+  const setMainTab = (tab: MainTab) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (tab === 'faktury') next.delete('tab');
+      else next.set('tab', tab);
+      next.delete(PAGE_PARAM);
+      return next;
+    }, { replace: true });
+  };
+
+  const openNewEntry = useCallback((type: 'income' | 'expense') => {
+    setEditingEntry(null);
+    setDefaultEntryType(type);
+    setShowEntryModal(true);
+  }, []);
 
   useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (newDocMenuRef.current && !newDocMenuRef.current.contains(e.target as Node)) {
-        setShowNewDocMenu(false);
-      }
-    };
-    if (showNewDocMenu) document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [showNewDocMenu]);
-
-  useEffect(() => {
+    if (mainTab === 'zaznamy') {
+      setConfig({
+        breadcrumbs: [{ label: 'Finance' }],
+        primaryAction: { label: 'Nový výnos', icon: <Plus className="w-4 h-4" />, onClick: () => openNewEntry('income') },
+        secondaryAction: { label: 'Nový náklad', icon: <Plus className="w-4 h-4" />, onClick: () => openNewEntry('expense') },
+      });
+      return;
+    }
     setConfig({
       breadcrumbs: [{ label: 'Finance' }],
+      primaryAction: {
+        label: 'Nová faktura',
+        icon: <Plus className="w-4 h-4" />,
+        onClick: () => navigate('/finance/faktura/nova'),
+      },
+      // Ostatní typy dokladů jsou v nabídce „Další akce“ vedle hlavního tlačítka.
+      menuActions: NEW_DOC_MENU.map(({ type, label }) => ({
+        label,
+        onClick: () => navigate(`/finance/faktura/nova?type=${type}`),
+      })),
     });
-  }, [setConfig]);
+  }, [setConfig, mainTab, navigate, openNewEntry]);
 
   const loadData = useCallback(async () => {
+    // Po částech: rozhraní vrací nejvýš 1000 řádků na dotaz a součty nahoře
+    // (fakturováno, zaplaceno, po splatnosti) musí počítat se všemi doklady.
     const [invRes, projRes, entriesRes, billingRes, servicesRes] = await Promise.all([
-      supabase.from('invoices')
-        .select('id, invoice_number, invoice_date, due_date, status, total, subtotal, tax_amount, client_name, client_id, project_id, paid_at, paid_amount, invoice_type')
-        .order('created_at', { ascending: false }),
-      supabase.from('projects').select('id, project_name'),
-      supabase.from('financial_entries').select('*').order('entry_date', { ascending: false }),
-      supabase.from('quick_jobs')
+      fetchAllRows<Invoice>((from, to) => supabase.from('invoices')
+        .select('id, invoice_number, invoice_date, due_date, status, total, subtotal, tax_amount, client_name, client_id, project_id, paid_at, paid_amount, invoice_type, created_at')
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to)),
+      fetchAllRows<ProjectRef>((from, to) => supabase.from('projects').select('id, project_name').order('id').range(from, to)),
+      fetchAllRows<FinancialEntry>((from, to) => supabase.from('financial_entries')
+        .select('*')
+        .order('entry_date', { ascending: false })
+        .order('id')
+        .range(from, to)),
+      fetchAllRows<BillingQuickJob>((from, to) => supabase.from('quick_jobs')
         .select('id, title, client_name, client_id, project_id, address, completed_at, billing_status, total_work_hours, total_work_cost, total_material_cost')
         .eq('status', 'done')
         .in('billing_status', ['ready', 'invoiced'])
-        .order('completed_at', { ascending: false }),
-      supabase.from('service_schedules')
+        .order('completed_at', { ascending: false })
+        .order('id')
+        .range(from, to)),
+      fetchAllRows<ServiceScheduleRow>((from, to) => supabase.from('service_schedules')
         .select('id, service_type_id, client_name, client_address, project_id, last_completed_date, agreed_price, final_price, billing_status')
         .in('billing_status', ['ready_for_invoicing', 'invoiced'])
-        .order('last_completed_date', { ascending: false }),
+        .order('last_completed_date', { ascending: false })
+        .order('id')
+        .range(from, to)),
     ]);
+    if (invRes.error || entriesRes.error) toast('Finance se nepodařilo načíst celé', 'error');
 
-    const projectsData = (projRes.data || []) as ProjectRef[];
-    setInvoices((invRes.data || []) as Invoice[]);
+    const projectsData = projRes.data;
+    setInvoices(invRes.data);
     setProjects(projectsData);
-    setManualEntries((entriesRes.data || []) as FinancialEntry[]);
-    setBillingJobs((billingRes.data || []) as BillingQuickJob[]);
+    setManualEntries(withoutPendingUndo('financial_entries', entriesRes.data));
+    setBillingJobs(billingRes.data);
 
-    const serviceRows = (servicesRes.data || []) as Array<{
-      id: string;
-      service_type_id: string;
-      client_name: string;
-      client_address: string;
-      project_id: string | null;
-      last_completed_date: string | null;
-      agreed_price: number | null;
-      final_price: number | null;
-      billing_status: string;
-    }>;
+    const serviceRows = servicesRes.data;
 
+    const projectNameById = new Map(projectsData.map(p => [p.id, p.project_name]));
     const typeIds = [...new Set(serviceRows.map(s => s.service_type_id))];
     let typeMap = new Map<string, string>();
     if (typeIds.length > 0) {
@@ -173,7 +248,7 @@ export default function FinancialPage() {
       client_name: s.client_name || '',
       client_address: s.client_address || '',
       project_id: s.project_id,
-      project_name: s.project_id ? (projectsData.find(p => p.id === s.project_id)?.project_name || '') : '',
+      project_name: s.project_id ? (projectNameById.get(s.project_id) || '') : '',
       last_completed_date: s.last_completed_date,
       agreed_price: s.agreed_price,
       final_price: s.final_price,
@@ -182,20 +257,26 @@ export default function FinancialPage() {
 
     setBillingServices(enriched);
     setLoading(false);
-  }, []);
+  }, [toast]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
+  const projectNames = useMemo(() => new Map(projects.map(p => [p.id, p.project_name])), [projects]);
   const getProjectName = (id: string | null) => {
     if (!id) return '';
-    return projects.find(p => p.id === id)?.project_name || '';
+    return projectNames.get(id) || '';
   };
 
-  const deleteEntry = async (entryId: string) => {
-    const { error } = await supabase.from('financial_entries').delete().eq('id', entryId);
-    if (error) { toast('Chyba při mazání', 'error'); return; }
-    toast('Záznam smazán');
-    loadData();
+  // Záznam zmizí hned a dole se nabídne „Vrátit zpět“; do databáze se smazání zapíše až potom.
+  const deleteEntry = (entryId: string) => {
+    runUndoable({
+      message: 'Záznam smazán',
+      key: `financial_entries:${entryId}`,
+      apply: () => setManualEntries(prev => prev.filter(e => e.id !== entryId)),
+      revert: () => { void loadData(); },
+      commit: () => supabase.from('financial_entries').delete().eq('id', entryId),
+      onError: () => toast('Chyba při mazání', 'error'),
+    });
   };
 
   const invoiceSortOptions = [
@@ -227,7 +308,7 @@ export default function FinancialPage() {
   );
 
   const filteredEntries = manualEntries.filter(e => {
-    if (entryFilter !== 'all' && e.entry_type !== entryFilter) return false;
+    if (entryFilter && e.entry_type !== entryFilter) return false;
     if (search) {
       const s = search.toLowerCase();
       return e.description.toLowerCase().includes(s) ||
@@ -248,8 +329,15 @@ export default function FinancialPage() {
   const manualIncomeTotal = manualEntries.filter(e => e.entry_type === 'income').reduce((s, e) => s + Number(e.amount), 0);
   const manualExpenseTotal = manualEntries.filter(e => e.entry_type === 'expense').reduce((s, e) => s + Number(e.amount), 0);
 
+  const pagedInvoices = paginate(filtered, list.page, PAGE_SIZE);
+  const pagedEntries = paginate(filteredEntries, list.page, PAGE_SIZE);
+  // Zapnuté filtry se počítají jen z těch, které patří otevřené záložce.
+  const activeCount = mainTab === 'zaznamy'
+    ? (search ? 1 : 0) + (entryFilter ? 1 : 0)
+    : (search ? 1 : 0) + (stav ? 1 : 0) + (typ ? 1 : 0);
+
   const handleExport = () => {
-    if (mainTab === 'invoices') {
+    if (mainTab === 'faktury') {
       downloadCsv(filtered.map(i => ({
         Číslo: i.invoice_number,
         Klient: i.client_name,
@@ -283,61 +371,35 @@ export default function FinancialPage() {
     );
   }
 
-  const typeFilterOptions = [
-    { key: 'all', label: 'Všechny typy' },
-    ...Object.entries(INVOICE_TYPE_SHORT_LABELS).map(([key, label]) => ({ key, label })),
-  ];
+  const statusCount = (key: string) => key === 'all'
+    ? invoices.length
+    : key === 'overdue'
+    ? invoices.filter(i => isInvoiceOverdue(i)).length
+    : invoices.filter(i => i.status === key).length;
 
-  const NEW_DOC_TYPES = [
-    { type: INVOICE_TYPES.STANDARD, label: 'Faktura', icon: FileText },
-    { type: INVOICE_TYPES.DEPOSIT_INVOICE, label: 'Zálohová faktura', icon: ArrowDownCircle },
-    { type: INVOICE_TYPES.CREDIT_NOTE, label: 'Dobropis', icon: Receipt },
-    { type: INVOICE_TYPES.TAX_DOCUMENT, label: 'Daňový doklad', icon: FileCheck },
-    { type: INVOICE_TYPES.SETTLEMENT_INVOICE, label: 'Vyúčtovací faktura', icon: Banknote },
-    { type: INVOICE_TYPES.CASH_RECEIPT, label: 'Pokladní doklad', icon: CreditCard },
-  ];
+  const typeFilterOptions = Object.entries(INVOICE_TYPE_SHORT_LABELS).map(([key, label]) => {
+    const colors = INVOICE_TYPE_COLORS[key];
+    return {
+      key,
+      label: `${label} · ${invoices.filter(i => (i.invoice_type || 'standard') === key).length}`,
+      // Běžná faktura má v barvách typů neutrální šedou – jako zapnutý štítek by nebyla poznat.
+      activeClass: colors && key !== INVOICE_TYPES.STANDARD ? `${colors.bg} ${colors.text} ${colors.border}` : undefined,
+    };
+  });
+
+  const chipClass = (active: boolean) => `px-3 py-2.5 text-sm font-medium rounded-xl border transition-all whitespace-nowrap ${
+    active
+      ? 'bg-blue-600 text-white border-blue-600'
+      : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'
+  }`;
+  const exportButton = (
+    <button type="button" onClick={handleExport} className="flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium text-slate-300 bg-white/[0.07] border border-white/10 hover:bg-white/[0.12] rounded-xl transition">
+      <Download className="w-3.5 h-3.5" /> CSV
+    </button>
+  );
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div />
-        <div className="relative" ref={newDocMenuRef}>
-          <button
-            onClick={() => setShowNewDocMenu(v => !v)}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-bold rounded-xl bg-blue-600 hover:bg-blue-500 text-white transition shadow-lg shadow-blue-900/30"
-          >
-            <Plus className="w-4 h-4" />
-            Nový doklad
-            <ChevronDown className={`w-4 h-4 transition-transform ${showNewDocMenu ? 'rotate-180' : ''}`} />
-          </button>
-          {showNewDocMenu && (
-            <div className="absolute right-0 mt-2 w-56 bg-navy-800 border border-white/10 rounded-xl shadow-2xl z-50 overflow-hidden">
-              {NEW_DOC_TYPES.map(({ type, label, icon: Icon }) => {
-                const colors = INVOICE_TYPE_COLORS[type];
-                return (
-                  <button
-                    key={type}
-                    onClick={() => {
-                      setShowNewDocMenu(false);
-                      navigate(type === INVOICE_TYPES.STANDARD
-                        ? '/finance/faktura/nova'
-                        : `/finance/faktura/nova?type=${type}`
-                      );
-                    }}
-                    className="w-full flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-white/[0.06] transition text-left"
-                  >
-                    <span className={`w-7 h-7 rounded-lg flex items-center justify-center ${colors.bg} ${colors.border} border`}>
-                      <Icon className={`w-3.5 h-3.5 ${colors.text}`} />
-                    </span>
-                    <span className="text-slate-200 font-medium">{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-
       <div data-tour="finance-stats" className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         {[
           { label: 'Fakturováno', value: totalInvoiced, icon: DollarSign, gradient: 'from-blue-500 to-blue-600' },
@@ -387,266 +449,226 @@ export default function FinancialPage() {
         </div>
       )}
 
-      <div data-tour="finance-main" className="bg-navy-800/60 backdrop-blur-sm rounded-xl border border-white/[0.08]">
-        <div className="flex items-center border-b border-white/[0.07]">
-          <div data-tour="finance-tabs" className="flex">
-            <button
-              onClick={() => setMainTab('invoices')}
-              className={`px-5 py-3 text-sm font-bold transition border-b-2 ${
-                mainTab === 'invoices'
-                  ? 'border-blue-500 text-white'
-                  : 'border-transparent text-slate-500 hover:text-slate-300'
-              }`}
-            >
-              Faktury ({invoices.length})
-            </button>
-            <button
-              onClick={() => setMainTab('entries')}
-              className={`px-5 py-3 text-sm font-bold transition border-b-2 ${
-                mainTab === 'entries'
-                  ? 'border-blue-500 text-white'
-                  : 'border-transparent text-slate-500 hover:text-slate-300'
-              }`}
-            >
-              Ruční záznamy ({manualEntries.length})
-            </button>
-            <button
-              onClick={() => setMainTab('billing')}
-              className={`px-5 py-3 text-sm font-bold transition border-b-2 flex items-center gap-1.5 ${
-                mainTab === 'billing'
-                  ? 'border-amber-500 text-white'
-                  : 'border-transparent text-slate-500 hover:text-slate-300'
-              }`}
-            >
-              <Zap className="w-3.5 h-3.5" />
-              K fakturaci ({billingJobs.filter(j => j.billing_status === 'ready').length + billingServices.filter(s => s.billing_status === 'ready_for_invoicing').length})
-            </button>
-          </div>
-          <div className="flex-1" />
-          <div className="flex items-center gap-2 px-4">
-            {mainTab === 'entries' && (
-              <>
-                <button
-                  onClick={() => { setEditingEntry(null); setDefaultEntryType('income'); setShowEntryModal(true); }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-400 bg-emerald-500/15 hover:bg-emerald-500/20 rounded-lg transition"
-                >
-                  <Plus className="w-3 h-3" /> Výnos
-                </button>
-                <button
-                  onClick={() => { setEditingEntry(null); setDefaultEntryType('expense'); setShowEntryModal(true); }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-400 bg-red-500/15 hover:bg-red-500/20 rounded-lg transition"
-                >
-                  <Plus className="w-3 h-3" /> Náklad
-                </button>
-              </>
-            )}
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-              <input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Hledat..."
-                className="pl-9 pr-3 py-1.5 text-xs rounded-lg bg-white/[0.06] border border-white/10 text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 w-48"
-              />
-            </div>
-            {mainTab === 'invoices' && (
-              <SortControl
-                options={invoiceSortOptions}
-                sortKey={sortKey}
-                sortDir={sortDir}
-                onChange={(k, d) => { setSortKey(k); setSortDir(d); }}
-              />
-            )}
-            <button onClick={handleExport} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-300 bg-white/[0.07] hover:bg-white/[0.12] rounded-lg transition">
-              <Download className="w-3.5 h-3.5" /> CSV
-            </button>
-          </div>
+      <div data-tour="finance-main" className="space-y-4">
+        <div data-tour="finance-tabs" className="flex border-b border-white/[0.07] overflow-x-auto">
+          <button
+            onClick={() => setMainTab('faktury')}
+            className={`px-5 py-3 text-sm font-bold transition border-b-2 whitespace-nowrap ${
+              mainTab === 'faktury'
+                ? 'border-blue-500 text-white'
+                : 'border-transparent text-slate-500 hover:text-slate-300'
+            }`}
+          >
+            Faktury ({invoices.length})
+          </button>
+          <button
+            onClick={() => setMainTab('zaznamy')}
+            className={`px-5 py-3 text-sm font-bold transition border-b-2 whitespace-nowrap ${
+              mainTab === 'zaznamy'
+                ? 'border-blue-500 text-white'
+                : 'border-transparent text-slate-500 hover:text-slate-300'
+            }`}
+          >
+            Ruční záznamy ({manualEntries.length})
+          </button>
+          <button
+            onClick={() => setMainTab('fakturace')}
+            className={`px-5 py-3 text-sm font-bold transition border-b-2 flex items-center gap-1.5 whitespace-nowrap ${
+              mainTab === 'fakturace'
+                ? 'border-amber-500 text-white'
+                : 'border-transparent text-slate-500 hover:text-slate-300'
+            }`}
+          >
+            <Zap className="w-3.5 h-3.5" />
+            K fakturaci ({billingJobs.filter(j => j.billing_status === 'ready').length + billingServices.filter(s => s.billing_status === 'ready_for_invoicing').length})
+          </button>
         </div>
 
-        {mainTab === 'invoices' && (
+        {mainTab === 'faktury' && (
           <>
-            <div className="border-b border-white/[0.07]">
-              <Tabs
-                tabs={filterTabs.map(t => ({
-                  ...t,
-                  count: t.key === 'all'
-                    ? invoices.length
-                    : t.key === 'overdue'
-                    ? invoices.filter(i => isInvoiceOverdue(i)).length
-                    : invoices.filter(i => i.status === t.key).length,
-                }))}
-                active={activeFilter}
-                onChange={setActiveFilter}
-              />
-            </div>
-
-            <div className="border-b border-white/[0.07] px-5 py-2.5 flex gap-2 flex-wrap">
-              {typeFilterOptions.map(t => {
-                const isActive = typeFilter === t.key;
-                const colors = t.key !== 'all' ? INVOICE_TYPE_COLORS[t.key] : null;
-                return (
+            <ListToolbar
+              search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat číslo, klienta nebo projekt…' }}
+              activeCount={activeCount}
+              onReset={list.reset}
+              moreCount={typ ? 1 : 0}
+              more={(
+                <FilterChips
+                  label="Typ"
+                  options={typeFilterOptions}
+                  selected={typ ? [typ] : []}
+                  onToggle={(key) => list.set({ typ: typ === key ? '' : key })}
+                />
+              )}
+              right={(
+                <>
+                  <SortControl
+                    options={invoiceSortOptions}
+                    sortKey={sortKey}
+                    sortDir={sortDir}
+                    onChange={(k, d) => list.set({ razeni: k === 'created_at' && d === 'desc' ? '' : formatSort(k, d) })}
+                  />
+                  {exportButton}
+                </>
+              )}
+            >
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Stav dokladu">
+                {filterTabs.map(t => (
                   <button
                     key={t.key}
-                    onClick={() => setTypeFilter(t.key)}
-                    className={`px-3 py-1 text-xs font-bold rounded-lg transition ${
-                      isActive
-                        ? colors
-                          ? `${colors.bg} ${colors.text} border ${colors.border}`
-                          : 'bg-blue-600 text-white'
-                        : 'bg-white/[0.05] text-slate-400 hover:bg-white/[0.09]'
-                    }`}
+                    type="button"
+                    aria-pressed={activeFilter === t.key}
+                    onClick={() => list.set({ stav: t.key === 'all' ? '' : t.key })}
+                    className={chipClass(activeFilter === t.key)}
                   >
                     {t.label}
-                    {t.key !== 'all' && (
-                      <span className="ml-1.5 opacity-70">
-                        {invoices.filter(i => (i.invoice_type || 'standard') === t.key).length}
-                      </span>
-                    )}
+                    <span className="ml-1.5 opacity-70">{statusCount(t.key)}</span>
                   </button>
-                );
-              })}
+                ))}
+              </div>
+            </ListToolbar>
+
+            <div className="bg-navy-800/60 backdrop-blur-sm rounded-xl border border-white/[0.08]">
+              {filtered.length === 0 ? (
+                <EmptyState
+                  bare
+                  filtered={activeCount > 0}
+                  icon={FileText}
+                  emptyTitle="Zatím tu nejsou žádné doklady"
+                  emptyHint="První fakturu vystavíte tlačítkem vpravo nahoře."
+                  filteredTitle="Hledání ani filtru neodpovídá žádný doklad"
+                  onReset={list.reset}
+                  action={{ label: 'Vytvořit první fakturu', onClick: () => navigate('/finance/faktura/nova') }}
+                />
+              ) : (
+                <div className="p-5">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wider border-b border-white/[0.07]">
+                          <th className="pb-3 pr-4">Číslo</th>
+                          <th className="pb-3 pr-4">Klient</th>
+                          <th className="pb-3 pr-4">Projekt</th>
+                          <th className="pb-3 pr-4">Stav</th>
+                          <th className="pb-3 pr-4 text-right">Celkem</th>
+                          <th className="pb-3 pr-4">Vystaveno</th>
+                          <th className="pb-3 pr-4">Splatnost</th>
+                          <th className="pb-3 w-40"></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/[0.05]">
+                        {pagedInvoices.items.map(inv => {
+                          const st = STATUS_MAP[inv.status] || STATUS_MAP.draft;
+                          const isOverdue = isInvoiceOverdue(inv);
+                          const followup = FOLLOWUP_DOC[inv.invoice_type];
+                          return (
+                            <tr
+                              key={inv.id}
+                              className="hover:bg-white/[0.03] transition cursor-pointer group"
+                              onClick={() => navigate(`/finance/faktura/${inv.id}`)}
+                            >
+                              <td className="py-3 pr-4">
+                                <div className="flex items-center gap-2">
+                                  <FileText className="w-4 h-4 text-slate-400" />
+                                  <span className="font-semibold text-white">{inv.invoice_number}</span>
+                                  {inv.invoice_type && inv.invoice_type !== 'standard' && (() => {
+                                    const c = INVOICE_TYPE_COLORS[inv.invoice_type];
+                                    return c ? (
+                                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${c.bg} ${c.text} ${c.border}`}>
+                                        {INVOICE_TYPE_SHORT_LABELS[inv.invoice_type]}
+                                      </span>
+                                    ) : null;
+                                  })()}
+                                </div>
+                              </td>
+                              <td className="py-3 pr-4 text-slate-400">{inv.client_name || '-'}</td>
+                              <td className="py-3 pr-4 text-slate-400">{getProjectName(inv.project_id) || '-'}</td>
+                              <td className="py-3 pr-4">
+                                <span className={`text-xs font-bold px-2 py-0.5 rounded ${isOverdue ? 'bg-red-500/15 text-red-300' : `${st.bg} ${st.color}`}`}>
+                                  {isOverdue ? (inv.status === 'partial' ? 'Částečně uhrazena · po splatnosti' : 'Po splatnosti') : st.label}
+                                </span>
+                              </td>
+                              <td className="py-3 pr-4 text-right font-bold text-white tabular-nums">{formatCZK(inv.total)} Kč</td>
+                              <td className="py-3 pr-4 text-slate-400">{formatDate(inv.invoice_date)}</td>
+                              <td className="py-3 pr-4 text-slate-400">{formatDate(inv.due_date)}</td>
+                              <td className="py-3">
+                                <div className="flex items-center gap-1 justify-end opacity-0 group-hover:opacity-100 transition">
+                                  {followup && (inv.status === 'paid' || inv.status === 'partial' || inv.status === 'sent') && (
+                                    <button
+                                      onClick={e => {
+                                        e.stopPropagation();
+                                        navigate(`/finance/faktura/nova?type=${followup.type}&related=${inv.id}`);
+                                      }}
+                                      title={`Vytvořit: ${followup.label}`}
+                                      className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 transition whitespace-nowrap"
+                                    >
+                                      <Plus className="w-3 h-3" />
+                                      {followup.label}
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={e => { e.stopPropagation(); navigate(`/finance/faktura/${inv.id}`); }}
+                                    className="p-1.5 rounded-lg hover:bg-white/[0.07] text-slate-500 hover:text-blue-400 transition"
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
 
-            <div className="p-5">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wider border-b border-white/[0.07]">
-                      <th className="pb-3 pr-4">Číslo</th>
-                      <th className="pb-3 pr-4">Klient</th>
-                      <th className="pb-3 pr-4">Projekt</th>
-                      <th className="pb-3 pr-4">Stav</th>
-                      <th className="pb-3 pr-4 text-right">Celkem</th>
-                      <th className="pb-3 pr-4">Vystaveno</th>
-                      <th className="pb-3 pr-4">Splatnost</th>
-                      <th className="pb-3 w-40"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/[0.05]">
-                    {filtered.map(inv => {
-                      const st = STATUS_MAP[inv.status] || STATUS_MAP.draft;
-                      const isOverdue = isInvoiceOverdue(inv);
-                      const followup = FOLLOWUP_DOC[inv.invoice_type];
-                      return (
-                        <tr
-                          key={inv.id}
-                          className="hover:bg-white/[0.03] transition cursor-pointer group"
-                          onClick={() => navigate(`/finance/faktura/${inv.id}`)}
-                        >
-                          <td className="py-3 pr-4">
-                            <div className="flex items-center gap-2">
-                              <FileText className="w-4 h-4 text-slate-400" />
-                              <span className="font-semibold text-white">{inv.invoice_number}</span>
-                              {inv.invoice_type && inv.invoice_type !== 'standard' && (() => {
-                                const c = INVOICE_TYPE_COLORS[inv.invoice_type];
-                                return c ? (
-                                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${c.bg} ${c.text} ${c.border}`}>
-                                    {INVOICE_TYPE_SHORT_LABELS[inv.invoice_type]}
-                                  </span>
-                                ) : null;
-                              })()}
-                            </div>
-                          </td>
-                          <td className="py-3 pr-4 text-slate-400">{inv.client_name || '-'}</td>
-                          <td className="py-3 pr-4 text-slate-400">{getProjectName(inv.project_id) || '-'}</td>
-                          <td className="py-3 pr-4">
-                            <span className={`text-xs font-bold px-2 py-0.5 rounded ${isOverdue ? 'bg-red-500/15 text-red-300' : `${st.bg} ${st.color}`}`}>
-                              {isOverdue ? (inv.status === 'partial' ? 'Částečně uhrazena · po splatnosti' : 'Po splatnosti') : st.label}
-                            </span>
-                          </td>
-                          <td className="py-3 pr-4 text-right font-bold text-white tabular-nums">{formatCZK(inv.total)} Kč</td>
-                          <td className="py-3 pr-4 text-slate-400">{formatDate(inv.invoice_date)}</td>
-                          <td className="py-3 pr-4 text-slate-400">{formatDate(inv.due_date)}</td>
-                          <td className="py-3">
-                            <div className="flex items-center gap-1 justify-end opacity-0 group-hover:opacity-100 transition">
-                              {followup && (inv.status === 'paid' || inv.status === 'partial' || inv.status === 'sent') && (
-                                <button
-                                  onClick={e => {
-                                    e.stopPropagation();
-                                    navigate(`/finance/faktura/nova?type=${followup.type}&related=${inv.id}`);
-                                  }}
-                                  title={`Vytvořit: ${followup.label}`}
-                                  className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold bg-blue-500/15 text-blue-300 hover:bg-blue-500/25 transition whitespace-nowrap"
-                                >
-                                  <Plus className="w-3 h-3" />
-                                  {followup.label}
-                                </button>
-                              )}
-                              <button
-                                onClick={e => { e.stopPropagation(); navigate(`/finance/faktura/${inv.id}`); }}
-                                className="p-1.5 rounded-lg hover:bg-white/[0.07] text-slate-500 hover:text-blue-400 transition"
-                              >
-                                <Eye className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                {filtered.length === 0 && (
-                  <EmptyState
-                    bare
-                    filtered={!!search || activeFilter !== 'all' || typeFilter !== 'all'}
-                    icon={FileText}
-                    emptyTitle="Zatím tu nejsou žádné doklady"
-                    filteredTitle="Hledání ani filtru neodpovídá žádný doklad"
-                    onReset={() => { setSearch(''); setActiveFilter('all'); setTypeFilter('all'); }}
-                    action={{ label: 'Vytvořit první fakturu', onClick: () => navigate('/finance/faktura/nova') }}
-                  />
-                )}
-              </div>
-            </div>
+            <Pagination info={pagedInvoices} onPage={list.setPage} unit={plural(pagedInvoices.total, ['doklad', 'doklady', 'dokladů'])} />
           </>
         )}
 
-        {mainTab === 'entries' && (
+        {mainTab === 'zaznamy' && (
           <>
-            <div className="border-b border-white/[0.07] px-5 py-2.5 flex gap-2">
-              {[
-                { key: 'all', label: 'Vše' },
-                { key: 'income', label: 'Výnosy' },
-                { key: 'expense', label: 'Náklady' },
-              ].map(t => (
-                <button
-                  key={t.key}
-                  onClick={() => setEntryFilter(t.key as typeof entryFilter)}
-                  className={`px-3 py-1 text-xs font-bold rounded-lg transition ${
-                    entryFilter === t.key
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-white/[0.07] text-slate-400 hover:bg-white/[0.12]'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            <ListToolbar
+              search={{ value: search, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat popis, kategorii nebo projekt…' }}
+              activeCount={activeCount}
+              onReset={list.reset}
+              right={exportButton}
+            >
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Druh záznamu">
+                {[
+                  { key: '', label: 'Vše' },
+                  { key: 'income', label: 'Výnosy' },
+                  { key: 'expense', label: 'Náklady' },
+                ].map(t => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    aria-pressed={entryFilter === t.key}
+                    onClick={() => list.set({ druh: t.key })}
+                    className={chipClass(entryFilter === t.key)}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </ListToolbar>
 
-            <div className="p-5">
+            <div className="bg-navy-800/60 backdrop-blur-sm rounded-xl border border-white/[0.08]">
               {filteredEntries.length === 0 ? (
-                <div className="text-center py-12">
-                  <PenLine className="w-10 h-10 text-slate-400 mx-auto mb-3" />
-                  <p className="text-sm text-slate-500 font-medium">Žádné ruční záznamy</p>
-                  <div className="flex items-center justify-center gap-2 mt-3">
-                    <button
-                      onClick={() => { setEditingEntry(null); setDefaultEntryType('income'); setShowEntryModal(true); }}
-                      className="text-xs font-semibold text-emerald-400 hover:underline"
-                    >
-                      Přidat výnos
-                    </button>
-                    <span className="text-xs text-slate-300">|</span>
-                    <button
-                      onClick={() => { setEditingEntry(null); setDefaultEntryType('expense'); setShowEntryModal(true); }}
-                      className="text-xs font-semibold text-red-400 hover:underline"
-                    >
-                      Přidat náklad
-                    </button>
-                  </div>
-                </div>
+                <EmptyState
+                  bare
+                  filtered={activeCount > 0}
+                  icon={PenLine}
+                  emptyTitle="Zatím tu nejsou žádné ruční záznamy"
+                  emptyHint="Výnos nebo náklad přidáte tlačítky vpravo nahoře."
+                  filteredTitle="Hledání ani filtru neodpovídá žádný záznam"
+                  onReset={list.reset}
+                  action={{ label: 'Přidat první záznam', onClick: () => openNewEntry('income') }}
+                />
               ) : (
-                <div className="space-y-2">
-                  {filteredEntries.map(entry => {
+                <div className="p-5 space-y-2">
+                  {pagedEntries.items.map(entry => {
                     const isIncome = entry.entry_type === 'income';
                     return (
                       <div key={entry.id} className="flex items-center gap-3 p-3 rounded-xl hover:bg-white/[0.04] transition group">
@@ -699,10 +721,13 @@ export default function FinancialPage() {
                 </div>
               )}
             </div>
+
+            <Pagination info={pagedEntries} onPage={list.setPage} unit={plural(pagedEntries.total, ['záznam', 'záznamy', 'záznamů'])} />
           </>
         )}
 
-        {mainTab === 'billing' && (
+        {mainTab === 'fakturace' && (
+          <div className="bg-navy-800/60 backdrop-blur-sm rounded-xl border border-white/[0.08]">
           <BillingQuickJobsTab
             jobs={billingJobs}
             services={billingServices}
@@ -720,6 +745,7 @@ export default function FinancialPage() {
             }}
             onCreateServiceInvoice={(serviceId: string) => navigate(`/finance/faktura/nova?ss=${serviceId}`)}
           />
+          </div>
         )}
 
       </div>

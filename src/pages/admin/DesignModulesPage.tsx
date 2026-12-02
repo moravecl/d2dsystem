@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Plus, Pencil, Trash2, X, Check, ArrowUp, ArrowDown, Image, CircleDot } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
+import EmptyState from '../../components/ui/list/EmptyState';
 import IconPicker from '../../components/catalog/floorplan/IconPicker';
 import { renderPinIcon } from '../../components/catalog/floorplan/iconLibrary';
 import type { DesignModule } from '../../types/database';
@@ -182,12 +183,14 @@ export default function DesignModulesPage() {
  </div>
  ))}
  {modules.length === 0 && (
- <div className="text-center py-16 text-slate-500">
- <div className="w-16 h-16 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center mx-auto mb-3">
- <Image className="w-7 h-7 text-slate-400"/>
- </div>
- <p className="font-extrabold text-slate-500">Zatím žádné moduly</p>
- </div>
+ <EmptyState
+ filtered={false}
+ icon={Image}
+ emptyTitle="Zatím tu nejsou žádné moduly"
+ emptyHint="Moduly jsou typy vložek pro designové řady (zásuvka, vypínač…)."
+ action={showForm ? undefined : { label: 'Přidat první modul', onClick: openNew }}
+ filteredTitle="Hledání neodpovídá žádný modul"
+ />
  )}
  </div>
 

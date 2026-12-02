@@ -1,13 +1,20 @@
 import { confirmDialog } from '../../lib/dialogs';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Inbox, RefreshCw, Reply, FolderKanban, MailOpen, Mail as MailIcon,
-  Loader2, Search, Trash2, ExternalLink, CheckCheck,
+  Loader2, Trash2, ExternalLink, CheckCheck,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
+import { useHeader } from '../../contexts/HeaderContext';
 import Modal from '../../components/ui/Modal';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
+import EmptyState from '../../components/ui/list/EmptyState';
+import { useListState } from '../../hooks/useListState';
+import { pageInfo, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import EmailDetail, { type IncomingEmail, formatEmailDate } from '../../components/mail/EmailDetail';
 import EmailComposer from '../emailing/EmailComposer';
 
@@ -25,95 +32,202 @@ interface MailAccountOption {
   name: string;
 }
 
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 50;
+
+/**
+ * Filtry seznamu uložené v adrese stránky (např. /posta?stav=all&q=novak).
+ * Výchozí pohled jsou nepřiřazené e-maily. Parametr `email` (otevřená zpráva)
+ * do filtrů nepatří a zůstává v adrese vedle nich.
+ */
+const MAIL_FILTERS = {
+  q: { type: 'string' },
+  stav: { type: 'string', default: 'unassigned' },
+  projekt: { type: 'string' },
+  schranka: { type: 'string' },
+} satisfies FilterSchema;
+
+const STATUS_FILTERS: { key: Filter; label: string }[] = [
+  { key: 'unassigned', label: 'Nepřiřazené' },
+  { key: 'assigned', label: 'Přiřazené' },
+  { key: 'all', label: 'Vše' },
+  { key: 'unread', label: 'Nepřečtené' },
+];
+
+function emailsUnit(count: number): string {
+  if (count === 1) return 'e-mail';
+  return count >= 2 && count <= 4 ? 'e-maily' : 'e-mailů';
+}
+
+/** Hledaný text jako hodnota pro `ilike` uvnitř `or(...)`: zástupné znaky a uvozovky se berou doslova. */
+function ilikeTerm(text: string): string {
+  const literal = text.replace(/[\\%_]/g, '\\$&');
+  return `"%${literal.replace(/[\\"]/g, '\\$&')}%"`;
+}
 
 /**
  * Příchozí pošta: seznam + čtecí panel. E-maily stahuje edge funkce
  * imap-sync (cron / tlačítko), třídí je heuristika — nepřiřazené sem
  * padají se štítkem „Nepřiřazeno" a čekají na ruční přiřazení.
+ *
+ * Seznam se stránkuje a filtruje v databázi (dřív se načetlo jen posledních
+ * 100 zpráv a filtrovalo se v prohlížeči, takže starší pošta nebyla dohledatelná).
  */
 export default function MailboxPage() {
   const { toast } = useToast();
+  const { setConfig } = useHeader();
   const [searchParams, setSearchParams] = useSearchParams();
+  const list = useListState(MAIL_FILTERS, { remember: 'posta' });
+  const { q: query, projekt: projectFilter, schranka: accountFilter } = list.values;
+  const filter: Filter = STATUS_FILTERS.some((f) => f.key === list.values.stav) ? list.values.stav as Filter : 'unassigned';
+  const { page, setPage } = list;
+
   const [emails, setEmails] = useState<IncomingEmail[]>([]);
+  const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState({ all: 0, unassigned: 0, unread: 0 });
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [accounts, setAccounts] = useState<MailAccountOption[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<Filter>('unassigned');
-  const [projectFilter, setProjectFilter] = useState('');
-  const [accountFilter, setAccountFilter] = useState('');
-  const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(searchParams.get('email'));
+  // Hledání se do databáze posílá až po krátké pauze v psaní.
+  const [debouncedQuery, setDebouncedQuery] = useState(query);
+  // Otevřená zpráva je v adrese (`email`), aby šla otevřít odkazem z oznámení.
+  const selectedId = searchParams.get('email');
+  // Naposledy otevřená zpráva; drží čtecí panel i tehdy, když zpráva není na zobrazené straně.
+  const [opened, setOpened] = useState<IncomingEmail | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignProjectId, setAssignProjectId] = useState('');
   const [assignSaving, setAssignSaving] = useState(false);
   const [replyOpen, setReplyOpen] = useState(false);
 
-  const load = useCallback(async () => {
-    const [emailsRes, projectsRes, accountsRes] = await Promise.all([
-      supabase
-        .from('emails')
-        .select('*')
-        .order('received_at', { ascending: false })
-        .limit(PAGE_SIZE),
-      supabase
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query), 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const setSelectedId = useCallback((id: string | null) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (id) next.set('email', id);
+      else next.delete('email');
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
+  // Projekty a schránky pro filtry a přiřazení – stačí jednou.
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      fetchAllRows<ProjectOption>((from, to) => supabase
         .from('projects')
         .select('id, name, project_name, client_id')
-        .order('updated_at', { ascending: false }),
+        .order('updated_at', { ascending: false })
+        .order('id')
+        .range(from, to)),
       supabase
         .from('smtp_accounts')
         .select('id, name')
         .not('imap_host', 'is', null)
         .order('name'),
-    ]);
-    setEmails((emailsRes.data ?? []) as IncomingEmail[]);
-    setProjects((projectsRes.data ?? []) as ProjectOption[]);
-    setAccounts((accountsRes.data ?? []) as MailAccountOption[]);
-    setLoading(false);
+    ]).then(([projectsRes, accountsRes]) => {
+      if (cancelled) return;
+      setProjects(projectsRes.data);
+      setAccounts((accountsRes.data ?? []) as MailAccountOption[]);
+    });
+    return () => { cancelled = true; };
   }, []);
+
+  const requestId = useRef(0);
+  const errorShown = useRef(false);
+  // setPage mění identitu s každou změnou adresy (i při otevření zprávy); přes ref
+  // kvůli tomu načítání seznamu neběží znovu a realtime kanál se nepřepojuje.
+  const setPageRef = useRef(setPage);
+  useEffect(() => { setPageRef.current = setPage; });
+
+  /** Jedna strana seznamu podle filtrů + počty pro štítky (vše, nepřiřazené, nepřečtené). */
+  const load = useCallback(async () => {
+    const current = ++requestId.current;
+    const from = (page - 1) * PAGE_SIZE;
+    let pageQuery = supabase
+      .from('emails')
+      .select('*', { count: 'exact' })
+      .order('received_at', { ascending: false })
+      .order('id')
+      .range(from, from + PAGE_SIZE - 1);
+    if (filter === 'unassigned') pageQuery = pageQuery.eq('assignment_status', 'unassigned');
+    if (filter === 'assigned') pageQuery = pageQuery.neq('assignment_status', 'unassigned');
+    if (filter === 'unread') pageQuery = pageQuery.eq('is_read', false);
+    if (projectFilter) pageQuery = pageQuery.eq('project_id', projectFilter);
+    if (accountFilter) pageQuery = pageQuery.eq('account_id', accountFilter);
+    const q = debouncedQuery.trim();
+    if (q) {
+      const term = ilikeTerm(q);
+      pageQuery = pageQuery.or(`subject.ilike.${term},from_email.ilike.${term},from_name.ilike.${term}`);
+    }
+    const headCount = () => supabase.from('emails').select('id', { count: 'exact', head: true });
+    const [pageRes, allRes, unassignedRes, unreadRes] = await Promise.all([
+      pageQuery,
+      headCount(),
+      headCount().eq('assignment_status', 'unassigned'),
+      headCount().eq('is_read', false),
+    ]);
+    // Mezitím odešel novější dotaz (jiný filtr nebo strana) – tenhle výsledek zahodit.
+    if (current !== requestId.current) return;
+    setLoading(false);
+    // Strana za koncem seznamu (např. po smazání poslední zprávy): rozhraní ji odmítne, vrátit se na první.
+    if (pageRes.error && page > 1) { setPageRef.current(1); return; }
+    if (pageRes.error) {
+      // Seznam se obnovuje i sám každou minutu – chybu ohlásit jen jednou, ne při každém pokusu.
+      if (!errorShown.current) toast('Poštu se nepodařilo načíst', 'error');
+      errorShown.current = true;
+      return;
+    }
+    errorShown.current = false;
+    const rows = (pageRes.data ?? []) as IncomingEmail[];
+    const count = pageRes.count ?? 0;
+    if (rows.length === 0 && count > 0 && page > 1) {
+      setPageRef.current(Math.max(1, Math.ceil(count / PAGE_SIZE)));
+      return;
+    }
+    setEmails(rows);
+    setTotal(count);
+    setCounts({ all: allRes.count ?? 0, unassigned: unassignedRes.count ?? 0, unread: unreadRes.count ?? 0 });
+  }, [page, filter, projectFilter, accountFilter, debouncedQuery, toast]);
 
   useEffect(() => { load(); }, [load]);
 
-  // realtime na nove e-maily + minutovy polling jako pojistka
+  // realtime na nove e-maily + minutovy polling jako pojistka; kanál se při změně filtru
+  // nepřepojuje, obnovení jen zavolá aktuální podobu načítání
+  const loadRef = useRef(load);
+  useEffect(() => { loadRef.current = load; });
   useEffect(() => {
     const channel = supabase
       .channel('emails-realtime')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'emails' }, () => load())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'emails' }, () => { void loadRef.current(); })
       .subscribe();
-    const interval = setInterval(load, 60000);
+    const interval = setInterval(() => { void loadRef.current(); }, 60000);
     return () => {
       clearInterval(interval);
       supabase.removeChannel(channel);
     };
-  }, [load]);
+  }, []);
 
-  const selected = useMemo(
-    () => emails.find((e) => e.id === selectedId) ?? null,
-    [emails, selectedId],
-  );
+  const selected = selectedId
+    ? emails.find((e) => e.id === selectedId) ?? (opened?.id === selectedId ? opened : null)
+    : null;
 
-  const filtered = useMemo(() => {
-    let list = emails;
-    if (filter === 'unassigned') list = list.filter((e) => e.assignment_status === 'unassigned');
-    if (filter === 'assigned') list = list.filter((e) => e.assignment_status !== 'unassigned');
-    if (filter === 'unread') list = list.filter((e) => !e.is_read);
-    if (projectFilter) list = list.filter((e) => e.project_id === projectFilter);
-    if (accountFilter) list = list.filter((e) => e.account_id === accountFilter);
-    const q = query.trim().toLowerCase();
-    if (q) {
-      list = list.filter((e) =>
-        e.subject.toLowerCase().includes(q)
-        || e.from_email.toLowerCase().includes(q)
-        || e.from_name.toLowerCase().includes(q));
-    }
-    return list;
-  }, [emails, filter, projectFilter, query]);
+  // Zpráva otevřená odkazem (z oznámení) nemusí být na zobrazené straně – načíst ji zvlášť.
+  useEffect(() => {
+    if (!selectedId || loading || selected) return;
+    let cancelled = false;
+    supabase.from('emails').select('*').eq('id', selectedId).maybeSingle().then(({ data }) => {
+      if (!cancelled && data) setOpened(data as IncomingEmail);
+    });
+    return () => { cancelled = true; };
+  }, [selectedId, loading, selected]);
 
-  const unassignedCount = useMemo(
-    () => emails.filter((e) => e.assignment_status === 'unassigned').length,
-    [emails],
-  );
+  const unassignedCount = counts.unassigned;
+  const hasUnread = counts.unread > 0;
+  const info = pageInfo(total, page, PAGE_SIZE);
 
   const projectName = (id: string | null) => {
     if (!id) return null;
@@ -122,16 +236,18 @@ export default function MailboxPage() {
   };
 
   const openEmail = async (email: IncomingEmail) => {
+    setOpened(email);
     setSelectedId(email.id);
-    setSearchParams({ email: email.id }, { replace: true });
     if (!email.is_read) {
       await supabase.from('emails').update({ is_read: true }).eq('id', email.id);
       setEmails((prev) => prev.map((e) => e.id === email.id ? { ...e, is_read: true } : e));
+      setCounts((prev) => ({ ...prev, unread: Math.max(0, prev.unread - 1) }));
       window.dispatchEvent(new Event('emails-changed'));
     }
   };
 
   const handleSync = async () => {
+    if (syncing) return;
     setSyncing(true);
     // funkce zpracuje malou davku na jedno zavolani (CPU limit) a vraci
     // `pending` - vola se opakovane, dokud je co stahovat
@@ -161,7 +277,7 @@ export default function MailboxPage() {
         }[];
         total += results.reduce((s, r) => s + (r.inserted ?? 0), 0);
         firstError = firstError ?? results.map((r) => r.first_error).find(Boolean) ?? null;
-        await load();
+        await loadRef.current();
         const pending = results.reduce((s, r) => s + (r.pending ?? 0), 0);
         if (pending === 0) break;
       }
@@ -228,10 +344,13 @@ export default function MailboxPage() {
     toast('E-mail přiřazen k projektu');
     setAssignSaving(false);
     setAssignOpen(false);
+    // Čtecí panel drží přiřazenou zprávu dál, i když z filtru „Nepřiřazené“ po načtení zmizí.
+    setOpened({ ...selected, project_id: assignProjectId, assignment_status: 'manual' });
     setEmails((prev) => prev.map((e) => e.id === selected.id
       ? { ...e, project_id: assignProjectId, assignment_status: 'manual' as const }
       : e));
     window.dispatchEvent(new Event('emails-changed'));
+    load();
   };
 
   const markAllRead = async () => {
@@ -243,6 +362,7 @@ export default function MailboxPage() {
     setEmails((prev) => prev.map((e) => e.is_read ? e : { ...e, is_read: true }));
     window.dispatchEvent(new Event('emails-changed'));
     toast('Vše označeno jako přečtené');
+    load();
   };
 
   const handleDelete = async () => {
@@ -251,122 +371,132 @@ export default function MailboxPage() {
     const { error } = await supabase.from('emails').delete().eq('id', selected.id);
     if (error) { toast('Smazání se nepodařilo', 'error'); return; }
     setEmails((prev) => prev.filter((e) => e.id !== selected.id));
+    setOpened(null);
     setSelectedId(null);
-    setSearchParams({}, { replace: true });
     window.dispatchEvent(new Event('emails-changed'));
     toast('E-mail smazán');
+    load();
   };
 
-  const FILTERS: { key: Filter; label: string; count?: number }[] = [
-    { key: 'unassigned', label: 'Nepřiřazené', count: unassignedCount },
-    { key: 'assigned', label: 'Přiřazené' },
-    { key: 'all', label: 'Vše' },
-    { key: 'unread', label: 'Nepřečtené' },
-  ];
+  // Tlačítko v hlavičce volá vždy aktuální podobu funkce (hlavička se nastavuje jen při změně stavu).
+  const syncRef = useRef(handleSync);
+  useEffect(() => { syncRef.current = handleSync; });
+
+  useEffect(() => {
+    setConfig({
+      breadcrumbs: [{ label: 'Pošta' }],
+      primaryAction: {
+        label: syncing ? 'Synchronizuji…' : 'Synchronizovat teď',
+        icon: <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />,
+        onClick: () => { void syncRef.current(); },
+      },
+    });
+  }, [setConfig, syncing]);
+
+  // Výchozí pohled (nepřiřazené, bez hledání) může být prázdný, i když pošta v systému je.
+  const emptyState = counts.all === 0 ? (
+    <EmptyState
+      bare
+      filtered={false}
+      icon={Inbox}
+      emptyTitle="Zatím žádná pošta"
+      emptyHint={<>Zapněte IMAP u účtu v <Link to="/admin/smtp" className="text-blue-400 hover:underline">SMTP účtech</Link> a spusťte synchronizaci.</>}
+      filteredTitle=""
+    />
+  ) : list.activeCount === 0 ? (
+    <EmptyState
+      bare
+      filtered={false}
+      icon={Inbox}
+      emptyTitle="Žádné nepřiřazené e-maily"
+      emptyHint="Všechna příchozí pošta je přiřazená k projektům."
+      filteredTitle=""
+      action={{ label: 'Zobrazit všechnu poštu', onClick: () => list.set({ stav: 'all' }) }}
+    />
+  ) : (
+    <EmptyState
+      bare
+      filtered
+      icon={Inbox}
+      emptyTitle=""
+      filteredTitle="Hledání ani filtrům neodpovídá žádný e-mail"
+      onReset={list.reset}
+    />
+  );
+  const selectClass = 'px-3 py-2 text-sm border border-white/10 rounded-xl bg-white/[0.06] text-slate-300 outline-none focus:border-blue-400';
 
   return (
     <div className="p-6 h-full flex flex-col">
-      <div className="flex items-center justify-between gap-4 mb-5">
-        <div>
-          <div className="flex items-center gap-3 mb-1">
-            <Inbox className="w-6 h-6 text-slate-300" />
-            <h1 className="text-xl font-bold text-white">Pošta</h1>
-            {unassignedCount > 0 && (
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">
-                {unassignedCount} nepřiřazeno
-              </span>
-            )}
-          </div>
-          <p className="text-sm text-slate-500">Příchozí e-maily automaticky tříděné k projektům</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {emails.some((e) => !e.is_read) && (
+      <div className="mb-4">
+        <ListToolbar
+          search={{ value: query, onChange: (value) => list.set({ q: value }), placeholder: 'Hledat odesílatele či předmět…' }}
+          activeCount={list.activeCount}
+          onReset={list.reset}
+          moreCount={(projectFilter ? 1 : 0) + (accountFilter ? 1 : 0)}
+          right={hasUnread ? (
             <button
+              type="button"
               onClick={markAllRead}
-              className="flex items-center gap-2 px-4 py-2.5 bg-white/[0.06] hover:bg-white/[0.10] text-slate-300 text-sm font-semibold rounded-xl transition"
+              className="flex items-center gap-2 px-3 py-2.5 text-sm font-medium text-slate-300 bg-white/[0.07] border border-white/10 hover:bg-white/[0.12] rounded-xl transition"
             >
               <CheckCheck className="w-4 h-4" />
               Označit vše jako přečtené
             </button>
+          ) : undefined}
+          more={(
+            <div className="flex flex-wrap items-end gap-4">
+              {accounts.length > 1 && (
+                <div>
+                  <label htmlFor="posta-schranka" className="block text-xs font-semibold text-slate-500 mb-1.5">Schránka</label>
+                  <select id="posta-schranka" value={accountFilter} onChange={(e) => list.set({ schranka: e.target.value })} className={selectClass}>
+                    <option value="">Všechny schránky</option>
+                    {accounts.map((a) => (
+                      <option key={a.id} value={a.id}>{a.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label htmlFor="posta-projekt" className="block text-xs font-semibold text-slate-500 mb-1.5">Projekt</label>
+                <select id="posta-projekt" value={projectFilter} onChange={(e) => list.set({ projekt: e.target.value })} className={selectClass}>
+                  <option value="">Všechny projekty</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>{p.project_name || p.name}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
           )}
-          <button
-            onClick={handleSync}
-            disabled={syncing}
-            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-xl hover:bg-blue-700 transition disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${syncing ? 'animate-spin' : ''}`} />
-            {syncing ? 'Synchronizuji…' : 'Synchronizovat teď'}
-          </button>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-2 mb-4 flex-wrap">
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            onClick={() => setFilter(f.key)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-              filter === f.key
-                ? 'bg-blue-600 text-white'
-                : 'bg-white/[0.06] text-slate-400 hover:bg-white/[0.10] hover:text-slate-200'
-            }`}
-          >
-            {f.label}{typeof f.count === 'number' && f.count > 0 ? ` (${f.count})` : ''}
-          </button>
-        ))}
-        {accounts.length > 1 && (
-          <select
-            value={accountFilter}
-            onChange={(e) => setAccountFilter(e.target.value)}
-            className="px-3 py-1.5 text-xs font-semibold border border-white/10 rounded-lg bg-white/[0.06] text-slate-300 outline-none"
-          >
-            <option value="">Všechny schránky</option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>{a.name}</option>
-            ))}
-          </select>
-        )}
-        <select
-          value={projectFilter}
-          onChange={(e) => setProjectFilter(e.target.value)}
-          className="px-3 py-1.5 text-xs font-semibold border border-white/10 rounded-lg bg-white/[0.06] text-slate-300 outline-none"
         >
-          <option value="">Všechny projekty</option>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>{p.project_name || p.name}</option>
-          ))}
-        </select>
-        <div className="relative flex-1 min-w-[160px] max-w-xs ml-auto">
-          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Hledat odesílatele či předmět…"
-            className="w-full pl-8 pr-3 py-1.5 text-xs border border-white/10 rounded-lg bg-white/[0.06] outline-none focus:border-blue-400"
-          />
-        </div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Stav e-mailu">
+            {STATUS_FILTERS.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                aria-pressed={filter === f.key}
+                onClick={() => list.set({ stav: f.key })}
+                className={`px-3 py-2.5 text-sm font-medium rounded-xl border transition-all whitespace-nowrap ${
+                  filter === f.key
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'
+                }`}
+              >
+                {f.label}{f.key === 'unassigned' && unassignedCount > 0 ? ` (${unassignedCount})` : ''}
+              </button>
+            ))}
+          </div>
+        </ListToolbar>
       </div>
 
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(280px,380px)_1fr] gap-4">
         {/* seznam */}
-        <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] overflow-y-auto">
+        <div className="min-h-0 flex flex-col gap-3">
+        <div className="flex-1 min-h-0 bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] overflow-y-auto">
           {loading ? (
             <div className="py-16 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-slate-500" /></div>
-          ) : filtered.length === 0 ? (
-            <div className="py-16 text-center px-6">
-              <Inbox className="w-10 h-10 text-slate-600 mx-auto mb-2" />
-              <p className="text-sm font-semibold text-slate-400">
-                {emails.length === 0 ? 'Zatím žádná pošta' : 'Nic neodpovídá filtru'}
-              </p>
-              {emails.length === 0 && (
-                <p className="text-xs text-slate-500 mt-1">
-                  Zapněte IMAP u účtu v <Link to="/admin/smtp" className="text-blue-400 hover:underline">SMTP účtech</Link> a spusťte synchronizaci.
-                </p>
-              )}
-            </div>
-          ) : (
+          ) : emails.length === 0 ? emptyState : (
             <div className="divide-y divide-white/[0.06]">
-              {filtered.map((email) => {
+              {emails.map((email) => {
                 const pname = projectName(email.project_id);
                 return (
                   <button
@@ -404,6 +534,8 @@ export default function MailboxPage() {
               })}
             </div>
           )}
+        </div>
+        {!loading && <Pagination info={info} onPage={setPage} unit={emailsUnit(info.total)} />}
         </div>
 
         {/* cteci panel */}

@@ -1,10 +1,15 @@
 import EmptyState from '../../components/ui/list/EmptyState';
+import ListToolbar from '../../components/ui/list/ListToolbar';
+import Pagination from '../../components/ui/list/Pagination';
 import { useEffect, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Plus, Search, Edit2, Trash2, HardHat, Building2, User, Phone, Mail,
+  Plus, Edit2, Trash2, HardHat, Building2, User, Phone, Mail,
   Star, FileText, Upload, ExternalLink, AlertTriangle, ShieldCheck, X,
 } from 'lucide-react';
+import { useListState } from '../../hooks/useListState';
+import { PAGE_PARAM, paginate, type FilterSchema } from '../../lib/listState';
+import { fetchAllRows } from '../../lib/fetchAll';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
@@ -35,6 +40,29 @@ const EMPTY_FORM = {
   name: '', ico: '', dic: '', email: '', phone: '', address: '', city: '',
   trades: [] as string[], hourly_rate: 0, rating: 0, note: '',
 };
+
+/** Filtry seznamu subdodavatelů v adrese stránky (např. /subdodavatele?remeslo=elektro&q=novak). */
+const SUB_FILTERS = {
+  q: { type: 'string' },
+  remeslo: { type: 'string' },
+  neaktivni: { type: 'boolean' },
+} satisfies FilterSchema;
+/** Filtr záložky „Poptávky a zakázky“ (např. /subdodavatele?tab=assignments&stav=confirmed). */
+const ASSIGNMENT_FILTERS = {
+  stav: { type: 'string' },
+} satisfies FilterSchema;
+const PAGE_SIZE = 50;
+const SELECT_CLASS = 'px-3 py-2.5 text-sm font-medium rounded-xl border border-white/10 bg-white/[0.04] text-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 max-w-[14rem]';
+
+function subsUnit(count: number): string {
+  if (count === 1) return 'subdodavatel';
+  return count >= 2 && count <= 4 ? 'subdodavatelé' : 'subdodavatelů';
+}
+
+function recordsUnit(count: number): string {
+  if (count === 1) return 'záznam';
+  return count >= 2 && count <= 4 ? 'záznamy' : 'záznamů';
+}
 
 const inputCls = 'w-full px-3 py-2 rounded-xl border border-white/10 bg-white/[0.06] text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition';
 const labelCls = 'block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1';
@@ -78,48 +106,74 @@ export default function SubcontractorsPage() {
   const [subs, setSubs] = useState<Subcontractor[]>([]);
   const [docs, setDocs] = useState<SubcontractorDocument[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [tradeFilter, setTradeFilter] = useState('');
-  const [showInactive, setShowInactive] = useState(false);
+  // Záložka je v adrese (/subdodavatele?tab=assignments), filtry obou seznamů také.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const view: 'subs' | 'assignments' = searchParams.get('tab') === 'assignments' ? 'assignments' : 'subs';
+  const setView = useCallback((next: 'subs' | 'assignments') => {
+    setSearchParams((prev) => {
+      const params = new URLSearchParams(prev);
+      if (next === 'subs') params.delete('tab');
+      else params.set('tab', next);
+      // Druhý seznam začíná na první straně.
+      params.delete(PAGE_PARAM);
+      return params;
+    }, { replace: true });
+  }, [setSearchParams]);
+  // Poslední filtr se obnovuje jen pro záložku, která je právě otevřená.
+  const subList = useListState(SUB_FILTERS, { remember: view === 'subs' ? 'subdodavatele' : undefined });
+  const assignList = useListState(ASSIGNMENT_FILTERS, { remember: view === 'assignments' ? 'subdodavatele-zakazky' : undefined });
+  const { q: search, remeslo: tradeFilter, neaktivni: showInactive } = subList.values;
+  const assignmentStatusFilter = assignList.values.stav;
   const [showModal, setShowModal] = useState(false);
   const [editSub, setEditSub] = useState<Subcontractor | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [detailSub, setDetailSub] = useState<Subcontractor | null>(null);
-  const [view, setView] = useState<'subs' | 'assignments'>('subs');
   const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
   const [inquiries, setInquiries] = useState<InquiryRow[]>([]);
   const [inquiryDetail, setInquiryDetail] = useState<SubInquiry | null>(null);
   const [showNewInquiry, setShowNewInquiry] = useState(false);
-  const [assignmentStatusFilter, setAssignmentStatusFilter] = useState('');
   const [uploading, setUploading] = useState(false);
   const [docForm, setDocForm] = useState({ doc_type: 'pojisteni' as SubDocType, name: '', valid_until: '', file: null as File | null });
 
+  // Hlavní akce v hlavičce se řídí otevřenou záložkou.
   useEffect(() => {
     setConfig({
       breadcrumbs: [{ label: 'Subdodavatelé' }],
-      primaryAction: {
-        label: 'Nový subdodavatel',
-        icon: <Plus className="w-4 h-4" />,
-        onClick: () => { setEditSub(null); setForm(EMPTY_FORM); setShowModal(true); },
-      },
+      primaryAction: view === 'assignments'
+        ? {
+            label: 'Nová poptávka',
+            icon: <Plus className="w-4 h-4" />,
+            onClick: () => setShowNewInquiry(true),
+          }
+        : {
+            label: 'Nový subdodavatel',
+            icon: <Plus className="w-4 h-4" />,
+            onClick: () => { setEditSub(null); setForm(EMPTY_FORM); setShowModal(true); },
+          },
     });
-  }, [setConfig]);
+  }, [setConfig, view]);
 
   const loadData = useCallback(async () => {
+    // Po částech, aby seznamy ani stav dokumentů nekončily na tisícím řádku.
     const [subsRes, docsRes, assignRes, inqRes] = await Promise.all([
-      supabase.from('subcontractors').select('*').order('name'),
-      supabase.from('subcontractor_documents').select('*').order('created_at', { ascending: false }),
-      supabase.from('job_subcontractors')
-        .select('*, subcontractors(*), jobs(id, project_id, projects(id, project_name))')
-        .order('created_at', { ascending: false }),
-      supabase.from('sub_inquiries')
-        .select('*, jobs(id, project_id, projects(id, project_name)), sub_inquiry_recipients(*)')
-        .order('created_at', { ascending: false }),
+      fetchAllRows<Subcontractor>((from, to) =>
+        supabase.from('subcontractors').select('*').order('name').order('id').range(from, to)),
+      fetchAllRows<SubcontractorDocument>((from, to) =>
+        supabase.from('subcontractor_documents').select('*')
+          .order('created_at', { ascending: false }).order('id').range(from, to)),
+      fetchAllRows<AssignmentRow>((from, to) =>
+        supabase.from('job_subcontractors')
+          .select('*, subcontractors(*), jobs(id, project_id, projects(id, project_name))')
+          .order('created_at', { ascending: false }).order('id').range(from, to)),
+      fetchAllRows<InquiryRow>((from, to) =>
+        supabase.from('sub_inquiries')
+          .select('*, jobs(id, project_id, projects(id, project_name)), sub_inquiry_recipients(*)')
+          .order('created_at', { ascending: false }).order('id').range(from, to)),
     ]);
-    setSubs((subsRes.data || []) as Subcontractor[]);
-    setDocs((docsRes.data || []) as SubcontractorDocument[]);
-    setAssignments((assignRes.data || []) as AssignmentRow[]);
-    setInquiries((inqRes.data || []) as InquiryRow[]);
+    setSubs(subsRes.data);
+    setDocs(docsRes.data);
+    setAssignments(assignRes.data);
+    setInquiries(inqRes.data);
     setLoading(false);
   }, []);
 
@@ -233,6 +287,10 @@ export default function SubcontractorsPage() {
     }
     return true;
   });
+  const pagedSubs = paginate(filtered, view === 'subs' ? subList.page : 1, PAGE_SIZE);
+
+  const filteredAssignments = assignments.filter(a => !assignmentStatusFilter || a.status === assignmentStatusFilter);
+  const pagedAssignments = paginate(filteredAssignments, view === 'assignments' ? assignList.page : 1, PAGE_SIZE);
 
   if (loading) {
     return <div className="flex items-center justify-center py-24 text-slate-500">Načítám…</div>;
@@ -258,39 +316,47 @@ export default function SubcontractorsPage() {
       </div>
 
       {view === 'subs' && (<>
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-52">
-          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Hledat podle jména, města, IČO…"
-            className={`${inputCls} pl-9`}
-          />
-        </div>
-        <select value={tradeFilter} onChange={e => setTradeFilter(e.target.value)} className={`${inputCls} w-48`}>
-          <option value="">Všechna řemesla</option>
-          {Object.entries(SUB_TRADE_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+      <ListToolbar
+        search={{ value: search, onChange: (value) => subList.set({ q: value }), placeholder: 'Hledat podle jména, města, IČO…' }}
+        activeCount={subList.activeCount}
+        onReset={subList.reset}
+      >
+        <select
+          value={tradeFilter}
+          onChange={e => subList.set({ remeslo: e.target.value })}
+          aria-label="Řemeslo"
+          className={SELECT_CLASS}
+        >
+          <option value="" className="bg-slate-900">Všechna řemesla</option>
+          {Object.entries(SUB_TRADE_LABELS).map(([k, v]) => <option key={k} value={k} className="bg-slate-900">{v}</option>)}
         </select>
-        <label className="flex items-center gap-2 text-xs font-semibold text-slate-400 cursor-pointer select-none">
-          <input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} className="w-4 h-4 accent-blue-600" />
-          Zobrazit neaktivní
-        </label>
-      </div>
+        <button
+          type="button"
+          aria-pressed={showInactive}
+          onClick={() => subList.set({ neaktivni: !showInactive })}
+          title="Zobrazit i deaktivované subdodavatele"
+          className={`px-3 py-2.5 text-sm font-medium rounded-xl border transition-all ${
+            showInactive
+              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+              : 'bg-white/[0.07] text-slate-400 border-white/10 hover:bg-white/[0.12]'
+          }`}
+        >
+          Včetně neaktivních
+        </button>
+      </ListToolbar>
 
       {filtered.length === 0 ? (
         <EmptyState
-          bare
           filtered={!!(search || tradeFilter)}
           icon={HardHat}
-          emptyTitle={showInactive ? 'Žádní neaktivní subdodavatelé' : 'Zatím tu nejsou žádní subdodavatelé'}
-          emptyHint={showInactive ? undefined : 'Prvního přidáte tlačítkem „Nový subdodavatel“ vpravo nahoře.'}
+          emptyTitle="Zatím tu nejsou žádní subdodavatelé"
+          emptyHint="Prvního přidáte tlačítkem „Nový subdodavatel“ vpravo nahoře."
           filteredTitle="Hledání ani filtru neodpovídá žádný subdodavatel"
-          onReset={() => { setSearch(''); setTradeFilter(''); }}
+          onReset={subList.reset}
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {filtered.map(sub => {
+          {pagedSubs.items.map(sub => {
             const validity = worstValidity(sub.id);
             const TypeIcon = sub.sub_type === 'company' ? Building2 : User;
             return (
@@ -352,17 +418,10 @@ export default function SubcontractorsPage() {
           })}
         </div>
       )}
+      <Pagination info={pagedSubs} onPage={subList.setPage} unit={subsUnit(pagedSubs.total)} />
       </>)}
 
       {view === 'assignments' && (<>
-      <div className="flex justify-end">
-        <button
-          onClick={() => setShowNewInquiry(true)}
-          className="flex items-center gap-1.5 px-4 py-2 text-sm font-extrabold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition"
-        >
-          <Plus className="w-4 h-4" /> Nová poptávka
-        </button>
-      </div>
       {inquiries.length > 0 && (
         <div className="space-y-2">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Hromadné poptávky</div>
@@ -398,27 +457,30 @@ export default function SubcontractorsPage() {
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 pt-3">Přiřazení k zakázkám</div>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-3">
-        <select value={assignmentStatusFilter} onChange={e => setAssignmentStatusFilter(e.target.value)} className={`${inputCls} w-56`}>
-          <option value="">Všechny stavy</option>
-          {Object.entries(JOB_SUB_STATUS_LABELS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+      <ListToolbar activeCount={assignList.activeCount} onReset={assignList.reset}>
+        <select
+          value={assignmentStatusFilter}
+          onChange={e => assignList.set({ stav: e.target.value })}
+          aria-label="Stav přiřazení"
+          className={SELECT_CLASS}
+        >
+          <option value="" className="bg-slate-900">Všechny stavy</option>
+          {Object.entries(JOB_SUB_STATUS_LABELS).map(([k, v]) => <option key={k} value={k} className="bg-slate-900">{v.label}</option>)}
         </select>
-        <span className="text-xs text-slate-500">
-          {assignments.filter(a => !assignmentStatusFilter || a.status === assignmentStatusFilter).length} záznamů
-        </span>
-      </div>
+      </ListToolbar>
 
-      {assignments.length === 0 ? (
-        <div className="text-center py-16">
-          <FileText className="w-12 h-12 text-slate-600 mx-auto mb-3" />
-          <p className="text-sm font-semibold text-slate-500">Zatím žádné poptávky ani přiřazení</p>
-          <p className="text-xs text-slate-600 mt-1">Subdodavatele přiřadíte k zakázce v projektu na záložce Realizace.</p>
-        </div>
+      {filteredAssignments.length === 0 ? (
+        <EmptyState
+          filtered={!!assignmentStatusFilter}
+          icon={FileText}
+          emptyTitle={inquiries.length === 0 ? 'Zatím žádné poptávky ani přiřazení' : 'Zatím žádná přiřazení k zakázkám'}
+          emptyHint="Subdodavatele přiřadíte k zakázce v projektu na záložce Realizace."
+          filteredTitle="Zvolenému stavu neodpovídá žádné přiřazení"
+          onReset={assignList.reset}
+        />
       ) : (
         <div className="space-y-2">
-          {assignments
-            .filter(a => !assignmentStatusFilter || a.status === assignmentStatusFilter)
-            .map(row => {
+          {pagedAssignments.items.map(row => {
               const meta = JOB_SUB_STATUS_LABELS[row.status];
               const projectId = row.jobs?.project_id;
               const projectName = row.jobs?.projects?.project_name || 'Neznámý projekt';
@@ -466,9 +528,10 @@ export default function SubcontractorsPage() {
                   )}
                 </div>
               );
-            })}
+          })}
         </div>
       )}
+      <Pagination info={pagedAssignments} onPage={assignList.setPage} unit={recordsUnit(pagedAssignments.total)} />
       </>)}
 
       <SubInquiryModal
