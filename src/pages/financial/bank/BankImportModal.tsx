@@ -4,12 +4,27 @@ import { readSheetRows, excelSerialToIso, dateToIso } from '../../../lib/excelCo
 import { supabase } from '../../../lib/supabase';
 import { useToast } from '../../../components/ui/Toast';
 import type { BankAccount, ParsedBankRow } from '../../../types/bank';
+import { fetchAllRows } from '../../../lib/fetchAll';
+import { splitDuplicates, type FingerprintRow } from '../../../lib/bankMatching';
 
 interface Props {
   accounts: BankAccount[];
   onClose: () => void;
   onImported: () => void;
 }
+
+const COLUMN_LABELS: Partial<Record<keyof ParsedBankRow, string>> = {
+  date: 'Datum',
+  amount: 'Částka',
+  type: 'Směr (příjem / výdaj)',
+  description: 'Popis',
+  counterparty_name: 'Protistrana',
+  counterparty_account: 'Protiúčet',
+  vs: 'Variabilní symbol',
+  ks: 'Konstantní symbol',
+  ss: 'Specifický symbol',
+  reference: 'Reference',
+};
 
 const COLUMN_HINTS: { key: keyof ParsedBankRow; labels: string[] }[] = [
   { key: 'date', labels: ['datum', 'date', 'dátum', 'datum pohybu'] },
@@ -77,6 +92,7 @@ export default function BankImportModal({ accounts, onClose, onImported }: Props
   const [showPreview, setShowPreview] = useState(false);
   const [fileName, setFileName] = useState('');
   const [step, setStep] = useState<'upload' | 'map' | 'preview'>('upload');
+  const [duplicateCount, setDuplicateCount] = useState(0);
 
   const handleFile = (file: File) => {
     setFileName(file.name);
@@ -106,7 +122,7 @@ export default function BankImportModal({ accounts, onClose, onImported }: Props
     reader.readAsArrayBuffer(file);
   };
 
-  const buildRows = () => {
+  const buildRows = async () => {
     const result: ParsedBankRow[] = [];
     for (const raw of rawRows) {
       const get = (key: keyof ParsedBankRow) => colMap[key] !== undefined ? raw[colMap[key]] : '';
@@ -132,7 +148,31 @@ export default function BankImportModal({ accounts, onClose, onImported }: Props
         raw_note: '',
       });
     }
-    setRows(result);
+    // Co uz v systemu je, se podruhe nenahraje: porovnava se s pohyby stejneho
+    // uctu ve stejnem obdobi, jake pokryva vypis.
+    let existing: FingerprintRow[] = [];
+    if (result.length > 0) {
+      const dates = result.map(r => r.date).sort();
+      const from = dates[0];
+      const to = dates[dates.length - 1];
+      const loaded = await fetchAllRows<FingerprintRow>((rangeFrom, rangeTo) => {
+        let query = supabase
+          .from('bank_transactions')
+          .select('date, type, amount, vs, counterparty_account, counterparty_name, reference, description')
+          .gte('date', from)
+          .lte('date', to);
+        query = selectedAccountId ? query.eq('account_id', selectedAccountId) : query.is('account_id', null);
+        return query.order('date').order('id').range(rangeFrom, rangeTo);
+      });
+      if (loaded.error) {
+        toast('Nepodařilo se ověřit, které pohyby už v systému jsou. Zkuste to znovu.', 'error');
+        return;
+      }
+      existing = loaded.data;
+    }
+    const split = splitDuplicates(result, existing);
+    setRows(split.fresh);
+    setDuplicateCount(split.duplicates.length);
     setStep('preview');
   };
 
@@ -163,7 +203,7 @@ export default function BankImportModal({ accounts, onClose, onImported }: Props
       toast('Chyba při importu', 'error');
       return;
     }
-    toast(`Importováno ${rows.length} pohybů`, 'success');
+    toast(duplicateCount > 0 ? `Importováno ${rows.length}, přeskočeno ${duplicateCount} již nahraných` : `Importováno ${rows.length} pohybů`, 'success');
     onImported();
     onClose();
   };
@@ -218,10 +258,11 @@ export default function BankImportModal({ accounts, onClose, onImported }: Props
               <p className="text-slate-400 text-sm">Zkontrolujte mapování sloupců (automaticky rozpoznáno):</p>
 
               <div className="grid grid-cols-2 gap-3">
-                {COLUMN_HINTS.map(({ key, labels: _ }) => (
+                {COLUMN_HINTS.map(({ key }) => (
                   <div key={key}>
-                    <label className="block text-xs font-medium text-slate-400 mb-1 capitalize">{key.replace('_', ' ')}</label>
+                    <label htmlFor={`bank-import-col-${key}`} className="block text-xs font-medium text-slate-400 mb-1">{COLUMN_LABELS[key] ?? key}</label>
                     <select
+                      id={`bank-import-col-${key}`}
                       value={colMap[key] !== undefined ? colMap[key] : -1}
                       onChange={e => setColMap(m => ({ ...m, [key]: parseInt(e.target.value) }))}
                       className="w-full bg-white/[0.06] border border-white/10 rounded-lg px-2 py-1.5 text-white text-xs focus:outline-none focus:border-blue-500/50">
@@ -246,7 +287,11 @@ export default function BankImportModal({ accounts, onClose, onImported }: Props
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-emerald-400 text-sm">
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>Připraveno k importu: <strong>{rows.length} pohybů</strong></span>
+                  <span>
+                    {rows.length > 0
+                      ? <>Připraveno k importu: <strong>{rows.length} {rows.length === 1 ? 'nový pohyb' : rows.length <= 4 ? 'nové pohyby' : 'nových pohybů'}</strong></>
+                      : 'Výpis neobsahuje žádný nový pohyb'}
+                  </span>
                 </div>
                 <button
                   onClick={() => setShowPreview(p => !p)}
@@ -255,6 +300,16 @@ export default function BankImportModal({ accounts, onClose, onImported }: Props
                   {showPreview ? 'Skrýt' : 'Zobrazit'} náhled
                 </button>
               </div>
+
+              {duplicateCount > 0 && (
+                <div className="flex items-start gap-2 bg-amber-500/10 border border-amber-500/20 rounded-lg p-3 text-xs text-amber-300">
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <span>
+                    {duplicateCount === 1 ? '1 pohyb z výpisu už v systému je a přeskočí se' : `${duplicateCount} ${duplicateCount <= 4 ? 'pohyby' : 'pohybů'} z výpisu už v systému je a přeskočí se`}.
+                    Porovnává se datum, směr, částka, variabilní symbol a protiúčet u vybraného účtu.
+                  </span>
+                </div>
+              )}
 
               {showPreview && (
                 <div className="overflow-x-auto rounded-xl border border-white/10">
@@ -301,14 +356,14 @@ export default function BankImportModal({ accounts, onClose, onImported }: Props
               <div className="flex items-center gap-3 bg-white/[0.04] rounded-xl p-4">
                 <div className="flex-1 text-center">
                   <div className="text-emerald-400 font-bold text-lg">
-                    +{rows.filter(r => r.type === 'credit').reduce((s, r) => s + r.amount, 0).toLocaleString('cs-CZ')} Kč
+                    {rows.some(r => r.type === 'credit') ? '+' : ''}{rows.filter(r => r.type === 'credit').reduce((s, r) => s + r.amount, 0).toLocaleString('cs-CZ')} Kč
                   </div>
                   <div className="text-slate-500 text-xs mt-0.5">Celkem příjmů ({rows.filter(r => r.type === 'credit').length})</div>
                 </div>
                 <div className="w-px h-8 bg-white/10" />
                 <div className="flex-1 text-center">
                   <div className="text-red-400 font-bold text-lg">
-                    -{rows.filter(r => r.type === 'debit').reduce((s, r) => s + r.amount, 0).toLocaleString('cs-CZ')} Kč
+                    {rows.some(r => r.type === 'debit') ? '−' : ''}{rows.filter(r => r.type === 'debit').reduce((s, r) => s + r.amount, 0).toLocaleString('cs-CZ')} Kč
                   </div>
                   <div className="text-slate-500 text-xs mt-0.5">Celkem výdajů ({rows.filter(r => r.type === 'debit').length})</div>
                 </div>
@@ -331,15 +386,15 @@ export default function BankImportModal({ accounts, onClose, onImported }: Props
             {step === 'map' && (
               <button onClick={buildRows}
                 disabled={(colMap['date' as keyof ParsedBankRow] === undefined) || (colMap['amount' as keyof ParsedBankRow] === undefined)}
-                className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-40">
+                className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-40">
                 Pokračovat →
               </button>
             )}
             {step === 'preview' && (
               <button onClick={handleImport} disabled={importing || !rows.length}
-                className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50">
+                className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50">
                 <Upload className="w-4 h-4" />
-                {importing ? 'Importuji...' : `Importovat ${rows.length} pohybů`}
+                {importing ? 'Importuji…' : rows.length ? `Importovat (${rows.length})` : 'Není co importovat'}
               </button>
             )}
           </div>
