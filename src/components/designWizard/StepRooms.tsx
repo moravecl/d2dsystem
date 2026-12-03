@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { AppWindow, DoorOpen, Loader2, MousePointer2, PaintBucket, PenLine, Plus, ScanSearch, Trash2 } from 'lucide-react';
+import { AppWindow, DoorOpen, Loader2, MousePointer2, PaintBucket, PenLine, Plus, ScanSearch, Sparkles, Trash2 } from 'lucide-react';
 import type { Floor, Room, RoomDoor } from '../../hooks/useProjectState';
 import { findClosestWall, pointInPolygon, polygonCentroid } from '../../components/catalog/floorplan/geometry';
 import { confirmDialog } from '../../lib/dialogs';
 import { plural } from '../../lib/money';
+import { AiFloorplanError, readFloorplanWithAi } from '../../lib/designWizard/aiFloorplan';
+import { aiLabels, mergeAiRooms, placeAiOpenings } from '../../lib/designWizard/aiRooms';
 import { drawingWidthM } from '../../lib/designWizard/drawingScale';
 import { detectRoomAt, toGray, type GrayImage } from '../../lib/designWizard/roomDetect';
 import {
@@ -101,6 +103,12 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
   const [hover, setHover] = useState<NormPoint | null>(null);
   const [gapId, setGapId] = useState('m');
   const [busy, setBusy] = useState(false);
+  /** Který krok čtení pomocí AI právě běží; null = AI se nepoužívá. */
+  const [aiStep, setAiStep] = useState<'locate' | 'rooms' | 'match' | null>(null);
+  /** Místnosti, jejichž obrys je jen přibližný od AI (do příští úpravy nebo nového čtení). */
+  const [approxIds, setApproxIds] = useState<Set<string>>(new Set());
+  /** Co poslední čtení pomocí AI přineslo; zůstává v panelu, dokud se místnosti nenajdou znovu. */
+  const [aiSummary, setAiSummary] = useState<string[] | null>(null);
   const imagesRef = useRef<{ key: string; images: Promise<DetectImages> } | null>(null);
   // Jak se výkres osvědčilo číst při posledním automatickém hledání (pro klepnutí do místnosti).
   const linesRef = useRef<{ floorId: string; forceLines: boolean; walls: GrayImage | null } | null>(null);
@@ -197,6 +205,8 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
       }
       const found = order.map(({ index }) => byIndex.get(index) as Room);
       onRooms(found);
+      setApproxIds(new Set());
+      setAiSummary(null);
       setSelectedId(null);
       setMode('select');
       if (found.length === 0) {
@@ -217,6 +227,70 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
       notify(err instanceof Error ? err.message : 'Místnosti se nepodařilo najít.', 'error');
     } finally {
       setBusy(false);
+    }
+  };
+
+  /**
+   * Čtení pomocí AI. AI řekne, které místnosti na výkresu jsou a kde; přesné
+   * obrysy se podle toho dohledají v čarách výkresu a obrys od AI zůstane jen
+   * tam, kde čáry místnost nedají.
+   */
+  const handleAi = async () => {
+    if (busy) return;
+    if (!(await confirmDialog({
+      title: 'Vyčíst místnosti pomocí AI?',
+      message: 'Výkres patra se odešle ke zpracování umělé inteligenci (Claude od společnosti Anthropic). Čtení trvá zhruba minutu a stojí řádově jednotky korun.',
+      detail: rooms.length > 0
+        ? `Patro už má ${plural(rooms.length, 'místnost', 'místnosti', 'místností')}. Nově vyčtené je nahradí, včetně jejich názvů a typů.`
+        : undefined,
+      confirmLabel: 'Odeslat výkres',
+    }))) return;
+    setBusy(true);
+    setAiStep('locate');
+    try {
+      const ai = await readFloorplanWithAi(floor.floorplanImg ?? '', floor.name, setAiStep);
+      if (ai.reading.rooms.length === 0) {
+        notify(`AI na výkresu žádnou místnost nenašla.${ai.reading.note ? ` ${ai.reading.note}` : ''}`, 'info');
+        return;
+      }
+      setAiStep('match');
+      const images = await getImages();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const opts = detectOptions(images);
+      const read = readRooms(images, { ...opts, labels: aiLabels(ai.reading) });
+      linesRef.current = { floorId: floor.id, forceLines: read.forceLines, walls: read.walls };
+      const merged = mergeAiRooms(ai.reading, read.rooms);
+      const order = merged.rooms
+        .map((room) => ({ room, center: polygonCentroid(room.points) }))
+        .sort((p, q) => Math.round(p.center.y * 8) - Math.round(q.center.y * 8) || p.center.x - q.center.x);
+      const names = uniqueRoomNames(order.map(({ room }) => room.name || null));
+      const approx = new Set<string>();
+      const made = order.map(({ room }, i): Room => {
+        const id = crypto.randomUUID();
+        if (!room.exact) approx.add(id);
+        return { id, name: names[i], points: room.points, doors: [], ...(room.kind ? { wizardKind: room.kind } : {}) };
+      });
+      const placed = placeAiOpenings(made, ai.reading, ar, widthM ? 0.8 / widthM : 0.02, pairReach);
+      onRooms(placed.rooms);
+      setApproxIds(approx);
+      setSelectedId(null);
+      setMode('select');
+      const headline = `AI vyčetla ${plural(made.length, 'místnost', 'místnosti', 'místností')}, ${plural(placed.doors, 'dveře', 'dveře', 'dveří')} a ${plural(placed.windows, 'okno', 'okna', 'oken')}.`;
+      setAiSummary([
+        headline,
+        approx.size > 0
+          ? `U ${approx.size} z nich je obrys jen přibližný (v seznamu jsou označené). Dolaďte ho tažením rohů.`
+          : 'Všechny obrysy sedí na čáry výkresu.',
+        merged.dropped.length > 0 ? `Bez obrysu zůstalo: ${merged.dropped.slice(0, 5).join(', ')}. Doplňte je klepnutím do místnosti nebo obrysem.` : '',
+        ai.reading.note ? `Poznámka AI: ${ai.reading.note}` : '',
+        ai.costUsd > 0 ? `Cena čtení: ${ai.costUsd.toLocaleString('cs-CZ', { minimumFractionDigits: 2 })} USD.` : '',
+      ].filter(Boolean));
+      notify(`${headline} Zkontrolujte je.`, approx.size > 0 || merged.dropped.length > 0 ? 'info' : 'success');
+    } catch (err) {
+      notify(err instanceof AiFloorplanError ? err.message : 'AI výkres nepřečetla. Zkuste to znovu.', 'error');
+    } finally {
+      setBusy(false);
+      setAiStep(null);
     }
   };
 
@@ -358,10 +432,21 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
     };
   });
 
+  /** Ručně upravený obrys už není „přibližný podle AI“. */
+  const markChecked = (roomId: string) => {
+    setApproxIds((prev) => {
+      if (!prev.has(roomId)) return prev;
+      const next = new Set(prev);
+      next.delete(roomId);
+      return next;
+    });
+  };
+
   const removeCorner = (room: Room, index: number) => {
     const next = removeVertex(room, index, ar);
     if (!next) { notify('Místnost musí mít aspoň tři rohy.', 'info'); return; }
     onRooms(rooms.map((r) => (r.id === room.id ? next : r)));
+    markChecked(room.id);
   };
 
   const startDrag = (work: DragWork) => {
@@ -410,6 +495,7 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
     if (!work) return;
     if (work.kind === 'opening') { setSelectedId(work.room.id); setActiveOpening(work.openingId); }
     if (!work.moved) return;
+    if (work.kind === 'vertex') markChecked(work.room.id);
     let next = rooms.map((r) => (r.id === work.room.id ? work.room : r));
     if (work.kind === 'opening' && work.list === 'doors') {
       // Stejné dveře u sousední místnosti se posunou s nimi.
@@ -538,7 +624,7 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
             <button type="button" onClick={closeDraft} className={`${btnSmall} !bg-emerald-600 !border-emerald-600 !text-white`}>Dokončit obrys</button>
           )}
           <span className="text-xs text-slate-400 ml-1" aria-live="polite">
-            {busy ? <span className="inline-flex items-center gap-1.5"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Hledám…</span> : hint[mode]}
+            {busy ? <span className="inline-flex items-center gap-1.5"><Loader2 className="w-3.5 h-3.5 animate-spin" /> {aiStep === 'locate' ? 'AI hledá na listu půdorys…' : aiStep === 'rooms' ? 'AI čte místnosti, dveře a okna…' : aiStep === 'match' ? 'Zpřesňuji obrysy podle čar výkresu…' : 'Hledám…'}</span> : hint[mode]}
           </span>
         </div>
 
@@ -688,8 +774,21 @@ Průvodce najde stěny, mezery v nich vezme jako dveře a okna a uzavřené ploc
             {!widthM && ' Bez měřítka se šířky jen odhadují; nastavte ho v kroku 2.'}
           </p>
           <button type="button" onClick={() => void handleDetect()} disabled={busy} className={`${btnPrimary} mt-3 w-full`}>
-            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanSearch className="w-4 h-4" />} Najít místnosti
+            {busy && !aiStep ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanSearch className="w-4 h-4" />} Najít místnosti
           </button>
+          <div className="mt-3 pt-3 border-t border-white/[0.08]">
+            <button type="button" onClick={() => void handleAi()} disabled={busy} className={`${btnSmall} w-full justify-center`}>
+              {aiStep ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />} Zkusit s AI
+            </button>
+            <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
+              Pro skeny a husté výkresy, kde automatické hledání nestačí. Výkres se odešle AI, která místnosti pojmenuje a vyčte i dveře a okna. Trvá zhruba minutu.
+            </p>
+            {aiSummary && (
+              <ul className="mt-2 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-2 space-y-1 text-[11px] text-slate-300 leading-relaxed" aria-label="Výsledek čtení pomocí AI">
+                {aiSummary.map((line, i) => <li key={i} className={i === 0 ? 'font-bold text-white' : ''}>{line}</li>)}
+              </ul>
+            )}
+          </div>
         </div>
 
         <div className={card}>
@@ -761,6 +860,9 @@ Průvodce najde stěny, mezery v nich vezme jako dveře a okna a uzavřené ploc
                           </span>
                         </span>
                       </div>
+                      {approxIds.has(room.id) && (
+                        <p className="mt-1.5 text-[11px] text-amber-300">Obrys je jen přibližný podle AI. Dolaďte ho tažením rohů.</p>
+                      )}
                       {selected && (
                         <div className="mt-2.5 pt-2.5 border-t border-white/[0.08] space-y-3">
                           {openingRows(room, 'doors')}
