@@ -5,6 +5,10 @@
 //     -> Opus 5: shrnuti posty za obdobi + navrhy akci napric systemem
 //   classify_emails {}
 //     -> Haiku 4.5: navrhy prirazeni nepriraznych e-mailu k projektum
+//   read_floorplan {step: "locate" | "rooms", image_base64, width, height, floor_name?}
+//     -> Opus 5.5: cteni pudorysu pro pruvodce navrhem. "locate" najde na
+//        listu pudorys, "rooms" z jeho vyrezu vycte mistnosti, dvere a okna.
+//        Obrazek posila prohlizec, nikam se neuklada.
 //
 // Asistent nic NEZAPISUJE do dat - vraci navrhy (ProposedAction[]),
 // ktere uzivatel schvali v UI a zapis probehne pod jeho uctem (RLS).
@@ -36,9 +40,12 @@ function corsHeadersFor(req: Request): Record<string, string> {
 // mix modelu dle rozhodnuti: Opus 5 na shrnuti/analyzy, Haiku na trideni
 const MODEL_SMART = "claude-opus-5";
 const MODEL_FAST = "claude-haiku-4-5";
+// cteni vykresu: obrazek ve velkem rozliseni, souradnice v bodech obrazku
+const MODEL_VISION = "claude-opus-5-5";
 const PRICE_PER_MTOK: Record<string, { input: number; output: number }> = {
   [MODEL_SMART]: { input: 5, output: 25 },
   [MODEL_FAST]: { input: 1, output: 5 },
+  [MODEL_VISION]: { input: 4, output: 20 },
 };
 
 // mensi davka = odpoved do ~pul minuty; delsi obdobi se zkrati na
@@ -109,6 +116,7 @@ async function logRun(
 ) {
   const price = PRICE_PER_MTOK[model] ?? { input: 0, output: 0 };
   const cost = (inputTokens * price.input + outputTokens * price.output) / 1_000_000;
+  const costUsd = Math.round(cost * 10000) / 10000;
   await supabase.from("ai_runs").insert({
     organization_id: orgId,
     user_id: userId,
@@ -116,9 +124,10 @@ async function logRun(
     model,
     input_tokens: inputTokens,
     output_tokens: outputTokens,
-    cost_usd: Math.round(cost * 10000) / 10000,
+    cost_usd: costUsd,
     note,
   });
+  return costUsd;
 }
 
 // ------------------------------------------------------------
@@ -306,6 +315,166 @@ async function classifyEmails(
 }
 
 // ------------------------------------------------------------
+// Cteni pudorysu pro pruvodce navrhem (Opus 5.5)
+// ------------------------------------------------------------
+
+// vetsi obrazek API stejne zmensi a souradnice by pak nesedely na body
+const FLOORPLAN_MAX_SIDE = 2576;
+// base64 obrazku do 5 MB
+const FLOORPLAN_MAX_CHARS = 6_900_000;
+
+const ROOM_KIND_IDS = [
+  "living", "kitchen", "dining", "bedroom", "kids", "office", "bathroom", "wc", "hall",
+  "stairs", "utility", "laundry", "closet", "pantry", "garage", "terrace", "other",
+];
+
+const POINT_SCHEMA = {
+  type: "object",
+  properties: { x: { type: "integer" }, y: { type: "integer" } },
+  required: ["x", "y"],
+  additionalProperties: false,
+};
+
+const OPENING_SCHEMA = {
+  type: "object",
+  properties: {
+    x: { type: "integer" },
+    y: { type: "integer" },
+    width_cm: { anyOf: [{ type: "integer" }, { type: "null" }] },
+  },
+  required: ["x", "y", "width_cm"],
+  additionalProperties: false,
+};
+
+const LOCATE_SCHEMA = {
+  type: "object",
+  properties: {
+    found: { type: "boolean" },
+    x0: { type: "integer" },
+    y0: { type: "integer" },
+    x1: { type: "integer" },
+    y1: { type: "integer" },
+    note: { type: "string" },
+  },
+  required: ["found", "x0", "y0", "x1", "y1", "note"],
+  additionalProperties: false,
+};
+
+const ROOMS_SCHEMA = {
+  type: "object",
+  properties: {
+    rooms: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          kind: { type: "string", enum: ROOM_KIND_IDS },
+          label_x: { type: "integer" },
+          label_y: { type: "integer" },
+          area_m2: { anyOf: [{ type: "number" }, { type: "null" }] },
+          outline: { type: "array", items: POINT_SCHEMA },
+        },
+        required: ["name", "kind", "label_x", "label_y", "area_m2", "outline"],
+        additionalProperties: false,
+      },
+    },
+    doors: { type: "array", items: OPENING_SCHEMA },
+    windows: { type: "array", items: OPENING_SCHEMA },
+    note: { type: "string" },
+  },
+  required: ["rooms", "doors", "windows", "note"],
+  additionalProperties: false,
+};
+
+const COORDS_RULE = "Souřadnice udávej v bodech obrázku jako celá čísla: x zleva, y shora, levý horní roh je 0,0.";
+
+const LOCATE_SYSTEM = `Pomáháš projektantovi elektroinstalací. Dostaneš obrázek celého listu stavebního výkresu. Na listu bývá půdorys podlaží a kolem něj legendy, tabulky, razítko, poznámky, někdy i řezy a pohledy.
+
+Najdi půdorys podlaží a vrať obdélník, který ho celý obsahuje: obvodové stěny včetně oken a venkovních dveří, bez legend, tabulek a razítka. Kóty kolem půdorysu být uvnitř nemusí. Když je na listu víc půdorysů, vyber ten, který odpovídá názvu podlaží od uživatele; bez názvu ten největší.
+
+${COORDS_RULE} x0,y0 je levý horní a x1,y1 pravý dolní roh obdélníku. Když na listu žádný půdorys není, vrať found false, souřadnice 0 a do note česky jednou větou napiš, co na listu je. Jinak nech note prázdné.`;
+
+const ROOMS_SYSTEM = `Pomáháš projektantovi elektroinstalací. Dostaneš výřez stavebního výkresu s půdorysem jednoho podlaží. Vyčti z něj místnosti, dveře a okna. Výsledek se použije jako podklad pro rozmístění zásuvek, světel a vypínačů, takže záleží na tom, aby obrysy seděly na stěny.
+
+${COORDS_RULE}
+
+Místnosti:
+- Každou místnost podlaží uveď jednou: obytné místnosti, chodby, koupelny, WC, komory, technické místnosti, schodiště, garáž. Terasu nebo balkon jen tehdy, když je ve výkresu popsaná.
+- name: název z popisku ve výkresu tak, jak je napsaný (například „Obývací pokoj“, „Wc+sk“), bez čísla místnosti. Když popisek chybí, pojmenuj místnost podle zařízení, které v ní je nakreslené.
+- kind: typ z nabídky; když žádný nesedí, other.
+- label_x, label_y: bod bezpečně uvnitř místnosti na volné podlaze, dál od stěn a dveří.
+- area_m2: plocha napsaná ve výkresu u popisku nebo v legendě místností. Když tam není, null; neodhaduj ji.
+- outline: obrys místnosti po vnitřním líci stěn, rohy popořadě po obvodu. Místnost tvaru L má šest rohů. Dveře a okna obrys nepřerušují. Dvě místnosti propojené širokým průchodem bez dveří uveď zvlášť, když má každá svůj popisek; hranici veď v místě průchodu.
+
+Dveře: střed dveřního otvoru v ose stěny. Dveře mezi dvěma místnostmi uveď jednou, vchodové dveře také. width_cm je šířka podle kóty nebo popisu (800 znamená 80), jinak null.
+
+Okna: střed okna v ose obvodové stěny, width_cm stejně jako u dveří.
+
+Nezahrnuj kóty, legendy, razítko, řezy ani nábytek. Co z výkresu spolehlivě vyčíst nejde, vynech a do note česky jednou až dvěma větami napiš, co chybí. Když je všechno v pořádku, nech note prázdné.`;
+
+async function readFloorplan(
+  anthropic: Anthropic,
+  supabase: SupabaseClient,
+  orgId: string,
+  userId: string,
+  params: {
+    step?: string; image_base64?: string; media_type?: string;
+    width?: number; height?: number; floor_name?: string;
+  },
+) {
+  const step = params.step === "locate" ? "locate" : params.step === "rooms" ? "rooms" : null;
+  if (!step) throw new Error("Neznámý krok čtení výkresu");
+  const image = typeof params.image_base64 === "string" ? params.image_base64 : "";
+  if (!image) throw new Error("Chybí obrázek výkresu");
+  if (image.length > FLOORPLAN_MAX_CHARS) throw new Error("Obrázek výkresu je příliš velký");
+  const mediaType = params.media_type === "image/png" ? "image/png" : "image/jpeg";
+  const width = Math.round(Number(params.width));
+  const height = Math.round(Number(params.height));
+  if (!(width > 0 && height > 0) || Math.max(width, height) > FLOORPLAN_MAX_SIDE) {
+    throw new Error("Obrázek výkresu má neplatné rozměry");
+  }
+  const floorName = typeof params.floor_name === "string" ? params.floor_name.slice(0, 60) : "";
+
+  const task = step === "locate"
+    ? `Obrázek má ${width} × ${height} bodů.${floorName ? ` Název podlaží: ${floorName}.` : ""} Najdi půdorys.`
+    : `Obrázek má ${width} × ${height} bodů.${floorName ? ` Název podlaží: ${floorName}.` : ""} Vyčti místnosti, dveře a okna.`;
+
+  // streamovane: cteni velkeho vykresu trva desitky sekund
+  const response = await anthropic.messages.stream({
+    model: MODEL_VISION,
+    max_tokens: step === "locate" ? 4000 : 24000,
+    output_config: {
+      effort: step === "locate" ? "low" : "medium",
+      format: { type: "json_schema", schema: step === "locate" ? LOCATE_SCHEMA : ROOMS_SCHEMA },
+    },
+    system: step === "locate" ? LOCATE_SYSTEM : ROOMS_SYSTEM,
+    messages: [{
+      role: "user",
+      content: [
+        { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
+        { type: "text", text: task },
+      ],
+    }],
+  }).finalMessage();
+
+  const costUsd = await logRun(supabase, orgId, userId, "read_floorplan", MODEL_VISION,
+    response.usage.input_tokens, response.usage.output_tokens,
+    `${step}${floorName ? `, ${floorName}` : ""}, ${width}×${height}`);
+
+  if (response.stop_reason === "refusal") {
+    throw new Error("AI tento výkres odmítla zpracovat");
+  }
+  if (response.stop_reason === "max_tokens") {
+    throw new Error("Výkres je na jedno čtení příliš složitý, odpověď se nevešla");
+  }
+  const textBlock = response.content.find((b) => b.type === "text");
+  const result = JSON.parse(textBlock?.type === "text" ? textBlock.text : "") as Record<string, unknown>;
+
+  return { step, result, cost_usd: costUsd };
+}
+
+// ------------------------------------------------------------
 // HTTP handler
 // ------------------------------------------------------------
 
@@ -357,6 +526,8 @@ Deno.serve(async (req: Request) => {
         return json({ ok: true, ...(await summarizeEmails(anthropic, supabase, orgId, user.id, payload)) });
       case "classify_emails":
         return json({ ok: true, ...(await classifyEmails(anthropic, supabase, orgId, user.id)) });
+      case "read_floorplan":
+        return json({ ok: true, ...(await readFloorplan(anthropic, supabase, orgId, user.id, payload)) });
       default:
         return json({ error: `Neznámá akce: ${payload.action}` }, 400);
     }
