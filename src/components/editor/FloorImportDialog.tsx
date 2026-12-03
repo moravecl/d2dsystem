@@ -16,6 +16,7 @@ import {
   releaseCanvas,
 } from '../../lib/floorImport';
 import type { FloorRotation, ImportedFloorPage, PdfHandle } from '../../lib/floorImport';
+import { rotateRoomLabels, type RoomLabel } from '../../lib/designWizard/roomLabels';
 
 interface FloorImportDialogProps {
   open: boolean;
@@ -458,6 +459,7 @@ export default function FloorImportDialog({
         let raster: { blob: Blob; width: number; height: number };
         let pageWidthMm: number | undefined;
         let drawingRatios: number[] | undefined;
+        let roomLabels: RoomLabel[] | undefined;
         if (item.page === null) {
           raster = await imageFileToFloorRaster(source.file, item.rotation);
         } else {
@@ -469,6 +471,7 @@ export default function FloorImportDialog({
             const info = await handle.pageInfo(item.page);
             pageWidthMm = item.rotation === 90 || item.rotation === 270 ? info.heightMm : info.widthMm;
             drawingRatios = info.ratios;
+            roomLabels = rotateRoomLabels(info.roomLabels, item.rotation);
           } catch {
             // Bez těchto údajů se měřítko zadá ručně dvěma body.
           }
@@ -483,6 +486,7 @@ export default function FloorImportDialog({
           sourcePage: item.page,
           ...(pageWidthMm ? { pageWidthMm } : {}),
           ...(drawingRatios && drawingRatios.length > 0 ? { drawingRatios } : {}),
+          ...(roomLabels && roomLabels.length > 0 ? { roomLabels } : {}),
         });
       }
     } catch (err) {

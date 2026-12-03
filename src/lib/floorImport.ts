@@ -16,6 +16,7 @@ import jbig2WasmUrl from 'pdfjs-dist/wasm/jbig2.wasm?url';
 import openjpegWasmUrl from 'pdfjs-dist/wasm/openjpeg.wasm?url';
 import { plural } from './money';
 import { MM_PER_PDF_POINT, findRatiosInText } from './designWizard/drawingScale';
+import { findRoomLabels, pageTextItems, type PdfTextLike, type RoomLabel } from './designWizard/roomLabels';
 
 export type FloorRotation = 0 | 90 | 180 | 270;
 
@@ -35,6 +36,8 @@ export interface ImportedFloorPage {
   pageWidthMm?: number;
   /** Měřítka nalezená v textu strany (50 = 1 : 50), od nejčastějšího. */
   drawingRatios?: number[];
+  /** Popisky místností vyčtené z textu strany, už otočené jako rastr. */
+  roomLabels?: RoomLabel[];
 }
 
 export const ACCEPTED_FLOOR_FILE_TYPES = 'image/png,image/jpeg,image/webp,application/pdf';
@@ -401,6 +404,8 @@ export interface PdfPageInfo {
   widthMm: number;
   heightMm: number;
   ratios: number[];
+  /** Popisky místností z textu strany, v poměru k neotočenému listu. */
+  roomLabels: RoomLabel[];
 }
 
 type PdfJs = typeof import('pdfjs-dist');
@@ -518,15 +523,22 @@ export async function openPdf(file: File): Promise<PdfHandle> {
     const page = await doc.getPage(pageNumber);
     const base = page.getViewport({ scale: 1 });
     let ratios: number[] = [];
+    let roomLabels: RoomLabel[] = [];
     try {
       const content = await page.getTextContent();
       const text = content.items.map((item) => ('str' in item ? item.str : '')).join(' ');
       ratios = findRatiosInText(text);
+      roomLabels = findRoomLabels(pageTextItems(
+        content.items as PdfTextLike[],
+        (x, y) => base.convertToViewportPoint(x, y),
+        base.width,
+        base.height,
+      ));
     } catch (err) {
       // Výkres bez textové vrstvy (sken) měřítko v textu nemá; není to chyba.
       console.warn(`[floorImport] text strany ${pageNumber} se nepodařilo přečíst`, err);
     }
-    return { widthMm: base.width * MM_PER_PDF_POINT, heightMm: base.height * MM_PER_PDF_POINT, ratios };
+    return { widthMm: base.width * MM_PER_PDF_POINT, heightMm: base.height * MM_PER_PDF_POINT, ratios, roomLabels };
   };
 
   return {
