@@ -31,6 +31,41 @@ interface SendEmailPayload {
   project_id?: string;
   is_bulk?: boolean;
   bulk_batch_id?: string;
+  /** Prilohy (napr. faktura v PDF). Obsah je base64 bez hlavicky data:. */
+  attachments?: EmailAttachment[];
+  /** true = jen se zeptat, co funkce umi; nic se neodesle. */
+  capabilities?: boolean;
+}
+
+interface EmailAttachment {
+  filename: string;
+  content_base64: string;
+  content_type: string;
+}
+
+const MAX_ATTACHMENTS = 5;
+/** Soucet velikosti priloh po dekodovani. */
+const MAX_ATTACHMENT_BYTES = 8 * 1024 * 1024;
+const ATTACHMENT_TYPES = ["application/pdf", "image/png", "image/jpeg"];
+
+/** Overi prilohy; vraci text chyby, nebo null. */
+function validateAttachments(list: unknown): string | null {
+  if (list === undefined || list === null) return null;
+  if (!Array.isArray(list)) return "attachments must be an array";
+  if (list.length > MAX_ATTACHMENTS) return `Too many attachments (max ${MAX_ATTACHMENTS})`;
+  let total = 0;
+  for (const item of list) {
+    const a = item as Partial<EmailAttachment> | null;
+    if (!a || typeof a.filename !== "string" || typeof a.content_base64 !== "string" || typeof a.content_type !== "string") {
+      return "Invalid attachment";
+    }
+    if (!/^[A-Za-z0-9._ -]{1,120}$/.test(a.filename)) return "Invalid attachment filename";
+    if (!ATTACHMENT_TYPES.includes(a.content_type)) return "Unsupported attachment type";
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(a.content_base64) || a.content_base64.length === 0) return "Invalid attachment content";
+    total += Math.floor((a.content_base64.length * 3) / 4);
+  }
+  if (total > MAX_ATTACHMENT_BYTES) return "Attachments are too large";
+  return null;
 }
 
 Deno.serve(async (req: Request) => {
@@ -70,6 +105,31 @@ Deno.serve(async (req: Request) => {
     }
 
     const payload: SendEmailPayload = await req.json();
+
+    // Aplikace se pred odeslanim prilohy pta, jestli ji tato verze funkce umi
+    // (starsi nasazena verze by e-mail odeslala bez prilohy).
+    if (payload.capabilities === true) {
+      return new Response(
+        JSON.stringify({ capabilities: { attachments: true, max_attachment_bytes: MAX_ATTACHMENT_BYTES } }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    if (!Array.isArray(payload.to_emails) || payload.to_emails.length === 0) {
+      return new Response(JSON.stringify({ error: "No recipients" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const attachmentError = validateAttachments(payload.attachments);
+    if (attachmentError) {
+      return new Response(JSON.stringify({ error: attachmentError }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const attachments = payload.attachments ?? [];
 
     const { data: smtpAccount, error: smtpError } = await supabase
       .from("smtp_accounts")
@@ -173,6 +233,12 @@ Deno.serve(async (req: Request) => {
         subject: payload.subject,
         text: payload.body_text || "",
         html: payload.body_html,
+        attachments: attachments.map((a) => ({
+          filename: a.filename,
+          content: a.content_base64,
+          encoding: "base64",
+          contentType: a.content_type,
+        })),
       });
 
       await supabase
@@ -181,7 +247,7 @@ Deno.serve(async (req: Request) => {
         .eq("id", logRow.id);
 
       return new Response(
-        JSON.stringify({ success: true, log_id: logRow.id }),
+        JSON.stringify({ success: true, log_id: logRow.id, attachments_sent: attachments.length }),
         {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         }

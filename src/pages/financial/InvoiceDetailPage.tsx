@@ -1,7 +1,7 @@
 import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Printer, CreditCard as Edit2, Send, CreditCard, Ban, FileText, Loader2, CheckCircle2, Clock, AlertCircle, QrCode, Banknote, Building, Link2, ArrowRight, FileCheck, Receipt, ArrowDownCircle, Trash2, Plus } from 'lucide-react';
+import { ArrowLeft, Printer, CreditCard as Edit2, Send, CreditCard, Ban, FileText, Loader2, CheckCircle2, Clock, AlertCircle, QrCode, Banknote, Building, Link2, ArrowRight, FileCheck, Receipt, ArrowDownCircle, Trash2, Plus, Mail, BellRing, History } from 'lucide-react';
 import QRCode from 'qrcode';
 import { supabase } from '../../lib/supabase';
 import { useHeader } from '../../contexts/HeaderContext';
@@ -16,6 +16,13 @@ import {
   INVOICE_TYPES, INVOICE_TYPE_LABELS, INVOICE_TYPE_COLORS, INVOICE_TYPE_PRINT_TITLE,
   INVOICE_TYPES_NO_PAYMENT, type InvoiceType,
 } from '../../lib/invoiceTypes';
+import { isInvoiceOverdue, todayIsoDate } from '../../lib/invoiceStatus';
+import { daysOverdue, invoiceEmailDraft, reminderEmailDraft, type InvoiceEmailData, type InvoiceEmailKind } from '../../lib/invoiceEmail';
+import { loadDispatches, nextReminderLevel, type InvoiceDispatch } from '../../lib/invoiceSend';
+import { detachInvoiceMatches, removeBankMatch } from '../../lib/bankMatchActions';
+import type { BankTransactionMatch } from '../../types/bank';
+import InvoiceSendModal from '../../components/financial/InvoiceSendModal';
+import { generateInvoicePdf } from '../../components/financial/pdf/generateInvoicePdf';
 
 interface Invoice {
   id: string;
@@ -62,6 +69,8 @@ interface Payment {
   method: string;
   note: string;
   paid_at: string;
+  /** Platba vznikla sparovanim s pohybem na uctu. */
+  bank_transaction_id?: string | null;
 }
 
 interface LinkedDoc {
@@ -96,6 +105,20 @@ const LINK_TYPE_LABELS: Record<string, string> = {
   deposit_to_tax_doc: 'Záloha pro daňový doklad',
 };
 
+function dayWord(days: number): string {
+  return days === 1 ? 'den' : days >= 2 && days <= 4 ? 'dny' : 'dní';
+}
+
+/** Barva typu dokladu v tisku a v PDF. */
+function typeAccentHex(invType: string): string {
+  return invType === INVOICE_TYPES.CREDIT_NOTE ? '#d97706'
+    : invType === INVOICE_TYPES.DEPOSIT_INVOICE ? '#3b82f6'
+    : invType === INVOICE_TYPES.TAX_DOCUMENT ? '#06b6d4'
+    : invType === INVOICE_TYPES.SETTLEMENT_INVOICE ? '#10b981'
+    : invType === INVOICE_TYPES.CASH_RECEIPT ? '#f97316'
+    : '#334155';
+}
+
 const TYPE_ICONS: Record<string, typeof FileText> = {
   [INVOICE_TYPES.STANDARD]: FileText,
   [INVOICE_TYPES.CREDIT_NOTE]: CreditCard,
@@ -128,6 +151,9 @@ export default function InvoiceDetailPage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletingPaymentId, setDeletingPaymentId] = useState<string | null>(null);
   const [showTaxDocPrompt, setShowTaxDocPrompt] = useState(false);
+  const [sendKind, setSendKind] = useState<InvoiceEmailKind | null>(null);
+  const [dispatches, setDispatches] = useState<InvoiceDispatch[]>([]);
+  const [clientEmail, setClientEmail] = useState('');
 
   useEffect(() => {
     setConfig({
@@ -148,8 +174,16 @@ export default function InvoiceDetailPage() {
     setInvoice(inv as Invoice | null);
     setItems((itms || []) as InvoiceItem[]);
     setPayments((pmts || []) as Payment[]);
+    loadDispatches(id).then(setDispatches);
 
     if (inv) {
+      if (inv.client_id) {
+        supabase.from('clients').select('email').eq('id', inv.client_id).maybeSingle()
+          .then(({ data }) => setClientEmail((data?.email as string | null) || ''));
+      } else {
+        setClientEmail('');
+      }
+
       const [{ data: outLinks }, { data: inLinks }] = await Promise.all([
         supabase.from('invoice_document_links').select('*').eq('source_invoice_id', id),
         supabase.from('invoice_document_links').select('*').eq('target_invoice_id', id),
@@ -263,6 +297,7 @@ export default function InvoiceDetailPage() {
 
   const handleDeleteInvoice = async () => {
     if (!invoice) return;
+    await detachInvoiceMatches(invoice.id);
     await supabase.from('payments').delete().eq('invoice_id', invoice.id);
     await supabase.from('invoice_items').delete().eq('invoice_id', invoice.id);
     await supabase.from('invoice_document_links').delete().or(`source_invoice_id.eq.${invoice.id},target_invoice_id.eq.${invoice.id}`);
@@ -276,6 +311,26 @@ export default function InvoiceDetailPage() {
     if (!invoice) return;
     const payment = payments.find(p => p.id === paymentId);
     if (!payment) return;
+
+    // Platba ze sparovani s bankou: zrusi se cele sparovani, aby pohyb na uctu
+    // nezustal oznaceny jako sparovany s fakturou, ktera uhradu nema.
+    if (payment.bank_transaction_id) {
+      const { data: matches } = await supabase.from('bank_transaction_matches').select('*')
+        .eq('transaction_id', payment.bank_transaction_id)
+        .eq('match_type', 'issued_invoice')
+        .eq('match_id', invoice.id);
+      const list = (matches || []) as BankTransactionMatch[];
+      const match = list.find(m => Math.abs(Number(m.matched_amount) - Number(payment.amount)) < 0.005) ?? list[0];
+      if (match) {
+        const problem = await removeBankMatch(match);
+        setDeletingPaymentId(null);
+        if (problem) toast(problem, 'error');
+        else toast('Platba smazána a spárování s pohybem na účtu zrušeno');
+        loadInvoice();
+        return;
+      }
+    }
+
     await supabase.from('payments').delete().eq('id', paymentId);
     const newPaid = Math.max(0, (invoice.paid_amount || 0) - Number(payment.amount));
     const newStatus = newPaid <= 0 ? 'sent' : newPaid < invoice.total ? 'partial' : 'paid';
@@ -314,12 +369,7 @@ export default function InvoiceDetailPage() {
     }
 
     const vb = calcVatBreakdown(items);
-    const typeColorHex = invType === INVOICE_TYPES.CREDIT_NOTE ? '#d97706'
-      : invType === INVOICE_TYPES.DEPOSIT_INVOICE ? '#3b82f6'
-      : invType === INVOICE_TYPES.TAX_DOCUMENT ? '#06b6d4'
-      : invType === INVOICE_TYPES.SETTLEMENT_INVOICE ? '#10b981'
-      : invType === INVOICE_TYPES.CASH_RECEIPT ? '#f97316'
-      : '#334155';
+    const typeColorHex = typeAccentHex(invType);
 
     const relatedBlock = relatedInvoice ? `
       <div style="margin-bottom:16px;padding:10px 14px;border-left:3px solid ${typeColorHex};background:#f8fafc;border-radius:4px;font-size:11px;">
@@ -424,6 +474,60 @@ ${invoice.issued_by ? `<div class="footer">Vystavil: ${invoice.issued_by}</div>`
     setTimeout(() => { printWindow.print(); }, 300);
   };
 
+  /** PDF dokladu pro prilohu e-mailu (stejny obsah jako tisk). */
+  const buildPdf = async (): Promise<Blob> => {
+    if (!invoice) throw new Error('Doklad není načtený');
+    const type = (invoice.invoice_type as InvoiceType) || INVOICE_TYPES.STANDARD;
+    const open = invoice.total - (invoice.paid_amount || 0);
+    let qr = '';
+    const spayd = generateSpayd(invoice.iban, open > 0 ? open : invoice.total, invoice.variable_symbol, 'CZK', invoice.bank_account);
+    if (spayd && invoice.status !== 'paid' && invoice.payment_method === 'bank_transfer' && type !== INVOICE_TYPES.CASH_RECEIPT) {
+      try { qr = await QRCode.toDataURL(spayd, { width: 300, margin: 1, color: { dark: '#000000', light: '#ffffff' } }); } catch { /* bez QR */ }
+    }
+    return generateInvoicePdf({
+      title: INVOICE_TYPE_PRINT_TITLE[type] || 'FAKTURA',
+      accent: typeAccentHex(type),
+      invoiceNumber: invoice.invoice_number,
+      invoiceDate: formatDate(invoice.invoice_date),
+      taxableDate: formatDate(invoice.taxable_date),
+      dueDate: invoice.due_date ? formatDate(invoice.due_date) : '',
+      issuer: { name: invoice.issuer_name || '', ico: invoice.issuer_ico || '', dic: invoice.issuer_dic || '', address: invoice.issuer_address || '' },
+      client: { name: invoice.client_name || '', ico: invoice.client_ico || '', dic: invoice.client_dic || '', address: invoice.client_address || '' },
+      paymentMethod: invoice.payment_method,
+      bankAccount: invoice.bank_account || '',
+      iban: invoice.iban || '',
+      variableSymbol: invoice.variable_symbol || '',
+      constantSymbol: invoice.constant_symbol || '',
+      items,
+      subtotal: invoice.subtotal || 0,
+      vatBreakdown: calcVatBreakdown(items),
+      total: invoice.total || 0,
+      paidAmount: invoice.paid_amount || 0,
+      note: invoice.note || '',
+      issuedBy: invoice.issued_by || '',
+      relatedText: relatedInvoice
+        ? `${INVOICE_TYPE_LABELS[relatedInvoice.invoice_type] || 'Faktura'} ${relatedInvoice.invoice_number} – ${formatCZK(relatedInvoice.total)} Kč`
+        : '',
+      creditReason: invoice.credit_reason || '',
+      qrDataUrl: qr,
+    });
+  };
+
+  /** Po odeslani e-mailu: koncept se vystavi, u vystaveneho se doplni datum odeslani. */
+  const handleEmailSent = async () => {
+    if (!invoice) return;
+    const kind = sendKind;
+    setSendKind(null);
+    if (kind === 'invoice' && (invoice.status === 'draft' || !invoice.sent_at)) {
+      const now = new Date().toISOString();
+      const { error } = await supabase.from('invoices')
+        .update({ ...(invoice.status === 'draft' ? { status: 'sent' } : {}), sent_at: now, updated_at: now })
+        .eq('id', invoice.id);
+      if (error) toast('E-mail odešel, ale stav dokladu se nepodařilo změnit', 'error');
+    }
+    loadInvoice();
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -456,19 +560,38 @@ ${invoice.issued_by ? `<div class="footer">Vystavil: ${invoice.issued_by}</div>`
   const remaining = invoice.total - (invoice.paid_amount || 0);
   const totalPaid = payments.reduce((s, p) => s + Number(p.amount), 0);
 
+  const today = todayIsoDate();
+  const isOverdue = canRecordPayment && remaining > 0.005 && isInvoiceOverdue(invoice, today);
+  const canEmail = invoice.status !== 'cancelled';
+  const reminderLevel = nextReminderLevel(dispatches);
+  const lastReminder = dispatches.find(d => d.kind === 'reminder');
+  const emailData: InvoiceEmailData = {
+    documentLabel: typeLabel,
+    invoiceNumber: invoice.invoice_number,
+    total: invoice.total || 0,
+    remaining: remaining > 0 ? remaining : 0,
+    dueDate: invoice.due_date || null,
+    variableSymbol: invoice.variable_symbol || '',
+    bankAccount: invoice.bank_account || '',
+    iban: invoice.iban || '',
+    payByTransfer: invoice.payment_method === 'bank_transfer' && invoice.status !== 'paid',
+    issuerName: invoice.issuer_name || '',
+    clientName: invoice.client_name || '',
+  };
+
   return (
     <>
       <div className="space-y-6 max-w-4xl mx-auto">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button onClick={() => navigate('/finance')} className="p-2 rounded-xl hover:bg-white/[0.06] transition">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <div className="flex items-center gap-3 shrink-0">
+            <button onClick={() => navigate('/finance')} aria-label="Zpět na Finance" className="p-2 rounded-xl hover:bg-white/[0.06] transition">
               <ArrowLeft className="w-5 h-5 text-slate-500" />
             </button>
             <div>
               <div className="flex items-center gap-2">
                 <TypeIcon className={`w-4 h-4 ${typeColors.text}`} />
-                <h1 className="text-xl font-extrabold text-white">{invoice.invoice_number}</h1>
-                <span className={`px-2.5 py-1 rounded-lg text-xs font-bold ${st.bg} ${st.color}`}>
+                <h1 className="text-xl font-extrabold text-white whitespace-nowrap">{invoice.invoice_number}</h1>
+                <span className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap ${st.bg} ${st.color}`}>
                   <StIcon className="w-3 h-3 inline mr-1" />
                   {st.label}
                 </span>
@@ -476,16 +599,30 @@ ${invoice.issued_by ? `<div class="footer">Vystavil: ${invoice.issued_by}</div>`
               <p className={`text-xs font-bold mt-0.5 ${typeColors.text}`}>{typeLabel.toUpperCase()}</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             {invoice.status === 'draft' && (
               <>
                 <button onClick={() => navigate(`/finance/faktura/${invoice.id}/edit`)} className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-400 bg-white/[0.06] hover:bg-white/[0.08] rounded-lg transition">
                   <Edit2 className="w-3.5 h-3.5" /> Upravit
                 </button>
-                <button onClick={() => updateStatus('sent', { sent_at: new Date().toISOString() })} className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 rounded-lg transition">
-                  <Send className="w-3.5 h-3.5" /> Odeslat
+                <button
+                  onClick={async () => {
+                    if (!(await confirmDialog({
+                      title: `Vystavit doklad ${invoice.invoice_number} bez e-mailu?`,
+                      message: 'Doklad se označí jako odeslaný, ale klientovi nic neodejde. Hodí se, když ho předáváte osobně nebo posíláte jinak.',
+                      confirmLabel: 'Vystavit',
+                    }))) return;
+                    updateStatus('sent', { sent_at: new Date().toISOString() });
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-400 bg-white/[0.06] hover:bg-white/[0.08] rounded-lg transition">
+                  <Send className="w-3.5 h-3.5" /> Vystavit bez e-mailu
                 </button>
               </>
+            )}
+            {canEmail && (
+              <button onClick={() => setSendKind('invoice')} className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 rounded-lg transition">
+                <Mail className="w-3.5 h-3.5" /> {invoice.status === 'draft' ? 'Odeslat e-mailem' : dispatches.some(d => d.kind === 'invoice') ? 'Odeslat znovu' : 'Odeslat e-mailem'}
+              </button>
             )}
             {canRecordPayment && (invoice.status === 'sent' || invoice.status === 'partial' || invoice.status === 'overdue') && (
               <>
@@ -512,6 +649,25 @@ ${invoice.issued_by ? `<div class="footer">Vystavil: ${invoice.issued_by}</div>`
             )}
           </div>
         </div>
+
+        {isOverdue && (
+          <div className="rounded-xl border border-red-500/25 bg-red-500/10 p-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <AlertCircle className="w-5 h-5 shrink-0 text-red-400" />
+            <div className="flex-1 min-w-[220px]">
+              <p className="text-sm font-semibold text-white">
+                Po splatnosti {daysOverdue(invoice.due_date, today)} {dayWord(daysOverdue(invoice.due_date, today))}, zbývá uhradit {formatCZK(remaining)} Kč
+              </p>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {lastReminder
+                  ? `Poslední upomínka odešla ${formatDate(lastReminder.sent_at)} (celkem ${reminderLevel - 1}).`
+                  : 'Upomínka zatím neodešla.'}
+              </p>
+            </div>
+            <button onClick={() => setSendKind('reminder')} className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition shrink-0">
+              <BellRing className="w-3.5 h-3.5" /> {reminderLevel <= 1 ? 'Poslat upomínku' : `Poslat ${reminderLevel}. upomínku`}
+            </button>
+          </div>
+        )}
 
         {relatedInvoice && (
           <div className={`rounded-xl border p-4 flex items-center gap-4 ${typeColors.bg} ${typeColors.border}`}>
@@ -757,6 +913,7 @@ ${invoice.issued_by ? `<div class="footer">Vystavil: ${invoice.issued_by}</div>`
                           <div className="text-xs text-slate-400">
                             {new Date(p.paid_at).toLocaleString('cs-CZ', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                             {p.note && <span className="ml-2 text-slate-500">– {p.note}</span>}
+                            {p.bank_transaction_id && <span className="ml-2 text-blue-300">· z bankovního výpisu</span>}
                           </div>
                         </div>
                         <div className="text-sm font-bold text-emerald-400 tabular-nums shrink-0">
@@ -765,7 +922,9 @@ ${invoice.issued_by ? `<div class="footer">Vystavil: ${invoice.issued_by}</div>`
                         {profile?.role === 'admin' && (
                           <button
                             onClick={() => setDeletingPaymentId(p.id)}
-                            className="p-1.5 rounded-lg opacity-0 group-hover:opacity-100 hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition"
+                            aria-label="Smazat platbu"
+                            title="Smazat platbu"
+                            className="p-1.5 rounded-lg hover:bg-red-500/20 text-slate-500 hover:text-red-400 transition"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -778,7 +937,50 @@ ${invoice.issued_by ? `<div class="footer">Vystavil: ${invoice.issued_by}</div>`
             </div>
           </div>
         )}
+
+        {dispatches.length > 0 && (
+          <div className="bg-navy-800/60 rounded-xl border border-white/[0.08]">
+            <div className="px-6 py-4 border-b border-white/[0.06] flex items-center gap-2">
+              <History className="w-4 h-4 text-slate-400" />
+              <h3 className="text-sm font-bold text-white">Odesláno e-mailem</h3>
+            </div>
+            <ul className="p-4 space-y-2">
+              {dispatches.map(d => (
+                <li key={d.id} className="flex items-center gap-3 p-3 rounded-xl bg-white/[0.04]">
+                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${d.kind === 'reminder' ? 'bg-amber-500/20' : 'bg-blue-500/20'}`}>
+                    {d.kind === 'reminder' ? <BellRing className="w-4 h-4 text-amber-400" /> : <Mail className="w-4 h-4 text-blue-400" />}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-semibold text-white">
+                      {d.kind === 'reminder' ? (d.reminder_level > 1 ? `${d.reminder_level}. upomínka` : 'Upomínka') : 'Doklad'}
+                    </div>
+                    <div className="text-xs text-slate-400 truncate">{d.to_emails.join(', ')}</div>
+                  </div>
+                  <div className="text-xs text-slate-400 shrink-0 tabular-nums">
+                    {new Date(d.sent_at).toLocaleString('cs-CZ', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
+
+      <InvoiceSendModal
+        open={sendKind !== null}
+        kind={sendKind ?? 'invoice'}
+        reminderLevel={sendKind === 'reminder' ? reminderLevel : 0}
+        invoiceId={invoice.id}
+        invoiceNumber={invoice.invoice_number}
+        documentLabel={typeLabel}
+        projectId={invoice.project_id}
+        defaultTo={clientEmail}
+        draft={sendKind === 'reminder' ? reminderEmailDraft(emailData, reminderLevel, today) : invoiceEmailDraft(emailData)}
+        isDraft={invoice.status === 'draft'}
+        buildPdf={buildPdf}
+        onClose={() => setSendKind(null)}
+        onSent={handleEmailSent}
+      />
 
       <Modal open={showPayModal} onClose={() => setShowPayModal(false)} title="Zaznamenat platbu" size="sm" footer={
         <>
@@ -883,7 +1085,10 @@ ${invoice.issued_by ? `<div class="footer">Vystavil: ${invoice.issued_by}</div>`
       }>
         <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 text-sm">
           <p className="font-semibold text-red-400 mb-1">Smazat tuto platbu?</p>
-          <p className="text-slate-400 text-xs">Úhrada bude odstraněna a stav dokladu bude přepočítán.</p>
+          <p className="text-slate-400 text-xs">
+            Úhrada bude odstraněna a stav dokladu bude přepočítán.
+            {payments.find(p => p.id === deletingPaymentId)?.bank_transaction_id && ' Platba vznikla spárováním s pohybem na účtu: spárování se zruší a pohyb se v Bance vrátí mezi nespárované.'}
+          </p>
         </div>
       </Modal>
     </>

@@ -1,9 +1,9 @@
 import { confirmDialog } from '../../../lib/dialogs';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Plus, Upload, TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight,
   Link2, MoreHorizontal, Trash2, Eye, Building2, ChevronDown, RefreshCw,
-  CheckCircle2, Clock, EyeOff, Settings2,
+  CheckCircle2, Clock, EyeOff, Settings2, Sparkles,
 } from 'lucide-react';
 import ListToolbar, { FilterChips } from '../../../components/ui/list/ListToolbar';
 import Pagination from '../../../components/ui/list/Pagination';
@@ -19,7 +19,12 @@ import BankTransactionModal from './BankTransactionModal';
 import BankImportModal from './BankImportModal';
 import BankMatchModal from './BankMatchModal';
 import BankAccountModal from './BankAccountModal';
-import { formatKcRounded } from '../../../lib/money';
+import { formatKc, formatKcRounded } from '../../../lib/money';
+import {
+  issuedCandidates, receivedCandidates, suggestMatch,
+  type MatchCandidate, type MatchSuggestion,
+} from '../../../lib/bankMatching';
+import { createBankMatch, loadOpenInvoices, removeAllMatches } from '../../../lib/bankMatchActions';
 
 const STATUS_CONFIG = {
   new: { label: 'Nový', color: 'text-slate-400', bg: 'bg-slate-500/15', icon: Clock },
@@ -56,6 +61,9 @@ export default function BankPage() {
 
   const [accounts, setAccounts] = useState<BankAccount[]>([]);
   const [transactions, setTransactions] = useState<BankTransaction[]>([]);
+  // Faktury cekajici na uhradu: podklad pro navrhy sparovani u novych pohybu.
+  const [candidates, setCandidates] = useState<MatchCandidate[]>([]);
+  const [confirming, setConfirming] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const list = useListState(BANK_FILTERS, { remember: 'banka' });
   const { q: search, stav, typ, ucet } = list.values;
@@ -92,8 +100,9 @@ export default function BankPage() {
     setLoading(true);
     // Pohyby po částech: součty příjmů a výdajů i počty „ke zpracování“ se počítají
     // ze všech pohybů, rozhraní jich na jeden dotaz vrátí nejvýš 1000.
-    const [accRes, txRes] = await Promise.all([
+    const [accRes, openInvoices, txRes] = await Promise.all([
       supabase.from('bank_accounts').select('*').order('is_default', { ascending: false }).order('name'),
+      loadOpenInvoices(),
       fetchAllRows<BankTransaction>((from, to) => supabase
         .from('bank_transactions')
         .select('*')
@@ -104,6 +113,7 @@ export default function BankPage() {
     ]);
     setAccounts((accRes.data || []) as BankAccount[]);
     setTransactions(txRes.data);
+    setCandidates([...issuedCandidates(openInvoices.issued), ...receivedCandidates(openInvoices.received)]);
     setLoading(false);
     if (txRes.error) toast('Pohyby se nepodařilo načíst celé', 'error');
     else if (txRes.truncated) toast(`Načteno prvních ${txRes.data.length.toLocaleString('cs-CZ')} pohybů; součty nezahrnují starší`, 'info');
@@ -112,11 +122,78 @@ export default function BankPage() {
   useEffect(() => { loadData(); }, [loadData]);
 
   const deleteTx = async (id: string) => {
-    if (!(await confirmDialog('Smazat tento pohyb?'))) return;
-    await supabase.from('bank_transaction_matches').delete().eq('transaction_id', id);
-    await supabase.from('bank_transactions').delete().eq('id', id);
-    setTransactions(t => t.filter(x => x.id !== id));
+    const tx = transactions.find(x => x.id === id);
+    const question = tx?.status === 'matched'
+      ? 'Smazat tento pohyb?\n\nPohyb je spárovaný: úhrada se z faktury odebere a faktura se vrátí mezi neuhrazené.'
+      : 'Smazat tento pohyb?';
+    if (!(await confirmDialog(question))) return;
+    const problem = await removeAllMatches(id);
+    if (problem) { toast(problem, 'error'); return; }
+    const { error } = await supabase.from('bank_transactions').delete().eq('id', id);
+    if (error) { toast('Pohyb se nepodařilo smazat', 'error'); return; }
     toast('Pohyb smazán', 'success');
+    loadData();
+  };
+
+  // Navrhy sparovani pro nove pohyby. Jedna faktura se nabidne jen jednomu
+  // pohybu (prvnimu v poradi), aby dve platby neuhradily tutez fakturu.
+  const suggestions = useMemo(() => {
+    const result = new Map<string, MatchSuggestion>();
+    const taken = new Set<string>();
+    const fresh = transactions.filter(t => t.status === 'new').sort((a, b) => a.date.localeCompare(b.date));
+    for (const tx of fresh) {
+      const suggestion = suggestMatch(tx, candidates.filter(c => !taken.has(c.id)));
+      if (!suggestion) continue;
+      result.set(tx.id, suggestion);
+      taken.add(suggestion.candidate.id);
+    }
+    return result;
+  }, [transactions, candidates]);
+
+  const exactIds = useMemo(
+    () => transactions.filter(t => suggestions.get(t.id)?.confidence === 'exact').map(t => t.id),
+    [transactions, suggestions],
+  );
+
+  const confirmSuggestion = async (tx: BankTransaction): Promise<boolean> => {
+    const suggestion = suggestions.get(tx.id);
+    if (!suggestion) return false;
+    const problem = await createBankMatch({
+      transaction: tx,
+      matchType: suggestion.candidate.kind,
+      invoiceId: suggestion.candidate.id,
+      amount: suggestion.amount,
+    });
+    if (problem) { toast(`${suggestion.candidate.number}: ${problem}`, 'error'); return false; }
+    return true;
+  };
+
+  const confirmOne = async (tx: BankTransaction) => {
+    setConfirming(tx.id);
+    const ok = await confirmSuggestion(tx);
+    setConfirming(null);
+    if (ok) toast(`Spárováno s fakturou ${suggestions.get(tx.id)?.candidate.number ?? ''}`.trim(), 'success');
+    loadData();
+  };
+
+  const confirmAllExact = async () => {
+    const todo = transactions.filter(t => exactIds.includes(t.id));
+    if (todo.length === 0) return;
+    const total = todo.reduce((sum, t) => sum + Number(t.amount), 0);
+    const ok = await confirmDialog({
+      message: `Spárovat ${todo.length} ${movementsUnit(todo.length)} s fakturami?`,
+      detail: `U všech sedí variabilní symbol i částka (celkem ${formatKc(total)}). Faktury se označí jako uhrazené a zapíše se k nim platba.`,
+      confirmLabel: 'Spárovat vše',
+    });
+    if (!ok) return;
+    setConfirming('all');
+    let done = 0;
+    for (const tx of todo) {
+      if (await confirmSuggestion(tx)) done += 1;
+    }
+    setConfirming(null);
+    toast(done === todo.length ? `Spárováno: ${done} ${movementsUnit(done)}` : `Spárováno ${done} z ${todo.length} pohybů`, done === todo.length ? 'success' : 'info');
+    loadData();
   };
 
   const markIgnored = async (id: string) => {
@@ -170,7 +247,7 @@ export default function BankPage() {
           <div className={`text-2xl font-bold ${computedBalance >= 0 ? 'text-white' : 'text-red-400'}`}>
             {formatKcRounded(computedBalance)}
           </div>
-          <div className="text-xs text-slate-500 mt-1">{selectedAccountId === 'all' ? `${accounts.length} účtů` : selectedAccount?.bank_name || ''}</div>
+          <div className="text-xs text-slate-500 mt-1">{selectedAccountId === 'all' ? `${accounts.length} ${accounts.length === 1 ? 'účet' : accounts.length >= 2 && accounts.length <= 4 ? 'účty' : 'účtů'}` : selectedAccount?.bank_name || ''}</div>
         </div>
 
         <div className="bg-white/[0.04] border border-white/10 rounded-2xl p-5">
@@ -179,7 +256,7 @@ export default function BankPage() {
             Příjmy (filtr)
           </div>
           <div className="text-2xl font-bold text-emerald-400">{totalCredit > 0 ? '+' : ''}{fmtCZK(totalCredit)}</div>
-          <div className="text-xs text-slate-500 mt-1">{filtered.filter(t => t.type === 'credit').length} pohybů</div>
+          <div className="text-xs text-slate-500 mt-1">{filtered.filter(t => t.type === 'credit').length} {movementsUnit(filtered.filter(t => t.type === 'credit').length)}</div>
         </div>
 
         <div className="bg-white/[0.04] border border-white/10 rounded-2xl p-5">
@@ -188,7 +265,7 @@ export default function BankPage() {
             Výdaje (filtr)
           </div>
           <div className="text-2xl font-bold text-red-400">{totalDebit > 0 ? '−' : ''}{fmtCZK(totalDebit)}</div>
-          <div className="text-xs text-slate-500 mt-1">{filtered.filter(t => t.type === 'debit').length} pohybů</div>
+          <div className="text-xs text-slate-500 mt-1">{filtered.filter(t => t.type === 'debit').length} {movementsUnit(filtered.filter(t => t.type === 'debit').length)}</div>
         </div>
 
         <div className="bg-white/[0.04] border border-white/10 rounded-2xl p-5">
@@ -285,6 +362,26 @@ export default function BankPage() {
         </select>
       </ListToolbar>
 
+      {!loading && exactIds.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-blue-500/10 border border-blue-500/25 rounded-2xl px-5 py-3.5">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Sparkles className="w-4 h-4 text-blue-300 shrink-0 mt-0.5" />
+            <div className="text-sm">
+              <p className="text-blue-100 font-medium">
+                {exactIds.length === 1 ? 'U 1 pohybu' : `U ${exactIds.length} pohybů`} sedí variabilní symbol i částka s neuhrazenou fakturou
+              </p>
+              <p className="text-xs text-slate-400 mt-0.5">Návrh vidíte u každého pohybu. Potvrdit ho můžete jednotlivě, nebo všechny najednou.</p>
+            </div>
+          </div>
+          <button
+            onClick={confirmAllExact}
+            disabled={confirming !== null}
+            className="shrink-0 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors disabled:opacity-50">
+            {confirming === 'all' ? 'Páruji…' : `Spárovat vše (${exactIds.length})`}
+          </button>
+        </div>
+      )}
+
       <div className="bg-white/[0.04] border border-white/10 rounded-2xl">
         {loading ? (
           <div className="flex items-center justify-center py-16">
@@ -307,6 +404,7 @@ export default function BankPage() {
               const statusCfg = STATUS_CONFIG[tx.status];
               const StatusIcon = statusCfg.icon;
               const acc = accounts.find(a => a.id === tx.account_id);
+              const suggestion = suggestions.get(tx.id);
               return (
                 <div key={tx.id} className="flex items-center gap-4 px-5 py-3.5 hover:bg-white/[0.02] group transition-colors">
                   <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${tx.type === 'credit' ? 'bg-emerald-500/15' : 'bg-red-500/15'}`}>
@@ -329,6 +427,20 @@ export default function BankPage() {
                       )}
                       {acc && <span className="text-slate-600">{acc.name}</span>}
                     </div>
+                    {suggestion && (
+                      <div className="flex items-center gap-1.5 mt-1 text-xs text-blue-300">
+                        <Sparkles className="w-3 h-3 shrink-0" />
+                        <span className="truncate">
+                          Návrh: {suggestion.candidate.number}{suggestion.candidate.party ? ` · ${suggestion.candidate.party}` : ''}
+                          <span className="text-slate-500">
+                            {' · '}
+                            {suggestion.confidence === 'exact' ? 'sedí symbol i částka'
+                              : suggestion.confidence === 'symbol' ? `sedí symbol, zbývá uhradit ${formatKc(suggestion.candidate.remaining)}`
+                              : 'sedí částka, symbol ne'}
+                          </span>
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   <div className={`text-sm font-bold shrink-0 ${tx.type === 'credit' ? 'text-emerald-400' : 'text-red-400'}`}>
@@ -342,9 +454,29 @@ export default function BankPage() {
                     </span>
                   </div>
 
-                  <div className="relative shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                  {tx.status === 'new' && (
+                    suggestion?.confidence === 'exact' ? (
+                      <button
+                        onClick={() => confirmOne(tx)}
+                        disabled={confirming !== null}
+                        className="shrink-0 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition-colors disabled:opacity-50">
+                        {confirming === tx.id ? 'Páruji…' : 'Potvrdit'}
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => setMatchingTx(tx)}
+                        className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.07] border border-white/10 hover:bg-white/[0.12] text-slate-200 text-xs font-medium transition-colors">
+                        <Link2 className="w-3.5 h-3.5" />
+                        Spárovat
+                      </button>
+                    )
+                  )}
+
+                  <div className="relative shrink-0">
                     <button
                       onClick={() => setOpenMenu(m => m === tx.id ? null : tx.id)}
+                      aria-label="Další akce s pohybem"
+                      aria-expanded={openMenu === tx.id}
                       className="p-1.5 rounded-lg text-slate-500 hover:text-white hover:bg-white/[0.06] transition-colors">
                       <MoreHorizontal className="w-4 h-4" />
                     </button>
@@ -354,7 +486,7 @@ export default function BankPage() {
                         <button onClick={() => { setMatchingTx(tx); setOpenMenu(null); }}
                           className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-300 hover:bg-white/[0.06] hover:text-white transition-colors">
                           <Link2 className="w-3.5 h-3.5" />
-                          Párovat s fakturou
+                          {tx.status === 'matched' ? 'Zobrazit spárování' : 'Spárovat s fakturou'}
                         </button>
                         <button onClick={() => { setEditingTx(tx); setShowTxModal(true); setOpenMenu(null); }}
                           className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-300 hover:bg-white/[0.06] hover:text-white transition-colors">
