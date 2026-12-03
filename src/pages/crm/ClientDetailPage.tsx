@@ -4,6 +4,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { Plus, Phone, Mail, MapPin, FileText, Globe, Eye, EyeOff, Copy, Check, Loader2, KeyRound } from 'lucide-react';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useToast } from '../../components/ui/Toast';
+import { EmailLink, PhoneLink } from '../../components/ui/ContactLink';
 import { useAuth } from '../../contexts/AuthContext';
 import Tabs from '../../components/ui/Tabs';
 import Modal from '../../components/ui/Modal';
@@ -441,12 +442,12 @@ export default function ClientDetailPage() {
           </div>
           <div className="min-w-0">
             <h1 className="text-xl font-bold text-white">{client.name}</h1>
-            <div className="flex items-center gap-4 mt-1 text-sm text-slate-500">
+            <div className="flex items-center gap-x-4 gap-y-1 flex-wrap mt-1 text-sm text-slate-500">
               {client.email && (
-                <span className="flex items-center gap-1"><Mail className="w-3.5 h-3.5" />{client.email}</span>
+                <EmailLink value={client.email} className="flex items-center gap-1 min-w-0 break-all"><Mail className="w-3.5 h-3.5 shrink-0" /></EmailLink>
               )}
               {client.phone && (
-                <span className="flex items-center gap-1"><Phone className="w-3.5 h-3.5" />{client.phone}</span>
+                <PhoneLink value={client.phone} className="flex items-center gap-1 whitespace-nowrap"><Phone className="w-3.5 h-3.5 shrink-0" /></PhoneLink>
               )}
               {client.city && (
                 <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{client.city}</span>
@@ -473,9 +474,13 @@ export default function ClientDetailPage() {
                     ['IČO', client.ico],
                     ['DIČ', client.dic],
                   ].filter(([, v]) => v).map(([label, value]) => (
-                    <div key={label} className="flex justify-between">
-                      <dt className="text-sm text-slate-500">{label}</dt>
-                      <dd className="text-sm font-medium text-white">{value}</dd>
+                    <div key={label} className="flex justify-between gap-4">
+                      <dt className="text-sm text-slate-500 shrink-0">{label}</dt>
+                      <dd className="text-sm font-medium text-white text-right break-words min-w-0">
+                        {label === 'Email' ? <EmailLink value={value} className="break-all" />
+                          : label === 'Telefon' ? <PhoneLink value={value} />
+                          : value}
+                      </dd>
                     </div>
                   ))}
                 </dl>
@@ -592,8 +597,8 @@ export default function ClientDetailPage() {
                       </div>
                       {c.role && <div className="text-xs text-slate-500">{c.role}</div>}
                       <div className="flex flex-col gap-1 text-sm text-slate-400">
-                        {c.email && <span className="flex items-center gap-1.5"><Mail className="w-3.5 h-3.5 text-slate-400" />{c.email}</span>}
-                        {c.phone && <span className="flex items-center gap-1.5"><Phone className="w-3.5 h-3.5 text-slate-400" />{c.phone}</span>}
+                        {c.email && <EmailLink value={c.email} className="flex items-center gap-1.5 break-all"><Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" /></EmailLink>}
+                        {c.phone && <PhoneLink value={c.phone} className="flex items-center gap-1.5"><Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" /></PhoneLink>}
                       </div>
                     </div>
                   ))}

@@ -293,7 +293,8 @@ export default function TimeTrackingPage() {
           <span className="text-xs text-slate-500 font-semibold">{fmtH(totalWeekMinutes)} celkem</span>
         </div>
 
-        <div className="grid grid-cols-7 gap-px bg-white/[0.04]">
+        {/* Na telefonu jsou dny pod sebou, sedm sloupců by se nedalo přečíst. */}
+        <div className="grid grid-cols-1 sm:grid-cols-7 gap-px bg-white/[0.04]">
           {weekDates.map((d) => {
             const dayKey = fmt(d);
             const dayEntries = weekEntries.filter(e => e.date === dayKey);
@@ -301,8 +302,8 @@ export default function TimeTrackingPage() {
             const isToday = dayKey === new Date().toISOString().split('T')[0];
 
             return (
-              <div key={dayKey} className={`bg-navy-800/60 p-3 min-h-[120px] ${isToday ? 'ring-2 ring-inset ring-blue-500/40' : ''}`}>
-                <div className="flex items-center justify-between mb-2">
+              <div key={dayKey} className={`bg-navy-800/60 px-4 py-2.5 sm:p-3 sm:min-h-[120px] ${isToday ? 'ring-2 ring-inset ring-blue-500/40' : ''}`}>
+                <div className={`flex items-center justify-between ${dayEntries.length > 0 ? 'mb-2' : 'sm:mb-2'}`}>
                   <span className={`text-xs font-bold ${isToday ? 'text-blue-400' : 'text-slate-500'}`}>
                     {d.toLocaleDateString('cs-CZ', { weekday: 'short', day: 'numeric' })}
                   </span>
@@ -312,16 +313,16 @@ export default function TimeTrackingPage() {
                 </div>
                 <div className="space-y-1">
                   {dayEntries.map(e => (
-                    <div key={e.id} className="group relative text-[10px] bg-blue-500/20 text-blue-300 rounded px-1.5 py-1 font-medium truncate cursor-pointer hover:bg-blue-500/30 transition">
-                      {fmtH(e.duration_minutes)} - {getProjectName(e.project_id)}
+                    <div key={e.id} className="group relative flex items-center gap-1 text-xs sm:text-[10px] bg-blue-500/20 text-blue-300 rounded px-2 sm:px-1.5 py-1 font-medium hover:bg-blue-500/30 transition">
+                      <span className="flex-1 min-w-0 truncate">{fmtH(e.duration_minutes)} - {getProjectName(e.project_id)}</span>
                       <button
                         type="button"
                         onClick={() => handleDelete(e.id)}
                         aria-label="Smazat záznam"
                         title="Smazat záznam"
-                        className="absolute right-0.5 top-0.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-0.5 rounded bg-red-500/10 text-red-400 transition"
+                        className="absolute right-0.5 top-0.5 max-sm:static touch:static shrink-0 opacity-0 group-hover:opacity-100 max-sm:opacity-100 focus-visible:opacity-100 p-0.5 max-sm:p-1.5 touch:p-1.5 rounded bg-red-500/10 text-red-400 transition"
                       >
-                        <Trash2 className="w-2.5 h-2.5" />
+                        <Trash2 className="w-2.5 h-2.5 max-sm:w-3.5 max-sm:h-3.5 touch:w-3.5 touch:h-3.5" />
                       </button>
                     </div>
                   ))}

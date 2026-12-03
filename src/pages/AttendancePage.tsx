@@ -706,8 +706,9 @@ export default function AttendancePage() {
 
       <div className="bg-navy-800/60 rounded-lg border border-white/10 overflow-hidden">
         <div className="overflow-x-auto">
+          {/* Deset sloupců se na telefon nevejde: pod šířkou tabletu je z řádku karta. */}
           <table className="w-full">
-            <thead className="bg-white/[0.04] border-b border-white/10">
+            <thead className="hidden md:table-header-group bg-white/[0.04] border-b border-white/10">
               <tr>
                 <th className="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase">Datum</th>
                 <th className="px-4 py-3 text-left text-xs font-medium text-slate-400 uppercase">Zaměstnanec</th>
@@ -746,28 +747,62 @@ export default function AttendancePage() {
                   const isWork = record.leave_type === 'work';
                   return (
                     <tr key={record.id} className="hover:bg-white/[0.04] group">
-                      <td className="px-4 py-3 text-sm text-white">
+                      <td className="md:hidden px-4 py-3">
+                        <div className="flex items-start gap-3">
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-semibold text-white">
+                                {new Date(record.date + 'T12:00:00').toLocaleDateString('cs-CZ')}
+                              </span>
+                              <span className={`text-xs font-semibold px-2 py-0.5 rounded ${lt.bg} ${lt.color}`}>{lt.label}</span>
+                            </div>
+                            <div className="text-sm text-slate-300">{record.employee_name}</div>
+                            {isWork ? (
+                              <div className="text-xs text-slate-400 tabular-nums">
+                                {record.start_time?.slice(0, 5)}–{record.end_time?.slice(0, 5) || '…'}
+                                {record.break_minutes > 0 && ` · přestávka ${record.break_minutes} min`}
+                                {' · '}
+                                <span className="font-semibold text-white whitespace-nowrap">
+                                  {calculateHours(record.start_time, record.end_time, record.break_minutes).toFixed(2)} h
+                                </span>
+                              </div>
+                            ) : (
+                              <div className="text-xs text-slate-400">{formatLeaveInterval(record)}</div>
+                            )}
+                            {record.activity_type && <div className="text-xs text-slate-500">{record.activity_type}</div>}
+                          </div>
+                          <button
+                            onClick={() => handleDelete(record)}
+                            aria-label="Smazat záznam"
+                            className="shrink-0 p-2 -mr-2 text-slate-500 hover:text-red-400 transition-colors"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                      <td className="hidden md:table-cell px-4 py-3 text-sm text-white">
                         {new Date(record.date + 'T12:00:00').toLocaleDateString('cs-CZ')}
                       </td>
-                      <td className="px-4 py-3 text-sm text-white">{record.employee_name}</td>
-                      <td className="px-4 py-3">
+                      <td className="hidden md:table-cell px-4 py-3 text-sm text-white">{record.employee_name}</td>
+                      <td className="hidden md:table-cell px-4 py-3">
                         <span className={`text-xs font-semibold px-2 py-0.5 rounded ${lt.bg} ${lt.color}`}>
                           {lt.label}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-sm text-white">{isWork ? record.start_time?.slice(0, 5) : '-'}</td>
-                      <td className="px-4 py-3 text-sm text-white">{isWork ? (record.end_time?.slice(0, 5) || '-') : '-'}</td>
-                      <td className="px-4 py-3 text-sm text-white">{isWork ? `${record.break_minutes} min` : '-'}</td>
-                      <td className="px-4 py-3 text-sm font-medium text-white">
+                      <td className="hidden md:table-cell px-4 py-3 text-sm text-white">{isWork ? record.start_time?.slice(0, 5) : '-'}</td>
+                      <td className="hidden md:table-cell px-4 py-3 text-sm text-white">{isWork ? (record.end_time?.slice(0, 5) || '-') : '-'}</td>
+                      <td className="hidden md:table-cell px-4 py-3 text-sm text-white">{isWork ? `${record.break_minutes} min` : '-'}</td>
+                      <td className="hidden md:table-cell px-4 py-3 text-sm font-medium text-white">
                         {isWork ? `${calculateHours(record.start_time, record.end_time, record.break_minutes).toFixed(2)} h` : '-'}
                       </td>
-                      <td className="px-4 py-3 text-sm text-slate-400">
+                      <td className="hidden md:table-cell px-4 py-3 text-sm text-slate-400">
                         {!isWork ? formatLeaveInterval(record) : '-'}
                       </td>
-                      <td className="px-4 py-3 text-sm text-slate-400">{record.activity_type || '-'}</td>
-                      <td className="px-4 py-3">
+                      <td className="hidden md:table-cell px-4 py-3 text-sm text-slate-400">{record.activity_type || '-'}</td>
+                      <td className="hidden md:table-cell px-4 py-3">
                         <button
                           onClick={() => handleDelete(record)}
+                          aria-label="Smazat záznam"
                           className="opacity-0 group-hover:opacity-100 p-1 text-slate-500 hover:text-red-400 transition-all"
                         >
                           <X className="w-4 h-4" />

@@ -1,3 +1,5 @@
+import plugin from 'tailwindcss/plugin';
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
@@ -25,5 +27,11 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // touch: platí na zařízeních bez myši (telefon, tablet). Používá se pro
+    // větší dotykové plochy a pro prvky, které jinak ukáže až najetí myší.
+    plugin(({ addVariant }) => {
+      addVariant('touch', '@media (hover: none)');
+    }),
+  ],
 };

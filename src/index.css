@@ -678,3 +678,31 @@
   .light-page [class*="border-sky-200"] { border-color: #bae6fd !important; }
   .light-page [class*="border-rose-200"] { border-color: #fecdd3 !important; }
 }
+
+/* ---- Ovládání na dotykových zařízeních ----------------------------------
+   Na telefonu a tabletu není myš, takže nic nejde "najet". Akce, které se
+   jinak ukážou až po najetí na řádek nebo kartu (opacity-0 + group-hover),
+   jsou tu vidět pořád. Výjimky: ozdobné překryvy přes celou plochu (inset-0)
+   a bubliny s nápovědou (pointer-events-none), ty by jen překážely. */
+@media (hover: none) {
+  [class*="group-hover"][class*=":opacity-100"]:not(.inset-0):not(.pointer-events-none) {
+    opacity: 1;
+  }
+  .hidden[class*="group-hover"][class*=":flex"]:not(.pointer-events-none) {
+    display: flex;
+  }
+  .hidden[class*="group-hover"][class*=":block"]:not(.pointer-events-none) {
+    display: block;
+  }
+  /* totéž pro prvky skryté až od šířky tabletu (md:hidden md:group-hover:block) */
+  [class*="md:hidden"][class*="md:group-hover:block"] {
+    display: block;
+  }
+}
+
+/* Prvek jen pro dotyk a úzkou obrazovku, např. tlačítko "Přesunout" jako
+   náhrada přetahování myší. Na počítači s myší se nevykreslí. */
+.touch-only { display: none; }
+@media (hover: none), (max-width: 767px) {
+  .touch-only { display: flex; }
+}

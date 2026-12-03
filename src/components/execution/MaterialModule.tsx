@@ -594,8 +594,10 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
               </div>
             </div>
 
+            {/* Sedm sloupců se na telefon nevejde: pod šířkou tabletu jsou
+                množství, postup a náklady pod názvem položky. */}
             <table className="w-full text-xs">
-              <thead>
+              <thead className="hidden md:table-header-group">
                 <tr className="bg-white/[0.04] border-b border-white/[0.08] text-slate-400 uppercase tracking-wider">
                   <th className="px-4 py-2 text-left font-semibold">Položka</th>
                   <th className="px-4 py-2 text-right font-semibold w-20">Plán</th>
@@ -629,37 +631,61 @@ export default function MaterialModule({ jobId, quoteIds, projectId, allQuotes }
                         const expectedCost = data.planned * data.purchasePrice;
                         const actualCost = data.actual * data.purchasePrice;
                         const costDelta = actualCost - expectedCost;
+                        const pctClass = pct > 120 ? 'text-red-400' : pct > 100 ? 'text-amber-400' : 'text-slate-400';
+                        const deltaClass = costDelta > 0 ? 'text-red-400' : costDelta < 0 ? 'text-emerald-400' : 'text-slate-500';
                         return (
                           <tr key={name} className="border-b border-white/[0.06] hover:bg-white/[0.04] transition">
-                            <td className="px-4 py-2 pl-8">
-                              <div className="flex items-center gap-2">
-                                <span className="font-medium text-slate-300">{name}</span>
+                            <td className="px-4 py-2.5 md:py-2 pl-5 md:pl-8">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-medium text-slate-300 max-md:text-sm">{name}</span>
                                 {data.isUnplanned && (
                                   <span className="inline-flex items-center gap-0.5 text-[9px] font-extrabold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-1.5 py-0.5 rounded-full">
                                     <AlertTriangle className="w-2.5 h-2.5" /> Vícepráce
                                   </span>
                                 )}
                               </div>
+                              <div className="md:hidden mt-1.5 space-y-1.5 tabular-nums">
+                                <div className="flex items-center justify-between gap-3">
+                                  <span className="text-slate-400">Plán {data.planned > 0 ? `${fmtQty(data.planned)} ${data.unit}` : '–'}</span>
+                                  <span className="font-semibold text-slate-200">Skutečnost {data.actual > 0 ? `${fmtQty(data.actual)} ${data.unit}` : '–'}</span>
+                                </div>
+                                {data.planned > 0 && (
+                                  <div className="flex items-center gap-2">
+                                    <div className="flex-1 h-1.5 bg-white/[0.07] rounded-full overflow-hidden">
+                                      <div className={`h-full rounded-full ${barColor}`} style={{ width: `${Math.min(pct, 100)}%` }} />
+                                    </div>
+                                    <span className={`text-[11px] font-bold w-9 text-right ${pctClass}`}>{pct}%</span>
+                                  </div>
+                                )}
+                                {(expectedCost > 0 || actualCost > 0) && (
+                                  <div className="flex items-center justify-between gap-3 text-slate-500">
+                                    <span>Náklady {fmtPrice(actualCost)} z {fmtPrice(expectedCost)} Kč</span>
+                                    {costDelta !== 0 && (
+                                      <span className={`font-extrabold ${deltaClass}`}>{costDelta > 0 ? '+' : ''}{fmtPrice(costDelta)} Kč</span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
                             </td>
-                            <td className="px-4 py-2 text-right text-slate-400 tabular-nums">
+                            <td className="hidden md:table-cell px-4 py-2 text-right text-slate-400 tabular-nums">
                               {data.planned > 0 ? `${fmtQty(data.planned)} ${data.unit}` : '-'}
                             </td>
-                            <td className="px-4 py-2 text-right font-semibold text-slate-300 tabular-nums">
+                            <td className="hidden md:table-cell px-4 py-2 text-right font-semibold text-slate-300 tabular-nums">
                               {data.actual > 0 ? `${fmtQty(data.actual)} ${data.unit}` : '-'}
                             </td>
-                            <td className="px-4 py-2">
+                            <td className="hidden md:table-cell px-4 py-2">
                               {data.planned > 0 ? (
                                 <div className="flex items-center gap-2">
                                   <div className="flex-1 h-1.5 bg-white/[0.07] rounded-full overflow-hidden">
                                     <div className={`h-full rounded-full ${barColor} transition-all duration-500`} style={{ width: `${Math.min(pct, 100)}%` }} />
                                   </div>
-                                  <span className={`text-[10px] font-bold tabular-nums w-8 text-right ${pct > 120 ? 'text-red-400' : pct > 100 ? 'text-amber-400' : 'text-slate-400'}`}>{pct}%</span>
+                                  <span className={`text-[10px] font-bold tabular-nums w-8 text-right ${pctClass}`}>{pct}%</span>
                                 </div>
                               ) : <span className="text-[10px] text-slate-400">-</span>}
                             </td>
-                            <td className="px-4 py-2 text-right text-slate-400 tabular-nums">{expectedCost > 0 ? `${fmtPrice(expectedCost)} Kč` : '-'}</td>
-                            <td className="px-4 py-2 text-right font-semibold text-slate-300 tabular-nums">{actualCost > 0 ? `${fmtPrice(actualCost)} Kč` : '-'}</td>
-                            <td className={`px-4 py-2 text-right font-extrabold tabular-nums ${costDelta > 0 ? 'text-red-400' : costDelta < 0 ? 'text-emerald-400' : 'text-slate-500'}`}>
+                            <td className="hidden md:table-cell px-4 py-2 text-right text-slate-400 tabular-nums">{expectedCost > 0 ? `${fmtPrice(expectedCost)} Kč` : '-'}</td>
+                            <td className="hidden md:table-cell px-4 py-2 text-right font-semibold text-slate-300 tabular-nums">{actualCost > 0 ? `${fmtPrice(actualCost)} Kč` : '-'}</td>
+                            <td className={`hidden md:table-cell px-4 py-2 text-right font-extrabold tabular-nums ${deltaClass}`}>
                               {costDelta !== 0 ? `${costDelta > 0 ? '+' : ''}${fmtPrice(costDelta)}` : '-'}
                             </td>
                           </tr>

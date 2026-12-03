@@ -1,5 +1,6 @@
 import { Mail, Phone, MessageSquare, Calendar, ArrowUpRight, FileText } from 'lucide-react';
 import Modal from '../ui/Modal';
+import { telHref } from '../../lib/contactLinks';
 
 interface Lead {
   id: string;
@@ -51,7 +52,7 @@ export default function LeadDetailModal({ lead, formName, onClose, onConvert }: 
             {lead.phone && (
               <div className="flex items-center gap-2 text-sm">
                 <Phone className="w-4 h-4 text-slate-400 shrink-0" />
-                <a href={`tel:${lead.phone}`} className="text-blue-400 hover:underline">
+                <a href={telHref(lead.phone) ?? `tel:${lead.phone}`} className="text-blue-400 hover:underline">
                   {lead.phone}
                 </a>
               </div>

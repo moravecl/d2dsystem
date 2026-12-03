@@ -21,6 +21,7 @@ import { useListState } from '../../hooks/useListState';
 import { formatSort, parseSort, type FilterSchema } from '../../lib/listState';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useToast } from '../../components/ui/Toast';
+import { EmailLink, PhoneLink } from '../../components/ui/ContactLink';
 import { useOrganization } from '../../contexts/OrganizationContext';
 import { supabase } from '../../lib/supabase';
 import LeadDetailModal from '../../components/leads/LeadDetailModal';
@@ -153,20 +154,20 @@ export default function LeadsPage() {
         <div className="flex items-start justify-between gap-2 mb-2">
           <h4 className="text-sm font-bold text-white truncate">{lead.name || 'Bez jména'}</h4>
           <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-            <button onClick={() => setDetailLead(lead)} className="p-1 rounded text-slate-400 hover:text-slate-300 hover:bg-white/[0.07]" title="Detail">
+            <button onClick={() => setDetailLead(lead)} className="p-1 touch:p-2 rounded text-slate-400 hover:text-slate-300 hover:bg-white/[0.07]" title="Detail">
               <Eye className="w-3.5 h-3.5" />
             </button>
             {lead.status !== 'converted' && (
-              <button onClick={() => setConvertLead(lead)} className="p-1 rounded text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10" title="Převést">
+              <button onClick={() => setConvertLead(lead)} className="p-1 touch:p-2 rounded text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10" title="Převést">
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             )}
             {lead.converted_project_id && (
-              <button onClick={() => navigate(`/projekty/${lead.converted_project_id}`)} className="p-1 rounded text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" title="Projekt">
+              <button onClick={() => navigate(`/projekty/${lead.converted_project_id}`)} className="p-1 touch:p-2 rounded text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" title="Projekt">
                 <FileText className="w-3.5 h-3.5" />
               </button>
             )}
-            <button onClick={() => deleteLead(lead.id)} className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-red-500/10" title="Smazat">
+            <button onClick={() => deleteLead(lead.id)} className="p-1 touch:p-2 rounded text-slate-400 hover:text-red-400 hover:bg-red-500/10" title="Smazat">
               <Trash2 className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -174,16 +175,14 @@ export default function LeadsPage() {
 
         <div className="space-y-1">
           {lead.email && (
-            <div className="flex items-center gap-1.5 text-xs text-slate-400 truncate">
+            <EmailLink value={lead.email} className="flex items-center gap-1.5 text-xs text-slate-400 min-w-0" textClassName="truncate">
               <Mail className="w-3 h-3 shrink-0" />
-              <span className="truncate">{lead.email}</span>
-            </div>
+            </EmailLink>
           )}
           {lead.phone && (
-            <div className="flex items-center gap-1.5 text-xs text-slate-400">
+            <PhoneLink value={lead.phone} className="flex items-center gap-1.5 text-xs text-slate-400">
               <Phone className="w-3 h-3 shrink-0" />
-              {lead.phone}
-            </div>
+            </PhoneLink>
           )}
           {lead.message && (
             <p className="text-xs text-slate-400 line-clamp-2 mt-1.5">
@@ -290,7 +289,7 @@ export default function LeadsPage() {
             const colColor = colDef ? getColorConfig(colDef.color) : getColorConfig('slate');
             return (
               <div key={lead.id} className="bg-navy-800/60 backdrop-blur-sm rounded-xl border border-white/[0.08] p-4 sm:p-5  transition-shadow group">
-                <div className="flex items-start justify-between gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-3 mb-1.5 flex-wrap">
                       <h3 className="text-base font-bold text-white">{lead.name || 'Bez jména'}</h3>
@@ -305,10 +304,10 @@ export default function LeadsPage() {
                     </div>
                     <div className="flex items-center gap-4 text-sm text-slate-400 flex-wrap">
                       {lead.email && (
-                        <span className="flex items-center gap-1.5"><Mail className="w-3.5 h-3.5" />{lead.email}</span>
+                        <EmailLink value={lead.email} className="flex items-center gap-1.5 break-all"><Mail className="w-3.5 h-3.5 shrink-0" /></EmailLink>
                       )}
                       {lead.phone && (
-                        <span className="flex items-center gap-1.5"><Phone className="w-3.5 h-3.5" />{lead.phone}</span>
+                        <PhoneLink value={lead.phone} className="flex items-center gap-1.5 whitespace-nowrap"><Phone className="w-3.5 h-3.5 shrink-0" /></PhoneLink>
                       )}
                       <span className="flex items-center gap-1.5 text-slate-500">
                         <Calendar className="w-3.5 h-3.5" />
@@ -322,7 +321,7 @@ export default function LeadsPage() {
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0 max-sm:justify-end">
                     <select
                       value={lead.status}
                       onChange={(e) => updateStatus(lead.id, e.target.value)}
