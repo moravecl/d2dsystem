@@ -1,6 +1,6 @@
 import { alertDialog, confirmDialog } from '../../lib/dialogs';
 import { useState, useRef, type ReactNode, type DragEvent } from 'react';
-import { Plus, X, Pencil, Check } from 'lucide-react';
+import { Plus, X, Pencil, Check, ArrowRightLeft, ChevronDown } from 'lucide-react';
 import type { KanbanColumn } from '../../hooks/useKanbanColumns';
 
 const COLOR_OPTIONS = [
@@ -109,7 +109,7 @@ export default function KanbanBoard<T>({
   };
 
   return (
-    <div className="flex gap-4 overflow-x-auto pb-4 min-h-[400px]">
+    <div className="flex gap-4 overflow-x-auto pb-4 min-h-[400px] max-md:snap-x max-md:snap-proximity">
       {columns.map((col) => {
         const colColor = getColorConfig(col.color);
         const colItems = items.filter((item) => getItemStatus(item) === col.key);
@@ -118,7 +118,7 @@ export default function KanbanBoard<T>({
         return (
           <div
             key={col.id}
-            className={`flex-shrink-0 w-[300px] flex flex-col rounded-xl border transition-all ${
+            className={`flex-shrink-0 w-[300px] max-w-[85vw] snap-start flex flex-col rounded-xl border transition-all ${
               isOver ? `border-2 ${colColor.ring.replace('ring', 'border')} bg-white/[0.04]` : 'border-white/10 bg-white/[0.06]'
             }`}
             onDragOver={(e) => handleDragOver(e, col.key)}
@@ -205,6 +205,25 @@ export default function KanbanBoard<T>({
                     }`}
                   >
                     {renderCard(item)}
+                    {columns.length > 1 && (
+                      // Přetahování na dotykové obrazovce nefunguje, proto má
+                      // každá karta i výběr cílového sloupce.
+                      <label className="touch-only relative mt-1 ml-auto w-fit items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 bg-white/[0.06] border border-white/10 cursor-pointer">
+                        <ArrowRightLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                        Přesunout
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+                        <select
+                          aria-label="Přesunout do sloupce"
+                          value={col.key}
+                          onChange={(e) => { if (e.target.value !== col.key) onMoveItem(itemId, e.target.value); }}
+                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                        >
+                          {columns.map((c) => (
+                            <option key={c.id} value={c.key}>{c.label}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                   </div>
                 );
               })}

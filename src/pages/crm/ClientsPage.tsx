@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, ExternalLink, Building2, Home, Landmark, Users, FileSpreadsheet } from 'lucide-react';
+import { Plus, ExternalLink, Building2, Home, Landmark, Users, FileSpreadsheet, Phone, Mail, MapPin } from 'lucide-react';
 import SortControl, { sortItems } from '../../components/ui/SortControl';
 import ListToolbar from '../../components/ui/list/ListToolbar';
 import Pagination from '../../components/ui/list/Pagination';
@@ -11,6 +11,7 @@ import { fetchAllRows } from '../../lib/fetchAll';
 import LoadError from '../../components/ui/LoadError';
 import { useHeader } from '../../contexts/HeaderContext';
 import { useToast } from '../../components/ui/Toast';
+import { EmailLink, PhoneLink } from '../../components/ui/ContactLink';
 import { useAuth } from '../../contexts/AuthContext';
 import Modal from '../../components/ui/Modal';
 import { supabase } from '../../lib/supabase';
@@ -237,8 +238,9 @@ export default function ClientsPage() {
           />
         ) : (
           <div className="overflow-x-auto">
+            {/* Na telefonu je z řádku karta: kontakty a město jsou pod jménem. */}
             <table className="w-full">
-              <thead>
+              <thead className="hidden sm:table-header-group">
                 <tr>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider border-b border-white/[0.07]">Jméno</th>
                   <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider hidden sm:table-cell border-b border-white/[0.07]">Email</th>
@@ -257,16 +259,37 @@ export default function ClientsPage() {
                       className="hover:bg-white/[0.04] transition-colors cursor-pointer group"
                       onClick={() => navigate(`/crm/${client.id}`)}
                     >
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-3">
+                      <td className="px-4 sm:px-5 py-3.5">
+                        <div className="flex items-start sm:items-center gap-3">
                           <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500/20 to-blue-600/20 flex items-center justify-center text-blue-300 shrink-0">
                             <span className="text-sm font-bold">{client.name[0]?.toUpperCase()}</span>
                           </div>
-                          <span className="text-sm font-semibold text-white group-hover:text-blue-300 transition-colors">{client.name}</span>
+                          <div className="min-w-0">
+                            <span className="text-sm font-semibold text-white group-hover:text-blue-300 transition-colors">{client.name}</span>
+                            {(client.phone || client.email || client.city) && (
+                              <div className="lg:hidden flex flex-col items-start gap-1 mt-1 text-xs text-slate-400">
+                                {client.phone && (
+                                  <PhoneLink value={client.phone} className="md:hidden flex items-center gap-1.5 py-0.5">
+                                    <Phone className="w-3.5 h-3.5 shrink-0" />
+                                  </PhoneLink>
+                                )}
+                                {client.email && (
+                                  <EmailLink value={client.email} className="sm:hidden flex items-center gap-1.5 py-0.5 break-all">
+                                    <Mail className="w-3.5 h-3.5 shrink-0" />
+                                  </EmailLink>
+                                )}
+                                {client.city && (
+                                  <span className="flex items-center gap-1.5 text-slate-500">
+                                    <MapPin className="w-3.5 h-3.5 shrink-0" />{client.city}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </td>
-                      <td className="px-5 py-3.5 text-sm text-slate-400 hidden sm:table-cell">{client.email}</td>
-                      <td className="px-5 py-3.5 text-sm text-slate-400 hidden md:table-cell">{client.phone}</td>
+                      <td className="px-5 py-3.5 text-sm text-slate-400 hidden sm:table-cell"><EmailLink value={client.email} /></td>
+                      <td className="px-5 py-3.5 text-sm text-slate-400 hidden md:table-cell whitespace-nowrap"><PhoneLink value={client.phone} /></td>
                       <td className="px-5 py-3.5 hidden lg:table-cell">
                         <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-300 bg-white/[0.08] px-2 py-1 rounded-lg border border-white/10">
                           <TypeIcon className="w-3 h-3" />
@@ -274,7 +297,7 @@ export default function ClientsPage() {
                         </span>
                       </td>
                       <td className="px-5 py-3.5 text-sm text-slate-400 hidden lg:table-cell">{client.city}</td>
-                      <td className="px-5 py-3.5 text-right">
+                      <td className="px-5 py-3.5 text-right hidden sm:table-cell">
                         <button
                           onClick={(e) => {
                             e.stopPropagation();

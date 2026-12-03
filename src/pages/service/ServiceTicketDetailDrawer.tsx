@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../components/ui/Toast';
+import { EmailLink, PhoneLink } from '../../components/ui/ContactLink';
+import { telHref } from '../../lib/contactLinks';
 import { useKanbanColumns } from '../../hooks/useKanbanColumns';
 import { getColorConfig } from '../../components/ui/KanbanBoard';
 import Modal from '../../components/ui/Modal';
@@ -717,7 +719,7 @@ export default function ServiceTicketDetailDrawer({ ticketId, onClose, onUpdate 
                         )}
                         {clientPhone && (
                           <a
-                            href={`tel:${clientPhone}`}
+                            href={telHref(clientPhone) ?? `tel:${clientPhone}`}
                             className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-blue-400 transition"
                           >
                             <Phone className="w-3.5 h-3.5" />
@@ -1120,16 +1122,14 @@ export default function ServiceTicketDetailDrawer({ ticketId, onClose, onUpdate 
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs text-slate-400">
                   {convertForm.client_phone && (
-                    <div className="flex items-center gap-1.5">
-                      <Phone className="w-3 h-3 text-slate-500" />
-                      {convertForm.client_phone}
-                    </div>
+                    <PhoneLink value={convertForm.client_phone} className="flex items-center gap-1.5">
+                      <Phone className="w-3 h-3 text-slate-500 shrink-0" />
+                    </PhoneLink>
                   )}
                   {convertForm.client_email && (
-                    <div className="flex items-center gap-1.5">
-                      <Mail className="w-3 h-3 text-slate-500" />
-                      {convertForm.client_email}
-                    </div>
+                    <EmailLink value={convertForm.client_email} className="flex items-center gap-1.5 break-all">
+                      <Mail className="w-3 h-3 text-slate-500 shrink-0" />
+                    </EmailLink>
                   )}
                   {convertForm.client_address && (
                     <div className="flex items-center gap-1.5 col-span-2">

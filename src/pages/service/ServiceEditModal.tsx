@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { User, MapPin, Phone, Mail, Banknote, Building2, Clock, Package, Plus, Trash2, Save, Search, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
+import { EmailLink, PhoneLink } from '../../components/ui/ContactLink';
 import Modal from '../../components/ui/Modal';
 import AddressAutocomplete from '../../components/ui/AddressAutocomplete';
 import ClientAutocomplete from '../../components/ui/ClientAutocomplete';
@@ -475,16 +476,14 @@ export default function ServiceEditModal({ open, scheduleId, onClose, onSaved, o
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-xs text-slate-400">
                     {form.client_phone && (
-                      <div className="flex items-center gap-1.5">
-                        <Phone className="w-3 h-3 text-slate-500" />
-                        {form.client_phone}
-                      </div>
+                      <PhoneLink value={form.client_phone} className="flex items-center gap-1.5">
+                        <Phone className="w-3 h-3 text-slate-500 shrink-0" />
+                      </PhoneLink>
                     )}
                     {form.client_email && (
-                      <div className="flex items-center gap-1.5">
-                        <Mail className="w-3 h-3 text-slate-500" />
-                        {form.client_email}
-                      </div>
+                      <EmailLink value={form.client_email} className="flex items-center gap-1.5 break-all">
+                        <Mail className="w-3 h-3 text-slate-500 shrink-0" />
+                      </EmailLink>
                     )}
                     {form.client_address && (
                       <div className="flex items-center gap-1.5 col-span-2">

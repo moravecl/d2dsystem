@@ -706,7 +706,8 @@ function TableView({
     <div className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08] overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full">
-          <thead>
+          {/* Na telefonu je z řádku karta: stav, termín a klient jsou pod názvem. */}
+          <thead className="hidden sm:table-header-group">
             <tr className="border-b border-white/[0.07] bg-white/[0.02]">
               <th className="text-left px-5 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Projekt</th>
               <th className="text-left px-5 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider hidden md:table-cell">Klient</th>
@@ -735,8 +736,8 @@ function TableView({
                     }`}
                     onClick={() => navigate(`/projekty/${project.id}`)}
                   >
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-2.5 min-w-0">
+                    <td className="px-4 sm:px-5 py-3.5">
+                      <div className="flex items-start sm:items-center gap-2.5 min-w-0">
                         <button
                           onClick={(e) => { e.stopPropagation(); onToggleExpand(project.id); }}
                           className={`flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-lg transition-all duration-200 ${
@@ -749,7 +750,7 @@ function TableView({
                           <ChevronDown className="w-4 h-4 transition-transform duration-200" />
                         </button>
                         <div className="min-w-0">
-                          <div className="text-sm font-semibold text-white group-hover:text-blue-300 transition-colors truncate leading-snug">
+                          <div className="text-sm font-semibold text-white group-hover:text-blue-300 transition-colors truncate max-sm:whitespace-normal leading-snug">
                             {project.project_name}
                           </div>
                           <div className="flex items-center gap-1 mt-0.5">
@@ -757,6 +758,19 @@ function TableView({
                             <span className={`text-[11px] truncate max-w-[200px] ${shortAddress ? 'text-slate-500' : 'text-slate-600 italic'}`}>
                               {shortAddress || 'Bez adresy'}
                             </span>
+                          </div>
+                          <div className="sm:hidden flex items-center gap-x-3 gap-y-1.5 flex-wrap mt-2">
+                            <StatusBadge status={project.status} />
+                            {project.deadline && (
+                              <span className={`flex items-center gap-1 text-xs whitespace-nowrap ${isOverdue ? 'text-red-400' : 'text-slate-400'}`}>
+                                <Calendar className="w-3.5 h-3.5 shrink-0" />
+                                {new Date(project.deadline).toLocaleDateString('cs-CZ')}
+                                {isOverdue && <span className="font-semibold">· po termínu</span>}
+                              </span>
+                            )}
+                            {project.client_name && (
+                              <span className="text-xs text-slate-500">{project.client_name}</span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -768,11 +782,11 @@ function TableView({
                       </span>
                     </td>
 
-                    <td className="px-5 py-3.5">
+                    <td className="px-5 py-3.5 hidden sm:table-cell">
                       <StatusBadge status={project.status} />
                     </td>
 
-                    <td className="px-5 py-3.5">
+                    <td className="px-5 py-3.5 hidden sm:table-cell">
                       {project.deadline ? (
                         <div className={`flex items-center gap-1.5 text-sm whitespace-nowrap ${isOverdue ? 'text-red-400' : 'text-slate-400'}`}>
                           <Calendar className={`w-3.5 h-3.5 shrink-0 ${isOverdue ? 'text-red-400' : 'text-slate-500'}`} />
@@ -805,7 +819,7 @@ function TableView({
                       <span className="text-xs text-slate-500 whitespace-nowrap">{formatRelativeTime(project.updated_at)}</span>
                     </td>
 
-                    <td className="px-3 py-3.5">
+                    <td className="px-3 py-3.5 hidden sm:table-cell">
                       <button
                         onClick={(e) => { e.stopPropagation(); navigate(`/projekty/${project.id}`); }}
                         className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-600 hover:text-white hover:bg-white/[0.08] transition-colors opacity-0 group-hover:opacity-100"
@@ -818,13 +832,13 @@ function TableView({
                   {isExpanded && (
                     <tr key={`${project.id}-exp`}>
                       <td colSpan={7} className="p-0">
-                        <div className={`mx-1 mb-1 border border-white/[0.08] border-l-2 ${STATUS_LEFT_BORDER[project.status] || 'border-l-slate-500'} rounded-b-xl bg-navy-900/60 px-5 py-4`}>
+                        <div className={`mx-1 mb-1 border border-white/[0.08] border-l-2 ${STATUS_LEFT_BORDER[project.status] || 'border-l-slate-500'} rounded-b-xl bg-navy-900/60 px-4 sm:px-5 py-4`}>
                           <div className="flex flex-col sm:flex-row gap-5">
                             <div className="flex-1 space-y-3">
                               <div>
                                 <div className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Adresa</div>
                                 {project.address ? (
-                                  <div className="flex items-start gap-2">
+                                  <div className="flex items-start gap-2 flex-wrap">
                                     <MapPin className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
                                     <span className="text-sm text-slate-300 leading-relaxed">{project.address}</span>
                                     <a

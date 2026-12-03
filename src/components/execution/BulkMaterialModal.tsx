@@ -398,9 +398,9 @@ export default function BulkMaterialModal({ open, onClose, plannedItems, saving,
                     <thead>
                       <tr className="bg-white/[0.04] border-b border-white/[0.08] text-slate-400 uppercase tracking-wider">
                         <th className="px-3 py-2 text-left font-semibold">Položka</th>
-                        <th className="px-3 py-2 text-right font-semibold w-20">Plán</th>
-                        <th className="px-3 py-2 text-center font-semibold w-28">Množství</th>
-                        <th className="px-3 py-2 text-left font-semibold w-36">Poznámka</th>
+                        <th className="hidden sm:table-cell px-3 py-2 text-right font-semibold w-20">Plán</th>
+                        <th className="px-3 py-2 text-center font-semibold w-24 sm:w-28">Množství</th>
+                        <th className="hidden sm:table-cell px-3 py-2 text-left font-semibold w-36">Poznámka</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -416,13 +416,26 @@ export default function BulkMaterialModal({ open, onClose, plannedItems, saving,
                             <td className="px-3 py-2">
                               <span className="font-medium text-slate-300">{row.name}</span>
                               <span className="text-slate-500 ml-1.5">({row.unit})</span>
+                              {/* na telefonu se sloupce Plán a Poznámka nevejdou, jsou pod názvem */}
+                              <div className="sm:hidden mt-1 space-y-1.5">
+                                <div className="text-slate-500 tabular-nums">Plán {Math.round(row.plannedQty).toLocaleString('cs-CZ')} {row.unit}</div>
+                                <input
+                                  type="text"
+                                  value={row.note}
+                                  onChange={e => updateRow(row.index, 'note', e.target.value)}
+                                  placeholder="Poznámka"
+                                  aria-label={`Poznámka k položce ${row.name}`}
+                                  className="w-full px-2 py-1.5 rounded-lg border border-white/10 bg-white/[0.06] text-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/30 placeholder:text-slate-500"
+                                />
+                              </div>
                             </td>
-                            <td className="px-3 py-2 text-right text-slate-500 tabular-nums">
+                            <td className="hidden sm:table-cell px-3 py-2 text-right text-slate-500 tabular-nums">
                               {Math.round(row.plannedQty).toLocaleString('cs-CZ')}
                             </td>
-                            <td className="px-3 py-1.5 text-center">
+                            <td className="px-3 py-1.5 text-center align-top sm:align-middle">
                               <input
                                 type="number"
+                                inputMode="decimal"
                                 min="0"
                                 step="0.1"
                                 value={row.qty}
@@ -435,7 +448,7 @@ export default function BulkMaterialModal({ open, onClose, plannedItems, saving,
                                 }`}
                               />
                             </td>
-                            <td className="px-3 py-1.5">
+                            <td className="hidden sm:table-cell px-3 py-1.5">
                               <input
                                 type="text"
                                 value={row.note}

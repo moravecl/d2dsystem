@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { FileText, MapPin, CircleUser as UserCircle, Calendar, Clock, TrendingUp, Hash, Navigation, Phone, Mail, ExternalLink, Pencil, Check, X, UserPlus } from 'lucide-react';
 import StatusBadge from '../ui/StatusBadge';
 import { supabase } from '../../lib/supabase';
+import { telHref } from '../../lib/contactLinks';
 import DesignPreviewSection from './DesignPreviewSection';
 
 interface ProjectData {
@@ -284,7 +285,7 @@ export default function ProjectOverviewTab({ project, auditEntries, getProfileNa
 
                 {clientContact?.phone && (
                   <a
-                    href={`tel:${clientContact.phone}`}
+                    href={telHref(clientContact.phone) ?? `tel:${clientContact.phone}`}
                     className="flex items-center gap-3 p-3 rounded-lg bg-white/[0.04] border border-white/[0.08] hover:border-emerald-500/40 hover:bg-emerald-500/10 transition-all group"
                   >
                     <div className="w-8 h-8 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0 group-hover:bg-emerald-500/20 transition-colors">
