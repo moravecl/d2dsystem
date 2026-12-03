@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AppWindow, DoorOpen, Loader2, MousePointer2, PaintBucket, PenLine, ScanSearch, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { AppWindow, DoorOpen, Loader2, MousePointer2, PaintBucket, PenLine, Plus, ScanSearch, Trash2 } from 'lucide-react';
 import type { Floor, Room, RoomDoor } from '../../hooks/useProjectState';
 import { findClosestWall, pointInPolygon, polygonCentroid } from '../../components/catalog/floorplan/geometry';
 import { confirmDialog } from '../../lib/dialogs';
 import { plural } from '../../lib/money';
 import { drawingWidthM } from '../../lib/designWizard/drawingScale';
 import { detectRoomAt, toGray, type GrayImage } from '../../lib/designWizard/roomDetect';
+import {
+  doorPlaces, insertVertex, moveOpening, moveVertex, openingPoint, openingWidthFromCm, removeVertex, twinDoors, type OpeningList,
+} from '../../lib/designWizard/roomEdit';
 import type { RoomLabel } from '../../lib/designWizard/roomLabels';
 import {
   detectSizes, labelInside, prepareDetectImages, readRooms, uniqueRoomNames, type DetectImages,
@@ -35,6 +38,24 @@ const GAPS = [
 ];
 
 const AUTO_NAME = /^Místnost \d+$/;
+
+/** Rozpracované tažení rohu obrysu nebo dveří a okna; ukládá se až po puštění. */
+interface DragWork {
+  kind: 'vertex' | 'opening';
+  /** Pracovní kopie místnosti. */
+  room: Room;
+  /** Číslo taženého rohu. */
+  index: number;
+  list: OpeningList;
+  openingId: string;
+  /** Kde byl střed otvoru na začátku a kde ukazatel. */
+  origin: NormPoint | null;
+  start: NormPoint | null;
+  moved: boolean;
+}
+
+/** Kratší stěna bod pro přidání rohu nedostane, ať se úchyty nepřekrývají (v poměru k šířce listu při zvětšení 1). */
+const MIN_WALL_FOR_HANDLE = 0.035;
 
 function loadImages(src: string): Promise<DetectImages> {
   return new Promise((resolve, reject) => {
@@ -71,6 +92,8 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
   const rooms = useMemo(() => floor.rooms ?? [], [floor.rooms]);
   const ar = floorAspectRatio(floor);
   const widthM = drawingWidthM(floor.scale ? { ...floor.scale, aspectRatio: ar } : null);
+  /** Jak daleko od sebe smí být tytéž dveře zapsané u dvou místností: přes zeď do 60 cm. */
+  const pairReach = widthM ? 0.6 / widthM : 0.015;
 
   const [mode, setMode] = useState<Mode>('select');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -82,11 +105,24 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
   // Jak se výkres osvědčilo číst při posledním automatickém hledání (pro klepnutí do místnosti).
   const linesRef = useRef<{ floorId: string; forceLines: boolean; walls: GrayImage | null } | null>(null);
   const labels = useMemo(() => (floor.roomLabels ?? []) as RoomLabel[], [floor.roomLabels]);
+  // Tažení rohu nebo otvoru: pracovní kopie místnosti, která se kreslí místo uložené.
+  const dragRef = useRef<DragWork | null>(null);
+  const [dragRoom, setDragRoom] = useState<Room | null>(null);
+  const [dragging, setDragging] = useState(false);
+  /** Dveře nebo okno, se kterým se právě pracuje (zvýrazní se ve výkresu i v seznamu). */
+  const [activeOpening, setActiveOpening] = useState<string | null>(null);
+  const deleteActiveRef = useRef<() => boolean>(() => false);
 
-  useEffect(() => { setMode('select'); setSelectedId(null); setDraft([]); }, [floor.id]);
+  useEffect(() => { setMode('select'); setSelectedId(null); setDraft([]); setActiveOpening(null); }, [floor.id]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        const target = e.target as HTMLElement | null;
+        if (target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) return;
+        if (deleteActiveRef.current()) e.preventDefault();
+        return;
+      }
       if (e.key !== 'Escape') return;
       setDraft([]);
       setMode('select');
@@ -206,23 +242,22 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
 
   const handlePoint = async (p: NormPoint) => {
     const inside = rooms.find((room) => pointInPolygon(p, room.points));
-    if (mode === 'select') { setSelectedId(inside?.id ?? null); return; }
+    if (mode === 'select') { setSelectedId(inside?.id ?? null); setActiveOpening(null); return; }
     if (mode === 'draw') {
       if (draft.length >= 3 && Math.hypot(p.x - draft[0].x, (p.y - draft[0].y) / ar) < 0.012) { closeDraft(); return; }
       setDraft((prev) => [...prev, p]);
       return;
     }
     if (mode === 'door') {
-      let added = 0;
-      const next = rooms.map((room) => {
-        const hit = findClosestWall(p, [room], 0.025);
-        if (!hit) return room;
-        added += 1;
-        const door: RoomDoor = { id: crypto.randomUUID(), wallIndex: hit.wallIndex, position: hit.position, widthM: 0.8 };
+      // Dveře dostane nejbližší stěna a nejvýš jedna místnost hned za ní.
+      const places = doorPlaces(rooms, p, ar, 0.025, pairReach);
+      if (places.length === 0) { notify('Klepněte blíž ke stěně některé místnosti.', 'info'); return; }
+      onRooms(rooms.map((room) => {
+        const place = places.find((pl) => pl.roomId === room.id);
+        if (!place) return room;
+        const door: RoomDoor = { id: crypto.randomUUID(), wallIndex: place.wallIndex, position: place.position, widthM: 0.8 };
         return { ...room, doors: [...(room.doors ?? []), door] };
-      });
-      if (added === 0) notify('Klepněte blíž ke stěně některé místnosti.', 'info');
-      else onRooms(next);
+      }));
       return;
     }
     if (mode === 'window') {
@@ -281,11 +316,116 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
     patchRoom(room.id, { name: trimmed, ...(guessed ? { wizardKind: guessed } : {}) });
   };
 
-  const removeDoor = (room: Room, doorId: string) => {
-    patchRoom(room.id, { doors: (room.doors ?? []).filter((d) => d.id !== doorId) });
+  /** Úprava dveří včetně těch samých dveří zapsaných u sousední místnosti; null = smazat. */
+  const changeDoor = (room: Room, doorId: string, change: (door: RoomDoor, owner: Room) => RoomDoor | null) => {
+    const door = (room.doors ?? []).find((d) => d.id === doorId);
+    if (!door) return;
+    const twins = twinDoors(rooms, room, door, ar, pairReach);
+    onRooms(rooms.map((r) => {
+      const ids = r.id === room.id ? [doorId] : twins.filter((t) => t.roomId === r.id).map((t) => t.doorId);
+      if (ids.length === 0) return r;
+      const doors = (r.doors ?? [])
+        .map((d) => (ids.includes(d.id) ? change(d, r) : d))
+        .filter((d): d is RoomDoor => d !== null);
+      return { ...r, doors };
+    }));
   };
+  const removeDoor = (room: Room, doorId: string) => changeDoor(room, doorId, () => null);
   const removeWindow = (room: Room, windowId: string) => {
     patchRoom(room.id, { wizardWindows: (room.wizardWindows ?? []).filter((d) => d.id !== windowId), windowCount: undefined });
+  };
+  const removeOpening = (room: Room, list: OpeningList, id: string) => {
+    if (list === 'doors') removeDoor(room, id); else removeWindow(room, id);
+    if (activeOpening === id) setActiveOpening(null);
+  };
+  const setOpeningWidth = (room: Room, list: OpeningList, id: string, text: string) => {
+    const widthM = openingWidthFromCm(text);
+    const current = (room[list] ?? []).find((o) => o.id === id);
+    if (widthM === null || !current || current.widthM === widthM) return;
+    if (list === 'doors') changeDoor(room, id, (door) => ({ ...door, widthM }));
+    else patchRoom(room.id, { wizardWindows: (room.wizardWindows ?? []).map((o) => (o.id === id ? { ...o, widthM } : o)) });
+  };
+
+  useEffect(() => {
+    deleteActiveRef.current = () => {
+      const room = rooms.find((r) => r.id === selectedId);
+      if (!room || !activeOpening || mode !== 'select') return false;
+      const list: OpeningList | null = (room.doors ?? []).some((o) => o.id === activeOpening) ? 'doors'
+        : (room.wizardWindows ?? []).some((o) => o.id === activeOpening) ? 'wizardWindows' : null;
+      if (!list) return false;
+      removeOpening(room, list, activeOpening);
+      return true;
+    };
+  });
+
+  const removeCorner = (room: Room, index: number) => {
+    const next = removeVertex(room, index, ar);
+    if (!next) { notify('Místnost musí mít aspoň tři rohy.', 'info'); return; }
+    onRooms(rooms.map((r) => (r.id === room.id ? next : r)));
+  };
+
+  const startDrag = (work: DragWork) => {
+    dragRef.current = work;
+    setDragRoom(work.room);
+    setDragging(true);
+  };
+  /** Kde ve výkresu (0 až 1) ukazatel tažení začal. */
+  const pointerAt = (e: PointerEvent<SVGElement>): NormPoint | null => {
+    const rect = e.currentTarget.ownerSVGElement?.getBoundingClientRect();
+    if (!rect || rect.width === 0 || rect.height === 0) return null;
+    return { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height };
+  };
+  const startVertexDrag = (e: PointerEvent<SVGElement>, room: Room, index: number, moved = false) => startDrag({
+    kind: 'vertex', room, index, list: 'doors', openingId: '', origin: null, start: pointerAt(e), moved,
+  });
+  const startOpeningDrag = (e: PointerEvent<SVGElement>, room: Room, list: OpeningList, opening: RoomDoor) => startDrag({
+    kind: 'opening', room, index: -1, list, openingId: opening.id, origin: openingPoint(room, opening), start: pointerAt(e), moved: false,
+  });
+
+  const dragMove = (p: NormPoint) => {
+    const work = dragRef.current;
+    if (!work) return;
+    if (!work.start) work.start = p;
+    // Malé cuknutí při klepnutí ještě není tažení.
+    if (!work.moved && Math.hypot(p.x - work.start.x, (p.y - work.start.y) / ar) < 0.003) return;
+    work.moved = true;
+    if (work.kind === 'vertex') {
+      work.room = moveVertex(work.room, work.index, p);
+    } else if (work.origin) {
+      const to = { x: work.origin.x + p.x - work.start.x, y: work.origin.y + p.y - work.start.y };
+      const current = work.room;
+      work.room = {
+        ...current,
+        [work.list]: (current[work.list] ?? []).map((o) => (o.id === work.openingId ? moveOpening(current, o, to, ar) : o)),
+      };
+    }
+    setDragRoom(work.room);
+  };
+
+  const dragEnd = () => {
+    const work = dragRef.current;
+    dragRef.current = null;
+    setDragging(false);
+    setDragRoom(null);
+    if (!work) return;
+    if (work.kind === 'opening') { setSelectedId(work.room.id); setActiveOpening(work.openingId); }
+    if (!work.moved) return;
+    let next = rooms.map((r) => (r.id === work.room.id ? work.room : r));
+    if (work.kind === 'opening' && work.list === 'doors') {
+      // Stejné dveře u sousední místnosti se posunou s nimi.
+      const original = rooms.find((r) => r.id === work.room.id);
+      const before = original?.doors?.find((o) => o.id === work.openingId);
+      const after = work.room.doors?.find((o) => o.id === work.openingId);
+      const to = after ? openingPoint(work.room, after) : null;
+      if (original && before && to) {
+        for (const twin of twinDoors(rooms, original, before, ar, pairReach)) {
+          next = next.map((r) => (r.id === twin.roomId
+            ? { ...r, doors: (r.doors ?? []).map((o) => (o.id === twin.doorId ? moveOpening(r, o, to, ar, 0.03) : o)) }
+            : r));
+        }
+      }
+    }
+    onRooms(next);
   };
 
   /** Úsečka otvoru na stěně v jednotkách kresby. */
@@ -315,14 +455,75 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
   );
 
   const hint: Record<Mode, string> = {
-    select: 'Klepnutím vyberete místnost.',
+    select: selectedId
+      ? 'Tažením rohu upravíte obrys, bod uprostřed stěny přidá roh, dvojklik na roh ho odebere. Dveře a okna jdou posouvat tažením.'
+      : 'Klepnutím vyberete místnost. U vybrané pak jde upravit obrys, dveře a okna.',
     fill: 'Klepněte dovnitř místnosti, průvodce najde její obrys.',
     draw: draft.length < 3 ? 'Klepáním zadejte rohy místnosti.' : 'Klepněte na první bod nebo na „Dokončit obrys“.',
-    door: 'Klepněte na stěnu v místě dveří. Dveře mezi dvěma místnostmi se přidají oběma.',
-    window: 'Klepněte na stěnu v místě okna. Klepnutím na okno ho odeberete.',
+    door: 'Klepněte na stěnu v místě dveří; dveře mezi dvěma místnostmi se přidají oběma. Klepnutím na dveře je odeberete. Šířku nastavíte v seznamu u vybrané místnosti.',
+    window: 'Klepněte na stěnu v místě okna. Klepnutím na okno ho odeberete. Šířku nastavíte v seznamu u vybrané místnosti.',
   };
 
   const missingKind = rooms.filter((r) => !isRoomKind(r.wizardKind)).length;
+
+  /** Dveře nebo okna vybrané místnosti: šířka, smazání a přidání dalšího. */
+  const openingRows = (room: Room, list: OpeningList) => {
+    const door = list === 'doors';
+    const items = room[list] ?? [];
+    const word = door ? 'Dveře' : 'Okno';
+    return (
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-400">{door ? 'Dveře' : 'Okna'} ({items.length})</span>
+          <button
+            type="button" className={btnSmall}
+            onClick={(e) => { e.stopPropagation(); setMode(door ? 'door' : 'window'); setDraft([]); }}
+            title={door ? 'Klepnutím na stěnu ve výkresu přidáte dveře' : 'Klepnutím na stěnu ve výkresu přidáte okno'}
+          >
+            <Plus className="w-3.5 h-3.5" /> {door ? 'Přidat dveře' : 'Přidat okno'}
+          </button>
+        </div>
+        {items.length === 0 ? (
+          <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+            {door ? 'Žádné dveře. Vypínače se pak umístí jen odhadem.'
+              : room.wizardWindows ? 'Žádná okna.' : 'Okna nejsou zadaná, počet se odhadne podle typu místnosti.'}
+          </p>
+        ) : (
+          <ul className="mt-1.5 space-y-1">
+            {items.map((opening, k) => (
+              <li
+                key={opening.id}
+                className={`flex items-center gap-2 rounded-lg border px-2 py-1 ${activeOpening === opening.id ? 'border-blue-400/60 bg-blue-500/10' : 'border-transparent bg-white/[0.03]'}`}
+                onMouseEnter={() => setActiveOpening(opening.id)}
+              >
+                <span className="text-xs text-slate-300 flex-1">{word} {k + 1}</span>
+                <input
+                  className={`${input} !py-1 !w-20 text-right tabular-nums`}
+                  inputMode="numeric"
+                  defaultValue={Math.round(opening.widthM * 100)}
+                  key={opening.widthM}
+                  aria-label={`Šířka: ${word.toLowerCase()} ${k + 1} v centimetrech`}
+                  onFocus={() => setActiveOpening(opening.id)}
+                  onBlur={(e) => setOpeningWidth(room, list, opening.id, e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                />
+                <span className="text-xs text-slate-400">cm</span>
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); removeOpening(room, list, opening.id); }}
+                  className="p-1 rounded-lg text-slate-400 hover:text-red-300 hover:bg-red-500/10 transition shrink-0"
+                  title={door ? 'Smazat dveře' : 'Smazat okno'}
+                  aria-label={`Smazat: ${word.toLowerCase()} ${k + 1}`}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -347,14 +548,44 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
           onPoint={(p) => void handlePoint(p)}
           onMove={mode === 'draw' ? setHover : undefined}
           onDoubleClick={mode === 'draw' && draft.length >= 3 ? closeDraft : undefined}
+          drag={dragging ? { onMove: dragMove, onEnd: dragEnd } : null}
         >
-          {({ w, h }) => (
+          {({ w, h, zoom }) => (
             <>
-              {rooms.map((room, i) => {
+              {rooms.map((saved, i) => {
+                const room = dragRoom?.id === saved.id ? dragRoom : saved;
                 const selected = room.id === selectedId;
                 const hue = (i * 47 + 210) % 360;
                 const center = polygonCentroid(room.points);
                 const area = roomAreaM2(room, floor);
+                const openingMark = (list: OpeningList, opening: RoomDoor) => {
+                  const line = openingLine(room, opening, w, h);
+                  if (!line) return null;
+                  const door = list === 'doors';
+                  const tool = door ? 'door' : 'window';
+                  const active = activeOpening === opening.id;
+                  return (
+                    <g key={opening.id}>
+                      {active && <line {...line} stroke="#ffffff" strokeWidth={13} strokeLinecap="round" vectorEffect="non-scaling-stroke" style={{ pointerEvents: 'none' }} />}
+                      <line
+                        {...line}
+                        stroke={door ? '#f59e0b' : '#06b6d4'} strokeWidth={active ? 9 : 7} strokeLinecap={door ? 'round' : 'butt'} vectorEffect="non-scaling-stroke"
+                        style={{ cursor: mode === 'select' ? 'grab' : mode === tool ? 'pointer' : undefined, touchAction: mode === 'select' ? 'none' : undefined }}
+                        onPointerDown={(e) => {
+                          if (mode !== 'select' || e.button !== 0) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          startOpeningDrag(e, saved, list, opening);
+                        }}
+                        onClick={(e) => { if (mode === tool) { e.stopPropagation(); removeOpening(saved, list, opening.id); } }}
+                      >
+                        <title>
+                          {door ? 'Dveře' : 'Okno'} {Math.round(opening.widthM * 100)} cm. {mode === tool ? 'Klepnutím odeberete.' : 'Tažením posunete, šířku nastavíte v seznamu.'}
+                        </title>
+                      </line>
+                    </g>
+                  );
+                };
                 return (
                   <g key={room.id}>
                     <polygon
@@ -364,34 +595,8 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
                       strokeWidth={selected ? 3.5 : 2}
                       vectorEffect="non-scaling-stroke"
                     />
-                    {(room.wizardWindows ?? []).map((win) => {
-                      const line = openingLine(room, win, w, h);
-                      if (!line) return null;
-                      return (
-                        <line
-                          key={win.id} {...line}
-                          stroke="#06b6d4" strokeWidth={7} strokeLinecap="butt" vectorEffect="non-scaling-stroke"
-                          style={{ cursor: mode === 'window' || mode === 'select' ? 'pointer' : undefined }}
-                          onClick={(e) => { if (mode === 'window' || mode === 'select') { e.stopPropagation(); removeWindow(room, win.id); } }}
-                        >
-                          <title>Okno {Math.round(win.widthM * 100)} cm. Klepnutím ho odeberete.</title>
-                        </line>
-                      );
-                    })}
-                    {(room.doors ?? []).map((door) => {
-                      const line = openingLine(room, door, w, h);
-                      if (!line) return null;
-                      return (
-                        <line
-                          key={door.id} {...line}
-                          stroke="#f59e0b" strokeWidth={7} strokeLinecap="round" vectorEffect="non-scaling-stroke"
-                          style={{ cursor: mode === 'door' || mode === 'select' ? 'pointer' : undefined }}
-                          onClick={(e) => { if (mode === 'door' || mode === 'select') { e.stopPropagation(); removeDoor(room, door.id); } }}
-                        >
-                          <title>Dveře {Math.round(door.widthM * 100)} cm. Klepnutím je odeberete.</title>
-                        </line>
-                      );
-                    })}
+                    {(room.wizardWindows ?? []).map((win) => openingMark('wizardWindows', win))}
+                    {(room.doors ?? []).map((door) => openingMark('doors', door))}
                     <text
                       x={center.x * w} y={center.y * h} textAnchor="middle" fontSize={15} fontWeight={800}
                       fill="#0f172a" stroke="#ffffff" strokeWidth={4} paintOrder="stroke" style={{ pointerEvents: 'none' }}
@@ -399,6 +604,54 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
                       <tspan x={center.x * w}>{room.name}</tspan>
                       {area !== null && <tspan x={center.x * w} dy={17} fontSize={12} fontWeight={700}>{num(area)} m²</tspan>}
                     </text>
+                  </g>
+                );
+              })}
+              {mode === 'select' && rooms.filter((r) => r.id === selectedId).map((saved) => {
+                // Úchyty obrysu vybrané místnosti: rohy a body pro přidání rohu.
+                const room = dragRoom?.id === saved.id ? dragRoom : saved;
+                const pts = room.points;
+                return (
+                  <g key={`handles-${saved.id}`}>
+                    {!dragging && pts.map((p, k) => {
+                      const q = pts[(k + 1) % pts.length];
+                      if (Math.hypot(q.x - p.x, (q.y - p.y) / ar) * zoom < MIN_WALL_FOR_HANDLE) return null;
+                      return (
+                        <circle
+                          key={`mid-${k}`} cx={((p.x + q.x) / 2) * w} cy={((p.y + q.y) / 2) * h} r={7 / zoom}
+                          fill="#ffffff" stroke="#2563eb" strokeWidth={2} vectorEffect="non-scaling-stroke"
+                          style={{ cursor: 'copy', touchAction: 'none' }}
+                          onPointerDown={(e) => {
+                            if (e.button !== 0) return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const made = insertVertex(saved, k, 0.5);
+                            if (made) startVertexDrag(e, made.room, made.index, true);
+                          }}
+                        >
+                          <title>Přidat roh: táhněte na místo</title>
+                        </circle>
+                      );
+                    })}
+                    {pts.map((p, k) => (
+                      <g
+                        key={`corner-${k}`}
+                        style={{ cursor: 'move', touchAction: 'none' }}
+                        onPointerDown={(e) => {
+                          if (e.button !== 0) return;
+                          e.preventDefault();
+                          e.stopPropagation();
+                          startVertexDrag(e, saved, k);
+                        }}
+                        onDoubleClick={(e) => { e.stopPropagation(); removeCorner(saved, k); }}
+                        onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); removeCorner(saved, k); }}
+                      >
+                        {/* Větší neviditelná plocha, ať se roh dá chytit i prstem. */}
+                        <circle cx={p.x * w} cy={p.y * h} r={15 / zoom} fill="transparent" />
+                        <circle cx={p.x * w} cy={p.y * h} r={9 / zoom} fill="#2563eb" stroke="#ffffff" strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
+                        <title>Roh: tažením posunete, dvojklikem odeberete</title>
+                      </g>
+                    ))}
                   </g>
                 );
               })}
@@ -508,6 +761,12 @@ Průvodce najde stěny, mezery v nich vezme jako dveře a okna a uzavřené ploc
                           </span>
                         </span>
                       </div>
+                      {selected && (
+                        <div className="mt-2.5 pt-2.5 border-t border-white/[0.08] space-y-3">
+                          {openingRows(room, 'doors')}
+                          {openingRows(room, 'wizardWindows')}
+                        </div>
+                      )}
                     </li>
                   );
                 })}
