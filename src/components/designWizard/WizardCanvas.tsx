@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import type { Floor } from '../../hooks/useProjectState';
 import { floorAspectRatio } from '../../lib/designWizard/wizardGenerate';
@@ -6,7 +6,12 @@ import { floorAspectRatio } from '../../lib/designWizard/wizardGenerate';
 /** Šířka kreslicí plochy v jednotkách SVG; výška se dopočítá z poměru stran. */
 export const VIEW_W = 1000;
 
-export interface CanvasDims { w: number; h: number }
+export interface CanvasDims {
+  w: number;
+  h: number;
+  /** Zvětšení výkresu (1 = celý list na šířku); úchyty se jím dělí, aby zůstaly stejně velké. */
+  zoom: number;
+}
 export interface NormPoint { x: number; y: number }
 
 interface Props {
@@ -16,6 +21,11 @@ interface Props {
   onPoint?: (p: NormPoint) => void;
   onMove?: (p: NormPoint | null) => void;
   onDoubleClick?: () => void;
+  /**
+   * Probíhá tažení (roh obrysu, dveře): pohyb a puštění se hlásí odkudkoli z
+   * okna, ne jen nad výkresem. Klepnutí, kterým tažení skončí, se nepředává.
+   */
+  drag?: { onMove: (p: NormPoint) => void; onEnd: () => void } | null;
   /** Kresba přes výkres v jednotkách SVG: x = nx * dims.w, y = ny * dims.h. */
   children?: (dims: CanvasDims) => ReactNode;
 }
@@ -23,10 +33,10 @@ interface Props {
 const ZOOMS = [1, 1.5, 2, 3, 4];
 
 /** Podklad patra s kresbou přes něj a jednoduchým zvětšením. */
-export default function WizardCanvas({ floor, cursor = 'default', onPoint, onMove, onDoubleClick, children }: Props) {
+export default function WizardCanvas({ floor, cursor = 'default', onPoint, onMove, onDoubleClick, drag, children }: Props) {
   const [zoom, setZoom] = useState(1);
   const svgRef = useRef<SVGSVGElement>(null);
-  const dims: CanvasDims = { w: VIEW_W, h: VIEW_W / floorAspectRatio(floor) };
+  const dims: CanvasDims = { w: VIEW_W, h: VIEW_W / floorAspectRatio(floor), zoom };
 
   const toNorm = (e: MouseEvent): NormPoint | null => {
     const rect = svgRef.current?.getBoundingClientRect();
@@ -36,6 +46,36 @@ export default function WizardCanvas({ floor, cursor = 'default', onPoint, onMov
       y: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)),
     };
   };
+
+  const dragRef = useRef(drag);
+  useEffect(() => { dragRef.current = drag; });
+  const swallowClick = useRef(false);
+  const dragging = Boolean(drag);
+  useEffect(() => {
+    if (!dragging) return undefined;
+    const move = (e: PointerEvent) => {
+      const rect = svgRef.current?.getBoundingClientRect();
+      if (!rect || rect.width === 0 || rect.height === 0) return;
+      dragRef.current?.onMove({
+        x: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
+        y: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height)),
+      });
+    };
+    const end = () => {
+      // Po puštění přijde ještě klepnutí; to by vybralo jinou místnost.
+      swallowClick.current = true;
+      window.setTimeout(() => { swallowClick.current = false; }, 80);
+      dragRef.current?.onEnd();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+  }, [dragging]);
 
   const step = (dir: 1 | -1) => {
     const i = ZOOMS.indexOf(zoom);
@@ -61,7 +101,11 @@ export default function WizardCanvas({ floor, cursor = 'default', onPoint, onMov
             preserveAspectRatio="none"
             className="absolute inset-0 w-full h-full"
             style={{ cursor }}
-            onClick={(e) => { const p = toNorm(e); if (p) onPoint?.(p); }}
+            onClick={(e) => {
+              if (swallowClick.current) { swallowClick.current = false; return; }
+              const p = toNorm(e);
+              if (p) onPoint?.(p);
+            }}
             onMouseMove={(e) => onMove?.(toNorm(e))}
             onMouseLeave={() => onMove?.(null)}
             onDoubleClick={onDoubleClick}
