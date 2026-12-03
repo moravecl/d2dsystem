@@ -80,6 +80,17 @@ export interface Room {
   manualExhaustVents?: number;
   bathroomLayout?: BathroomPlacement[];
   labelHidden?: boolean;
+  /**
+   * Pruvodce navrhem: druh mistnosti (RoomKind), uroven standardu jen pro tuto
+   * mistnost, pocet oken a rucne upravene pocty znacek (klic znacky -> kusy).
+   * S `roomType` (normy osvetleni) to nesouvisi.
+   */
+  wizardKind?: string;
+  wizardLevel?: string;
+  windowCount?: number;
+  wizardCounts?: Record<string, number>;
+  /** Okna na stenach mistnosti (stejny zapis jako dvere). */
+  wizardWindows?: RoomDoor[];
   labelOffsetX?: number;
   labelOffsetY?: number;
   labelSize?: number;
@@ -144,6 +155,9 @@ export interface Floor {
   /** Puvodni soubor a stranka PDF, ze ktere podklad vznikl. */
   sourceName?: string;
   sourcePage?: number | null;
+  /** Skutecna sirka listu PDF v mm (po otoceni) a meritka nalezena v textu vykresu. */
+  pageWidthMm?: number;
+  drawingRatios?: number[];
   scale?: FloorScale;
   rooms?: Room[];
   cables?: Cable[];

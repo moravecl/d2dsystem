@@ -15,6 +15,7 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?worker&url';
 import jbig2WasmUrl from 'pdfjs-dist/wasm/jbig2.wasm?url';
 import openjpegWasmUrl from 'pdfjs-dist/wasm/openjpeg.wasm?url';
 import { plural } from './money';
+import { MM_PER_PDF_POINT, findRatiosInText } from './designWizard/drawingScale';
 
 export type FloorRotation = 0 | 90 | 180 | 270;
 
@@ -30,6 +31,10 @@ export interface ImportedFloorPage {
   sourceName: string;
   /** Číslo strany v PDF (od 1), u obrázků null. */
   sourcePage: number | null;
+  /** Skutečná šířka listu PDF v mm po otočení. U obrázků chybí. */
+  pageWidthMm?: number;
+  /** Měřítka nalezená v textu strany (50 = 1 : 50), od nejčastějšího. */
+  drawingRatios?: number[];
 }
 
 export const ACCEPTED_FLOOR_FILE_TYPES = 'image/png,image/jpeg,image/webp,application/pdf';
@@ -387,7 +392,15 @@ export async function imageFileToFloorRaster(
 export interface PdfHandle {
   pageCount: number;
   renderPage(pageNumber: number, longSide: number): Promise<HTMLCanvasElement>;
+  /** Rozměr listu v mm (bez otočení zvoleného při importu) a měřítka z textu strany. */
+  pageInfo(pageNumber: number): Promise<PdfPageInfo>;
   destroy(): Promise<void>;
+}
+
+export interface PdfPageInfo {
+  widthMm: number;
+  heightMm: number;
+  ratios: number[];
 }
 
 type PdfJs = typeof import('pdfjs-dist');
@@ -500,10 +513,31 @@ export async function openPdf(file: File): Promise<PdfHandle> {
     }
   };
 
+  const infoNow = async (pageNumber: number): Promise<PdfPageInfo> => {
+    if (destroyed) throw new Error('Dokument je už zavřený.');
+    const page = await doc.getPage(pageNumber);
+    const base = page.getViewport({ scale: 1 });
+    let ratios: number[] = [];
+    try {
+      const content = await page.getTextContent();
+      const text = content.items.map((item) => ('str' in item ? item.str : '')).join(' ');
+      ratios = findRatiosInText(text);
+    } catch (err) {
+      // Výkres bez textové vrstvy (sken) měřítko v textu nemá; není to chyba.
+      console.warn(`[floorImport] text strany ${pageNumber} se nepodařilo přečíst`, err);
+    }
+    return { widthMm: base.width * MM_PER_PDF_POINT, heightMm: base.height * MM_PER_PDF_POINT, ratios };
+  };
+
   return {
     pageCount: doc.numPages,
     renderPage(pageNumber, longSide) {
       const result = queue.then(() => renderNow(pageNumber, longSide));
+      queue = result.catch(() => undefined);
+      return result;
+    },
+    pageInfo(pageNumber) {
+      const result = queue.then(() => infoNow(pageNumber));
       queue = result.catch(() => undefined);
       return result;
     },

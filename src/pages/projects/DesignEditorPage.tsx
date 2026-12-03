@@ -1,7 +1,7 @@
 import { confirmDialog } from '../../lib/dialogs';
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { Upload, Trash2, RotateCcw, Redo2, Check, Plus, Pencil, X, Copy, DoorOpen, Image as ImageIcon, ArrowLeft, PanelRightOpen, ChevronDown, ChevronUp, Square, Sun, Layers, Printer, History, Loader2, Lock, AlertTriangle, Magnet } from 'lucide-react';
+import { Upload, Trash2, RotateCcw, Redo2, Check, Plus, Pencil, X, Copy, DoorOpen, Image as ImageIcon, ArrowLeft, PanelRightOpen, ChevronDown, ChevronUp, Square, Sun, Layers, Printer, History, Loader2, Lock, AlertTriangle, Magnet, Wand2 } from 'lucide-react';
 import { useDesignVersions } from '../../hooks/useDesignVersions';
 import { useDesignElementTypes } from '../../hooks/useDesignElementTypes';
 import { useProjectDesignElements } from '../../hooks/useProjectDesignElements';
@@ -124,6 +124,8 @@ export default function DesignEditorPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const viewLegacy = searchParams.get('puvodni') === '1';
   const legacyVersionId = viewLegacy ? searchParams.get('verze') : null;
+  /** Odkaz „Přejít do návrháře“ z průvodce: prázdný projekt se do průvodce nevrací. */
+  const skipWizard = searchParams.get('pruvodce') === 'ne';
   const { setConfig } = useHeader();
   const { toast } = useToast();
 
@@ -277,6 +279,11 @@ export default function DesignEditorPage() {
     projectLoadedRef.current = false;
     setProjectLoaded(false);
     const result = await loadProjectById(id, { legacy: viewLegacy });
+    if (result && result.format === 'new' && !result.persisted && !viewLegacy && !skipWizard) {
+      // Projekt bez návrhu začíná průvodcem (podklad, měřítko, zadání, místnosti).
+      navigate(`/projekty/${id}/navrh/pruvodce`, { replace: true });
+      return;
+    }
     if (result) {
       let floorsOrFp = result.floorsOrFp;
       let selectedState = result.selected;
@@ -314,7 +321,7 @@ export default function DesignEditorPage() {
     }
     setProjectLoaded(true);
     projectLoadedRef.current = true;
-  }, [id, viewLegacy, legacyVersionId, loadState]);
+  }, [id, viewLegacy, legacyVersionId, loadState, skipWizard, navigate]);
 
   useEffect(() => {
     if (!id || loadedKeyRef.current === loadKey) return;
@@ -1153,6 +1160,8 @@ export default function DesignEditorPage() {
           imageHeight: page.height,
           sourceName: page.sourceName,
           sourcePage: page.sourcePage,
+          pageWidthMm: page.pageWidthMm,
+          drawingRatios: page.drawingRatios,
         },
       });
     }
@@ -1741,6 +1750,10 @@ export default function DesignEditorPage() {
                 <Magnet className="w-3.5 h-3.5" />
               </button>
               <div className="w-px h-6 bg-white/[0.08]" />
+              <button onClick={() => void leaveTo(`/projekty/${id}/navrh/pruvodce`)} className={`${topButton} text-slate-400 hover:bg-white/[0.04] flex items-center gap-1.5`} title="Průvodce návrhem: podklad, měřítko, zadání, místnosti a jejich vybavení">
+                <Wand2 className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline text-[11px] font-extrabold">Průvodce</span>
+              </button>
               <button onClick={() => openImport()} className={`${topButton} text-slate-400 hover:bg-white/[0.04]`} title="Nahrát půdorys (PDF nebo obrázek)">
                 <Upload className="w-3.5 h-3.5" />
               </button>

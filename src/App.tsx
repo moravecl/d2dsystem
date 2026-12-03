@@ -74,6 +74,7 @@ const CatalogPage = lazyPage(() => import('./pages/CatalogPage'));
 const ExecutionPage = lazyPage(() => import('./pages/ExecutionPage'));
 const SubcontractorsPage = lazyPage(() => import('./pages/subcontractors/SubcontractorsPage'));
 const DesignEditorPage = lazyPage(() => import('./pages/projects/DesignEditorPage'));
+const DesignWizardPage = lazyPage(() => import('./pages/projects/DesignWizardPage'));
 const DesignBoqPage = lazyPage(() => import('./pages/projects/DesignBoqPage'));
 const FvDesignerPage = lazyPage(() => import('./pages/projects/FvDesignerPage'));
 const AdminDashboard = lazyPage(() => import('./pages/admin/AdminDashboard'));
@@ -240,6 +241,7 @@ export default function App() {
               <Route path="/archiv" element={<ArchivePage />} />
               <Route path="/projekty/:id" element={<ProjectDetailPage />} />
               <Route path="/projekty/:id/navrh" element={<DesignEditorPage />} />
+              <Route path="/projekty/:id/navrh/pruvodce" element={<DesignWizardPage />} />
               <Route path="/projekty/:id/prirazeni" element={<DesignBoqPage />} />
               <Route path="/projekty/:id/fv-navrh" element={<FvDesignerPage />} />
               <Route path="/projekty/:id/kamerovy-system" element={<CameraDesignerPage />} />

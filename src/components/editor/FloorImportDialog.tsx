@@ -456,12 +456,22 @@ export default function FloorImportDialog({
         if (!source) throw new Error('Vybraný soubor už není k dispozici.');
 
         let raster: { blob: Blob; width: number; height: number };
+        let pageWidthMm: number | undefined;
+        let drawingRatios: number[] | undefined;
         if (item.page === null) {
           raster = await imageFileToFloorRaster(source.file, item.rotation);
         } else {
           const handle = pdfHandlesRef.current.get(source.id);
           if (!handle) throw new Error(`Soubor „${source.file.name}“ už není otevřený.`);
           raster = await pdfPageToFloorRaster(handle, item.page, item.rotation);
+          try {
+            // Rozměr listu a měřítko z textu: průvodce z nich nastaví měřítko bez klikání.
+            const info = await handle.pageInfo(item.page);
+            pageWidthMm = item.rotation === 90 || item.rotation === 270 ? info.heightMm : info.widthMm;
+            drawingRatios = info.ratios;
+          } catch {
+            // Bez těchto údajů se měřítko zadá ručně dvěma body.
+          }
         }
         if (sessionRef.current !== session) return;
         pages.push({
@@ -471,6 +481,8 @@ export default function FloorImportDialog({
           height: raster.height,
           sourceName: source.file.name,
           sourcePage: item.page,
+          ...(pageWidthMm ? { pageWidthMm } : {}),
+          ...(drawingRatios && drawingRatios.length > 0 ? { drawingRatios } : {}),
         });
       }
     } catch (err) {
