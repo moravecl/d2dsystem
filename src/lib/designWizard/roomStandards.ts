@@ -107,11 +107,22 @@ function plain(text: string): string {
  * Odhadne typ místnosti z jejího názvu ("1.03 Obývací pokoj" → living).
  * Dětský pokoj a pokoj pro hosty mají přednost před obecným "pokoj".
  */
-export function guessRoomKind(name: string | null | undefined): RoomKind | null {
+/**
+ * Typ místnosti podle názvu. V přísném režimu (popisky vyčtené z výkresu) musí
+ * slovo názvu klíčovým slovem začínat, aby "elektrotechnická zařízení" nebyla
+ * technická místnost a "skladba podlahy" sklad.
+ */
+export function guessRoomKind(name: string | null | undefined, strict = false): RoomKind | null {
   const text = plain(name ?? '');
   if (!text) return null;
   // Krátké zkratky se berou jen jako celé slovo, jinak by "tm" chytilo "tmavá komora".
   const words = text.split(/[^a-z0-9]+/).filter(Boolean);
+  if (strict && words.some((w) => w.startsWith('skladb'))) return null;
+  const has = (w: string) => {
+    if (w.length <= 2) return words.includes(w);
+    if (!strict || w.includes(' ')) return text.includes(w);
+    return words.some((word) => word.startsWith(w));
+  };
   const order: RoomKind[] = [
     'kids', 'bathroom', 'wc', 'kitchen', 'dining', 'bedroom', 'office', 'stairs',
     'laundry', 'utility', 'closet', 'pantry', 'garage', 'terrace', 'hall', 'living',
@@ -119,11 +130,9 @@ export function guessRoomKind(name: string | null | undefined): RoomKind | null 
   for (const id of order) {
     const def = ROOM_KINDS.find((k) => k.id === id);
     if (!def) continue;
-    for (const w of def.words) {
-      if (w.length <= 2 ? words.includes(w) : text.includes(w)) return id;
-    }
+    if (def.words.some(has)) return id;
   }
-  if (text.includes('pokoj')) return 'bedroom';
+  if (strict ? words.some((w) => w.startsWith('pokoj')) : text.includes('pokoj')) return 'bedroom';
   return null;
 }
 

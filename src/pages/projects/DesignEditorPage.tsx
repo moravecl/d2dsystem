@@ -1162,6 +1162,7 @@ export default function DesignEditorPage() {
           sourcePage: page.sourcePage,
           pageWidthMm: page.pageWidthMm,
           drawingRatios: page.drawingRatios,
+          roomLabels: page.roomLabels,
         },
       });
     }

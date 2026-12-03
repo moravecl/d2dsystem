@@ -32,6 +32,17 @@ export interface DetectOptions {
   minAreaM2?: number;
   /** Práh tmavosti čáry; bez hodnoty se určí z obrázku. */
   threshold?: number;
+  /**
+   * Jen tlusté čáry výkresu (viz boldLines), ve stejné velikosti jako obrázek.
+   * Když jsou k dispozici, berou se za stěny ony a tenké čáry (kóty, šrafy,
+   * nábytek) místnosti nedělí.
+   */
+  bold?: GrayImage | null;
+  /**
+   * Číst výkres jako tenké čáry, i když v něm tlusté čáry jsou. U výkresu
+   * elektroinstalace bývají tlusté kabely a značky, ne stěny.
+   */
+  forceLines?: boolean;
 }
 
 export interface DetectedRoom {
@@ -61,10 +72,19 @@ export interface DetectedWindow {
   widthPx: number;
 }
 
+/** Mezera ve stěně s nakresleným křídlem dveří. */
+export interface DetectedGap {
+  x: number;
+  y: number;
+  widthPx: number;
+}
+
 export interface DetectResult {
   rooms: DetectedRoom[];
   doors: DetectedDoor[];
   windows: DetectedWindow[];
+  /** Mezery s křídlem dveří, i ty, které žádné dvě místnosti neoddělily (jen u silných stěn). */
+  gaps: DetectedGap[];
   /** 'solid' = stěny kreslené silně, okna jdou poznat; 'lines' = tenké čáry. */
   wallStyle: 'solid' | 'lines';
   width: number;
@@ -132,6 +152,69 @@ export function inkThreshold(img: GrayImage): number {
     if (between > bestVar) { bestVar = between; best = v; }
   }
   return Math.min(200, Math.max(90, best));
+}
+
+/**
+ * Stavební výkres kreslí stěny v řezu tlustou čarou a všechno ostatní (kóty,
+ * šrafy, nábytek) tenkou. Když jsou ve výkresu obě tloušťky zřetelně oddělené,
+ * vrátí obrázek jen s tlustými čarami; jinak null (výkres má jednu tloušťku
+ * čar, nebo plynulou škálu). Počítá se na velkém obrázku, před zmenšením, kde
+ * je rozdíl tlouštěk ještě vidět.
+ */
+export function boldLines(img: GrayImage, threshold = inkThreshold(img)): GrayImage | null {
+  const { width, height, data } = img;
+  const size = width * height;
+  const CAP = 12;
+  // Tloušťka čáry v bodě = kratší z vodorovného a svislého běhu tmavých bodů.
+  const thickness = new Uint8Array(size);
+  for (let y = 0; y < height; y++) {
+    let start = -1;
+    for (let x = 0; x <= width; x++) {
+      const on = x < width && data[y * width + x] < threshold;
+      if (on && start < 0) start = x;
+      if (!on && start >= 0) {
+        const run = Math.min(CAP, x - start);
+        for (let k = start; k < x; k++) thickness[y * width + k] = run;
+        start = -1;
+      }
+    }
+  }
+  for (let x = 0; x < width; x++) {
+    let start = -1;
+    for (let y = 0; y <= height; y++) {
+      const on = y < height && data[y * width + x] < threshold;
+      if (on && start < 0) start = y;
+      if (!on && start >= 0) {
+        const run = Math.min(CAP, y - start);
+        for (let k = start; k < y; k++) {
+          const i = k * width + x;
+          if (run < thickness[i]) thickness[i] = run;
+        }
+        start = -1;
+      }
+    }
+  }
+  const hist = new Float64Array(CAP + 1);
+  let total = 0;
+  for (let i = 0; i < size; i++) if (thickness[i]) { hist[thickness[i]] += 1; total += 1; }
+  if (total === 0) return null;
+  // Hledá se "údolí": tloušťka, která se skoro nevyskytuje, s výraznou
+  // skupinou tenčích čar pod ní a tlustších nad ní.
+  let cut = 0;
+  let cutShare = Infinity;
+  for (let w = 2; w <= 6; w++) {
+    let below = 0; let above = 0; let peakBelow = 0; let peakAbove = 0;
+    for (let v = 1; v < w; v++) { below += hist[v]; peakBelow = Math.max(peakBelow, hist[v]); }
+    for (let v = w + 1; v <= CAP; v++) { above += hist[v]; peakAbove = Math.max(peakAbove, hist[v]); }
+    if (below < total * 0.3 || above < total * 0.15) continue;
+    // Prohlížeč čáry vyhlazuje, takže údolí nebývá hluboké: stačí polovina menšího vrcholu.
+    if (hist[w] > Math.min(peakBelow, peakAbove) * 0.5) continue;
+    if (hist[w] < cutShare) { cutShare = hist[w]; cut = w; }
+  }
+  if (cut === 0) return null;
+  const out = new Uint8Array(size).fill(255);
+  for (let i = 0; i < size; i++) if (thickness[i] >= cut) out[i] = 0;
+  return { data: out, width, height };
 }
 
 /** Vzdálenost (šachovnicová) každého bodu k nejbližšímu bodu masky. */
@@ -304,6 +387,8 @@ interface Band {
   horizontal: boolean;
   /** opening = široký otvor bez kresby; oknem se stane, jen když vede ven. */
   kind: 'door' | 'window' | 'opening';
+  /** U mezery je nakreslené křídlo dveří. */
+  leaf?: boolean;
 }
 
 interface Regions {
@@ -323,6 +408,15 @@ interface Analysis extends Regions {
   radius: number;
   minAreaPx: number;
   maxDoorPx: number;
+  /** O kolik bodů se obrys místnosti zacelí (výklenky od nábytku, značek a popisků). */
+  closePx: number;
+  /** Užší pás není místnost, ale stěna, kótovací řetězec nebo řádek tabulky. */
+  minWidthPx: number;
+  /** Mezery s nakresleným křídlem dveří, i ty, které žádné dvě plochy neoddělily. */
+  doorGaps: Band[];
+  /** Stěny bez zazděných otvorů. */
+  walls: Uint8Array;
+  pxPerM: number;
 }
 
 /** Silné čáry: co zbude, když se z čar odstraní vše tenčí než 2 × r + 1 bodů. */
@@ -428,6 +522,11 @@ function segment(barrier: Uint8Array, width: number, height: number, radius: num
   const toCore = chessDistance(core, width, height, labels);
   for (let i = 0; i < size; i++) if (!core[i] && (toCore[i] > radius || barrier[i])) labels[i] = 0;
 
+  return measure(labels, count, width, height);
+}
+
+/** Plocha, obrys a těžiště každé plochy; plochy u okraje listu jsou venek. */
+function measure(labels: Int32Array, count: number, width: number, height: number): Regions {
   const area = new Int32Array(count + 1);
   const outside = new Uint8Array(count + 1);
   const first = new Int32Array(count + 1).fill(-1);
@@ -462,6 +561,66 @@ function segment(barrier: Uint8Array, width: number, height: number, radius: num
   return { labels, count, area, outside, first, sumX, sumY, box: { minX, maxX, minY, maxY } };
 }
 
+/**
+ * Plochy, které jsou od místnosti oddělené jen tenkou čarou a z větší části
+ * ji mají kolem sebe, do ní patří: výseč otevíraných dveří, postel u stěny,
+ * stůl. Kus stěny kreslené dvěma čarami sousedí s místností nejvýš z poloviny
+ * obvodu, takže zůstane stranou.
+ */
+function mergeAttached(r: Regions, width: number, height: number): Regions {
+  const n = r.count;
+  const { labels } = r;
+  const reach = 3;
+  const perimeter = new Float64Array(n + 1);
+  const shared = new Map<number, number>();
+  const steps = [1, -1, width, -width];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const a = labels[i];
+      if (a === 0) continue;
+      for (let d = 0; d < 4; d++) {
+        // Kolik kroků zbývá k okraji obrázku v daném směru.
+        const room = d === 0 ? width - 1 - x : d === 1 ? x : d === 2 ? height - 1 - y : y;
+        if (room === 0) { perimeter[a] += 1; continue; }
+        if (labels[i + steps[d]] === a) continue;
+        perimeter[a] += 1;
+        for (let k = 1; k <= Math.min(reach, room); k++) {
+          const b = labels[i + steps[d] * k];
+          if (b === 0) continue;
+          if (b !== a) shared.set(a * (n + 1) + b, (shared.get(a * (n + 1) + b) ?? 0) + 1);
+          break;
+        }
+      }
+    }
+  }
+  const best = new Int32Array(n + 1);
+  const bestShare = new Float64Array(n + 1);
+  for (const [key, value] of shared) {
+    const a = Math.floor(key / (n + 1));
+    const b = key % (n + 1);
+    if (value > bestShare[a]) { bestShare[a] = value; best[a] = b; }
+  }
+  const target = new Int32Array(n + 1);
+  for (let l = 1; l <= n; l++) target[l] = l;
+  const find = (l: number): number => { while (target[l] !== l) l = target[l]; return l; };
+  const order = Array.from({ length: n }, (_, k) => k + 1).sort((p, q) => r.area[p] - r.area[q]);
+  let merged = 0;
+  for (const l of order) {
+    const b = best[l];
+    if (b === 0 || r.outside[l] || r.outside[b]) continue;
+    if (r.area[b] < r.area[l] * 2) continue;
+    if (bestShare[l] < perimeter[l] * 0.55) continue;
+    const root = find(b);
+    if (root === l) continue;
+    target[l] = root;
+    merged += 1;
+  }
+  if (merged === 0) return r;
+  for (let i = 0; i < labels.length; i++) if (labels[i] !== 0) labels[i] = find(labels[i]);
+  return measure(labels, n, width, height);
+}
+
 /** Popisek plochy u bodu; když bod padne na čáru, zkusí se kousek dál stejným směrem. -1 = mimo obrázek. */
 function labelNear(
   labels: Int32Array, width: number, height: number, x: number, y: number, dx: number, dy: number, step: number,
@@ -485,6 +644,47 @@ function bandSides(labels: Int32Array, width: number, height: number, b: Band, s
     : [labelNear(labels, width, height, b.x1, cy, -1, 0, step), labelNear(labels, width, height, b.x2 - 1, cy, 1, 0, step)];
 }
 
+/**
+ * Vede od mezery ve stěně do místnosti křídlo dveří? Hledá se tenká čára kolmá
+ * ke stěně, souvislá aspoň na polovinu šířky otvoru, na jedné nebo druhé
+ * straně stěny. Parapet a čáry okna běží podél stěny, oblouk otevírání je
+ * kolmý jen krátce a vynášecí čára kóty je mnohem delší než otvor.
+ */
+function hasDoorLeaf(
+  ink: Uint8Array, walls: Uint8Array, width: number, height: number,
+  x1: number, y1: number, x2: number, y2: number, horizontal: boolean,
+): boolean {
+  const len = horizontal ? x2 - x1 : y2 - y1;
+  const need = Math.max(4, Math.round(len * 0.5));
+  const most = Math.round(len * 1.3);
+  const depth = Math.round(len * 1.7);
+  const thinAt = (x: number, y: number) =>
+    x >= 0 && y >= 0 && x < width && y < height && ink[y * width + x] === 1 && walls[y * width + x] === 0;
+  // u běží podél stěny, v od stěny do místnosti.
+  const from = (horizontal ? x1 : y1) - 2;
+  const to = (horizontal ? x2 : y2) + 2;
+  for (const dir of [-1, 1]) {
+    const edge = dir < 0 ? (horizontal ? y1 : x1) - 1 : (horizontal ? y2 : x2);
+    for (let u = from; u < to; u++) {
+      let run = 0;
+      let gap = 0;
+      for (let k = 0; k <= depth; k++) {
+        const v = edge + dir * k;
+        // Čára může o bod uhnout do strany.
+        const hit = k < depth && (horizontal
+          ? thinAt(u, v) || thinAt(u + 1, v)
+          : thinAt(v, u) || thinAt(v, u + 1));
+        if (hit) { run += 1 + gap; gap = 0; continue; }
+        if (run > 0 && gap < 1 && k < depth) { gap += 1; continue; }
+        if (run >= need && run <= most) return true;
+        run = 0;
+        gap = 0;
+      }
+    }
+  }
+  return false;
+}
+
 function analyse(img: GrayImage, opts: DetectOptions): Analysis {
   const { width, height } = img;
   const size = width * height;
@@ -501,15 +701,25 @@ function analyse(img: GrayImage, opts: DetectOptions): Analysis {
   const { thick, toFree } = thickInk(ink, width, height, thinR);
   let thickCount = 0;
   for (let i = 0; i < size; i++) thickCount += thick[i];
-  const solid = inkCount > 0 && thickCount >= inkCount * 0.3 && thickCount >= size * 0.002;
-  const walls = solid ? thick : new Uint8Array(ink);
-  dropSmallPieces(walls, width, height, 0.6 * ppm, toFree, solid ? Math.max(2, Math.round(0.03 * ppm)) : null);
+  const bold = !opts.forceLines && opts.bold && opts.bold.width === width && opts.bold.height === height ? opts.bold : null;
+  const solid = !opts.forceLines && (bold !== null || (inkCount > 0 && thickCount >= inkCount * 0.3 && thickCount >= size * 0.002));
+  let walls: Uint8Array;
+  if (bold) {
+    // Stěny = tlusté čáry. Tučná písmena popisků jsou drobné kousky a zmizí.
+    walls = new Uint8Array(size);
+    for (let i = 0; i < size; i++) walls[i] = bold.data[i] < 128 ? 1 : 0;
+    dropSmallPieces(walls, width, height, 0.3 * ppm, toFree, null);
+  } else {
+    walls = solid ? thick : new Uint8Array(ink);
+    dropSmallPieces(walls, width, height, 0.6 * ppm, toFree, solid ? Math.max(2, Math.round(0.03 * ppm)) : null);
+  }
 
   // Mezery ve stěnách: dveře a okna.
   const minDoor = Math.max(4, Math.round(0.5 * ppm));
   const maxDoor = Math.max(minDoor + 1, Math.round((opts.maxDoorM ?? 1.2) * ppm));
   const maxGap = solid ? Math.max(maxDoor, Math.round(4 * ppm)) : maxDoor;
-  const maxThick = Math.max(4, Math.round(0.65 * ppm));
+  // Obvodová stěna se zateplením mívá přes 60 cm.
+  const maxThick = Math.max(4, Math.round((solid ? 0.9 : 0.65) * ppm));
   // Stěna z jediné tenké čáry má mezeru vysokou jeden bod.
   const minThick = solid ? 2 : 1;
   const candidates: Band[] = [];
@@ -520,7 +730,14 @@ function analyse(img: GrayImage, opts: DetectOptions): Analysis {
       for (let y = y1; y < y2; y++) for (let x = x1; x < x2; x++) if (ink[y * width + x] && !walls[y * width + x]) thin += 1;
     }
     const share = thin / Math.max(1, (x2 - x1) * (y2 - y1));
-    if (solid && share >= 0.08) candidates.push({ x1, y1, x2, y2, horizontal, kind: 'window' });
+    // Kresba v mezeře znamená okno, ale i dveře kreslené s prahem. Dveře mají
+    // navíc křídlo: tenkou čáru kolmo ke stěně, dlouhou jako otvor. Hledá se
+    // jen v příčkách; u silné obvodové stěny by ho napodobily vynášecí čáry kót.
+    const wallThick = horizontal ? y2 - y1 : x2 - x1;
+    const leaf = solid && share >= 0.08 && len <= maxDoor && wallThick <= 0.3 * ppm
+      && hasDoorLeaf(ink, walls, width, height, x1, y1, x2, y2, horizontal);
+    if (solid && share >= 0.08 && !leaf) candidates.push({ x1, y1, x2, y2, horizontal, kind: 'window' });
+    else if (leaf) candidates.push({ x1, y1, x2, y2, horizontal, kind: 'door', leaf: true });
     else if (len <= maxDoor) candidates.push({ x1, y1, x2, y2, horizontal, kind: 'door' });
     else if (solid) candidates.push({ x1, y1, x2, y2, horizontal, kind: 'opening' });
   };
@@ -544,32 +761,86 @@ function analyse(img: GrayImage, opts: DetectOptions): Analysis {
   // různé plochy; mezera se stejnou plochou z obou stran (např. mezi stěnou a
   // nábytkem) je planá a ve druhém průchodu se vynechá, aby v obrysu místnosti
   // nezůstal zářez.
-  const draft = build(candidates);
-  // Široký otvor bez kresby (okno, jehož tenké čáry se ztratily, nebo prosklená
-  // stěna) se zazdí jen v obvodové stěně. Mezi dvěma místnostmi je to volný
-  // průchod a místnosti zůstanou spojené.
-  const isOutside = (l: number) => l === -1 || (l > 0 && draft.outside[l] === 1);
-  const bands: Band[] = [];
-  for (const b of candidates) {
-    const [one, two] = bandSides(draft.labels, width, height, b, radius + 2);
-    if (one === 0 || two === 0 || one === two) continue;
-    if (b.kind !== 'opening') bands.push(b);
-    else if (isOutside(one) !== isOutside(two)) bands.push({ ...b, kind: 'window' });
+  // Planá mezera může v prvním průchodu rozdělit místnost a tím "potvrdit"
+  // jinou planou mezeru, proto se vyřazuje opakovaně, dokud se něco mění.
+  let built = build(candidates);
+  let bands: Band[] = candidates;
+  for (let round = 0; round < 6; round++) {
+    const isOutside = (l: number) => l === -1 || (l > 0 && built.outside[l] === 1);
+    const kept: Band[] = [];
+    for (const b of bands) {
+      const [one, two] = bandSides(built.labels, width, height, b, radius + 2);
+      if (one === 0 || two === 0 || one === two) continue;
+      // Otvor širší než dveře (okno, prosklená stěna) se zazdí jen v obvodové
+      // stěně. Mezi dvěma místnostmi je to volný průchod, nebo vůbec žádný otvor:
+      // úzká místnost mezi dvěma protilehlými stěnami vypadá jako "mezera" s
+      // kresbou uvnitř. Místnosti zůstanou spojené.
+      const length = b.horizontal ? b.x2 - b.x1 : b.y2 - b.y1;
+      if ((b.kind === 'opening' || length > maxDoor) && isOutside(one) === isOutside(two)) continue;
+      kept.push(b);
+    }
+    if (kept.length === bands.length) break;
+    bands = kept;
+    built = build(bands);
   }
-  const regions = bands.length === candidates.length ? draft : build(bands);
+  bands = bands.map((b) => (b.kind === 'opening' ? { ...b, kind: 'window' as const } : b));
+  const regions = solid ? built : mergeAttached(built, width, height);
 
   const minAreaPx = (opts.minAreaM2 ?? 1.2) * ppm * ppm;
-  return { ...regions, bands, solid, radius, minAreaPx, maxDoorPx: maxDoor };
+  const closePx = solid ? radius : Math.max(radius, Math.round(0.3 * ppm));
+  const minWidthPx = 0.7 * ppm;
+  const doorGaps = candidates.filter((b) => b.leaf);
+  return { ...regions, bands, solid, radius, minAreaPx, maxDoorPx: maxDoor, closePx, minWidthPx, doorGaps, walls, pxPerM: ppm };
 }
 
 function roomFromLabel(a: Analysis, label: number, width: number, height: number): DetectedRoom | null {
-  const outline = traceOutline(a.labels, width, height, label, a.first[label]);
-  const simple = simplifyPolygon(outline, Math.max(2, a.radius * 0.75));
+  // Výřez kolem místnosti s okrajem, aby se zacelení nedotklo hrany výřezu.
+  const c = a.closePx;
+  const pad = c + 2;
+  const x0 = Math.max(0, a.box.minX[label] - pad);
+  const y0 = Math.max(0, a.box.minY[label] - pad);
+  const x1 = Math.min(width - 1, a.box.maxX[label] + pad);
+  const y1 = Math.min(height - 1, a.box.maxY[label] + pad);
+  const w = x1 - x0 + 1 + 2;
+  const h = y1 - y0 + 1 + 2;
+  const mask = new Uint8Array(w * h);
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) if (a.labels[y * width + x] === label) mask[(y - y0 + 1) * w + (x - x0 + 1)] = 1;
+  }
+  // Zacelení: plocha se o c bodů rozšíří a zase zúží. Úzké výklenky (skříň,
+  // linka, značka na stěně, čára dveří) tím zmizí, rohy a stěny zůstanou.
+  const toMask = chessDistance(mask, w, h);
+  const open = new Uint8Array(w * h);
+  for (let i = 0; i < open.length; i++) open[i] = toMask[i] > c ? 1 : 0;
+  const toOpen = chessDistance(open, w, h);
+  const closed = new Int32Array(w * h);
+  let area = 0;
+  let sumX = 0;
+  let sumY = 0;
+  let start = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      // Hrana výřezu je vždy mimo místnost.
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) continue;
+      if (!mask[i] && toOpen[i] <= c) continue;
+      closed[i] = 1;
+      area += 1;
+      sumX += x;
+      sumY += y;
+      if (start < 0) start = i;
+    }
+  }
+  if (start < 0) return null;
+  const outline = traceOutline(closed, w, h, 1, start);
+  const simple = simplifyPolygon(outline, Math.max(2, a.radius));
   if (simple.length < 3) return null;
+  const ox = x0 - 1;
+  const oy = y0 - 1;
   return {
-    points: simple.map((p) => ({ x: p.x / width, y: p.y / height })),
-    areaPx: a.area[label],
-    center: { x: (a.sumX[label] / a.area[label] + 0.5) / width, y: (a.sumY[label] / a.area[label] + 0.5) / height },
+    points: simple.map((p) => ({ x: (p.x + ox) / width, y: (p.y + oy) / height })),
+    areaPx: area,
+    center: { x: (sumX / area + ox + 0.5) / width, y: (sumY / area + oy + 0.5) / height },
   };
 }
 
@@ -590,7 +861,8 @@ function enclosingLabel(a: Analysis, width: number, height: number, l: number): 
     labelNear(a.labels, width, height, cx, a.box.maxY[l], 0, 1, 1.5),
   ];
   for (const candidate of around) {
-    if (candidate <= 0 || candidate === l) continue;
+    // Venek místnost neobklopuje: přístavek nebo garáž vyčnívající z domu není nábytek.
+    if (candidate <= 0 || candidate === l || a.outside[candidate]) continue;
     if (around.filter((v) => v === candidate).length >= 3 && a.area[candidate] > a.area[l] * 2) return candidate;
   }
   return 0;
@@ -607,6 +879,8 @@ export function detectRooms(img: GrayImage, opts: DetectOptions): DetectResult {
   for (let l = 1; l <= a.count; l++) {
     if (a.outside[l]) { roomIndex[l] = -1; continue; }
     if (a.area[l] < a.minAreaPx) continue;
+    const longSide = Math.max(a.box.maxX[l] - a.box.minX[l], a.box.maxY[l] - a.box.minY[l]) + 1;
+    if (a.area[l] / longSide < a.minWidthPx) continue;
     if (enclosingLabel(a, width, height, l) !== 0) continue;
     const room = roomFromLabel(a, l, width, height);
     if (!room) continue;
@@ -631,7 +905,11 @@ export function detectRooms(img: GrayImage, opts: DetectOptions): DetectResult {
     const x = ((b.x1 + b.x2 - 1) / 2 + 0.5) / width;
     const y = ((b.y1 + b.y2 - 1) / 2 + 0.5) / height;
     const widthPx = b.horizontal ? b.x2 - b.x1 : b.y2 - b.y1;
-    if (b.kind === 'window' && other === -1) {
+    // Otvor bez křídla v silné obvodové stěně je spíš okno než vchod: oken je
+    // v domě mnohem víc a bývají stejně široká jako dveře.
+    const wallPx = b.horizontal ? b.y2 - b.y1 : b.x2 - b.x1;
+    const thickWall = a.solid && !b.leaf && wallPx > 0.3 * a.pxPerM;
+    if ((b.kind === 'window' || thickWall) && other === -1) {
       const same = windows.find((w) => w.room === inside && near(w, { x, y }));
       if (same) same.widthPx = Math.max(same.widthPx, widthPx);
       else windows.push({ room: inside, x, y, widthPx });
@@ -643,25 +921,161 @@ export function detectRooms(img: GrayImage, opts: DetectOptions): DetectResult {
     }
   }
 
-  return { rooms, doors, windows, wallStyle: a.solid ? 'solid' : 'lines', width, height };
+  const gaps = a.doorGaps.map((b) => ({
+    x: ((b.x1 + b.x2 - 1) / 2 + 0.5) / width,
+    y: ((b.y1 + b.y2 - 1) / 2 + 0.5) / height,
+    widthPx: b.horizontal ? b.x2 - b.x1 : b.y2 - b.y1,
+  }));
+  return { rooms, doors, windows, gaps, wallStyle: a.solid ? 'solid' : 'lines', width, height };
+}
+
+/** Plocha v bodě; když bod leží na čáře nebo popisku, vezme se nejbližší plocha v okolí. */
+function labelAround(labels: Int32Array, width: number, height: number, px: number, py: number, reach: number): number {
+  for (let r = 0; r <= reach; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const x = px + dx;
+        const y = py + dy;
+        if (x < 0 || y < 0 || x >= width || y >= height) continue;
+        const l = labels[y * width + x];
+        if (l !== 0) return l;
+      }
+    }
+  }
+  return 0;
 }
 
 /**
- * Místnost kolem bodu, na který uživatel klepl. Když se napoprvé nenajde,
- * zkusí se s širšími dveřmi (místnost mohla "vytéct" velkým otvorem).
+ * Místnosti kolem zadaných bodů (popisky z výkresu, klepnutí uživatele). Když
+ * se některá napoprvé nenajde, zkusí se s širšími dveřmi (místnost mohla
+ * "vytéct" velkým otvorem). Výkres se rozebírá jen jednou pro každou šířku
+ * dveří, ne pro každý bod zvlášť. Dva body ve stejné ploše vrátí jednu
+ * místnost: druhý dostane null.
  */
-export function detectRoomAt(img: GrayImage, point: Pt, opts: DetectOptions): DetectedRoom | null {
+export function detectRoomsAt(img: GrayImage, points: Pt[], opts: DetectOptions): (DetectedRoom | null)[] {
   const { width, height } = img;
-  const px = Math.min(width - 1, Math.max(0, Math.floor(point.x * width)));
-  const py = Math.min(height - 1, Math.max(0, Math.floor(point.y * height)));
+  const found: (DetectedRoom | null)[] = points.map(() => null);
+  let left = points.map((_, i) => i);
   const base = opts.maxDoorM ?? 1.2;
   for (const maxDoorM of [base, base * 1.6, base * 2.4]) {
+    if (left.length === 0) break;
     const a = analyse(img, { ...opts, maxDoorM });
-    const label = a.labels[py * width + px];
-    if (label === 0 || a.outside[label]) continue;
-    if (a.area[label] < a.minAreaPx / 4) continue;
-    const room = roomFromLabel(a, label, width, height);
-    if (room) return room;
+    const used = new Set<number>();
+    const still: number[] = [];
+    for (const i of left) {
+      const px = Math.min(width - 1, Math.max(0, Math.floor(points[i].x * width)));
+      const py = Math.min(height - 1, Math.max(0, Math.floor(points[i].y * height)));
+      const label = labelAround(a.labels, width, height, px, py, Math.round(a.minWidthPx / 2));
+      if (label === 0 || a.outside[label] || a.area[label] < a.minAreaPx / 4) { still.push(i); continue; }
+      // Plocha už patří jinému bodu z téhož průchodu.
+      if (used.has(label)) continue;
+      const room = roomFromLabel(a, label, width, height);
+      if (!room) { still.push(i); continue; }
+      used.add(label);
+      found[i] = room;
+    }
+    left = still;
   }
-  return null;
+  return found;
+}
+
+/** Místnost kolem bodu, na který uživatel klepl. */
+export function detectRoomAt(img: GrayImage, point: Pt, opts: DetectOptions): DetectedRoom | null {
+  return detectRoomsAt(img, [point], opts)[0];
+}
+
+/**
+ * Poslední pokus o místnost, která má ve výkresu popisek, ale "vytéká"
+ * otvorem, který se nepodařilo zazdít (dveře přes celou šířku chodby, široký
+ * průchod). Volný prostor se zúží tak, aby se otvory do dané šířky samy
+ * zavřely, a kolem bodu se vezme, co zbylo. Zkouší se několik šířek; když je
+ * u popisku plocha, vyhraje ta, která jí vyjde nejblíž, a výsledek mimo
+ * rozumnou odchylku se zahodí. Plocha, která by spolkla některý z bodů
+ * `avoid` (středy už nalezených místností), se nebere. Jen pro výkresy se
+ * silnými stěnami: u tenkých čar by zúžení zastavil i nábytek.
+ */
+export function squeezeRoomsAt(
+  img: GrayImage, points: Pt[], opts: DetectOptions,
+  expectM2: (number | null | undefined)[] = [], avoid: Pt[] = [],
+): (DetectedRoom | null)[] {
+  const { width, height } = img;
+  const found: (DetectedRoom | null)[] = points.map(() => null);
+  if (points.length === 0) return found;
+  const a = analyse(img, opts);
+  if (!a.solid) return found;
+  const size = width * height;
+  const barrier = new Uint8Array(a.walls);
+  for (const b of a.bands) {
+    for (let y = b.y1; y < b.y2; y++) for (let x = b.x1; x < b.x2; x++) barrier[y * width + x] = 1;
+  }
+  const toWall = chessDistance(barrier, width, height);
+  const ppm = a.pxPerM;
+  const maxAreaPx = 80 * ppm * ppm;
+  const queue = new Int32Array(size);
+  const pixelOf = (p: Pt) =>
+    Math.min(height - 1, Math.max(0, Math.floor(p.y * height))) * width + Math.min(width - 1, Math.max(0, Math.floor(p.x * width)));
+
+  points.forEach((point, index) => {
+    const px = pixelOf(point) % width;
+    const py = (pixelOf(point) - px) / width;
+    const expect = expectM2[index] ?? null;
+    let best: DetectedRoom | null = null;
+    let bestError = Infinity;
+    for (const meters of [0.3, 0.4, 0.5, 0.6]) {
+      const r = Math.max(2, Math.round(meters * ppm));
+      // Nejbližší bod, který zúžení přežil.
+      let start = -1;
+      const reach = r + Math.round(0.3 * ppm);
+      for (let d = 0; d <= reach && start < 0; d++) {
+        for (let dy = -d; dy <= d && start < 0; dy++) {
+          for (let dx = -d; dx <= d; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue;
+            const x = px + dx;
+            const y = py + dy;
+            if (x < 0 || y < 0 || x >= width || y >= height) continue;
+            if (toWall[y * width + x] > r) { start = y * width + x; break; }
+          }
+        }
+      }
+      if (start < 0) continue;
+      const core = new Uint8Array(size);
+      let head = 0;
+      let tail = 0;
+      queue[tail++] = start;
+      core[start] = 1;
+      let leak = false;
+      while (head < tail) {
+        const i = queue[head++];
+        const x = i % width;
+        const y = (i - x) / width;
+        if (x === 0 || y === 0 || x === width - 1 || y === height - 1 || tail > maxAreaPx) { leak = true; break; }
+        for (const j of [i - 1, i + 1, i - width, i + width]) {
+          if (core[j] || toWall[j] <= r) continue;
+          core[j] = 1;
+          queue[tail++] = j;
+        }
+      }
+      if (leak) continue;
+      // Zúžená plocha se vrátí ke stěnám.
+      const toCore = chessDistance(core, width, height);
+      const labels = new Int32Array(size);
+      for (let i = 0; i < size; i++) if (!barrier[i] && toCore[i] <= r) labels[i] = 1;
+      if (avoid.some((p) => labels[pixelOf(p)] === 1)) continue;
+      const regions = measure(labels, 1, width, height);
+      if (regions.area[1] < ppm * ppm) continue;
+      const room = roomFromLabel({ ...a, ...regions }, 1, width, height);
+      if (!room) continue;
+      const m2 = room.areaPx / ppm / ppm;
+      if (expect && expect > 0) {
+        const error = Math.abs(m2 / expect - 1);
+        if (error < bestError && error <= 0.3) { best = room; bestError = error; }
+      } else if (!best) {
+        best = room;
+        break;
+      }
+    }
+    found[index] = best;
+  });
+  return found;
 }

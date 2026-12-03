@@ -181,6 +181,7 @@ export default function DesignWizardPage() {
           sourcePage: page.sourcePage,
           pageWidthMm: page.pageWidthMm,
           drawingRatios: page.drawingRatios,
+          roomLabels: page.roomLabels,
         },
       });
     }

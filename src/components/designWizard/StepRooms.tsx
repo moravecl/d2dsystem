@@ -5,7 +5,11 @@ import { findClosestWall, pointInPolygon, polygonCentroid } from '../../componen
 import { confirmDialog } from '../../lib/dialogs';
 import { plural } from '../../lib/money';
 import { drawingWidthM } from '../../lib/designWizard/drawingScale';
-import { detectRoomAt, detectRooms, shrinkKeepingInk, toGray, type GrayImage } from '../../lib/designWizard/roomDetect';
+import { detectRoomAt, toGray } from '../../lib/designWizard/roomDetect';
+import type { RoomLabel } from '../../lib/designWizard/roomLabels';
+import {
+  detectSizes, labelInside, prepareDetectImages, readRooms, uniqueRoomNames, type DetectImages,
+} from '../../lib/designWizard/roomRead';
 import { ROOM_KINDS, guessRoomKind, isRoomKind, roomKindName, type RoomKind } from '../../lib/designWizard/roomStandards';
 import { floorAspectRatio, roomAreaM2 } from '../../lib/designWizard/wizardGenerate';
 import WizardCanvas, { type NormPoint } from './WizardCanvas';
@@ -19,8 +23,6 @@ interface Props {
 
 type Mode = 'select' | 'fill' | 'draw' | 'door' | 'window';
 
-/** Delší strana obrázku, na kterém se místnosti hledají. */
-const DETECT_LONG_SIDE = 1400;
 /** Bez měřítka se počítá, jako by výkres měřil na šířku 20 m. */
 const FALLBACK_WIDTH_M = 20;
 
@@ -34,17 +36,13 @@ const GAPS = [
 
 const AUTO_NAME = /^Místnost \d+$/;
 
-function loadGray(src: string): Promise<GrayImage> {
+function loadImages(src: string): Promise<DetectImages> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
-      const long = Math.max(img.naturalWidth, img.naturalHeight);
-      const ratio = Math.min(1, DETECT_LONG_SIDE / long);
       // Velký výkres se nejdřív vykreslí ve dvoj- až trojnásobku a zmenší se
-      // tak, aby tenké čáry nezmizely.
-      const factor = Math.max(1, Math.min(3, Math.floor(long / DETECT_LONG_SIDE)));
-      const width = Math.max(1, Math.round(img.naturalWidth * ratio)) * factor;
-      const height = Math.max(1, Math.round(img.naturalHeight * ratio)) * factor;
+      // tak, aby tenké čáry nezmizely; na velkém se také pozná tloušťka čar.
+      const { width, height, factor } = detectSizes(img.naturalWidth, img.naturalHeight);
       const canvas = document.createElement('canvas');
       canvas.width = width;
       canvas.height = height;
@@ -53,7 +51,7 @@ function loadGray(src: string): Promise<GrayImage> {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, width, height);
       ctx.drawImage(img, 0, 0, width, height);
-      resolve(shrinkKeepingInk(toGray(ctx.getImageData(0, 0, width, height).data, width, height), factor));
+      resolve(prepareDetectImages(toGray(ctx.getImageData(0, 0, width, height).data, width, height), factor));
       canvas.width = 0;
       canvas.height = 0;
     };
@@ -80,7 +78,10 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
   const [hover, setHover] = useState<NormPoint | null>(null);
   const [gapId, setGapId] = useState('m');
   const [busy, setBusy] = useState(false);
-  const grayRef = useRef<{ key: string; gray: Promise<GrayImage> } | null>(null);
+  const imagesRef = useRef<{ key: string; images: Promise<DetectImages> } | null>(null);
+  // Jak se výkres osvědčilo číst při posledním automatickém hledání (pro klepnutí do místnosti).
+  const linesRef = useRef<{ floorId: string; forceLines: boolean } | null>(null);
+  const labels = useMemo(() => (floor.roomLabels ?? []) as RoomLabel[], [floor.roomLabels]);
 
   useEffect(() => { setMode('select'); setSelectedId(null); setDraft([]); }, [floor.id]);
 
@@ -94,17 +95,17 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const getGray = (): Promise<GrayImage> => {
+  const getImages = (): Promise<DetectImages> => {
     const key = `${floor.id}|${floor.imagePath ?? ''}`;
-    if (grayRef.current?.key !== key) {
-      grayRef.current = { key, gray: loadGray(floor.floorplanImg ?? '') };
+    if (imagesRef.current?.key !== key) {
+      imagesRef.current = { key, images: loadImages(floor.floorplanImg ?? '') };
     }
-    return grayRef.current.gray;
+    return imagesRef.current.images;
   };
 
-  const detectOptions = (gray: GrayImage) => {
+  const detectOptions = (images: DetectImages) => {
     const gap = GAPS.find((g) => g.id === gapId) ?? GAPS[1];
-    return { pxPerM: gray.width / (widthM ?? FALLBACK_WIDTH_M), maxDoorM: gap.meters };
+    return { pxPerM: images.gray.width / (widthM ?? FALLBACK_WIDTH_M), maxDoorM: gap.meters };
   };
 
   /** Otvor nalezený ve výkresu převede na dveře nebo okno na nejbližší stěně místnosti. */
@@ -124,24 +125,28 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
     }))) return;
     setBusy(true);
     try {
-      const gray = await getGray();
+      const images = await getImages();
       // Výpočet chvíli trvá; nejdřív se musí stihnout vykreslit "Hledám…".
       await new Promise((resolve) => setTimeout(resolve, 30));
-      const opts = detectOptions(gray);
-      const result = detectRooms(gray, opts);
+      const opts = detectOptions(images);
+      const result = readRooms(images, { ...opts, labels });
+      linesRef.current = { floorId: floor.id, forceLines: result.forceLines };
       const order = result.rooms
         .map((room, index) => ({ room, index }))
         .sort((p, q) => Math.round(p.room.center.y * 8) - Math.round(q.room.center.y * 8) || p.room.center.x - q.room.center.x);
+      const names = uniqueRoomNames(order.map(({ room }) => room.name));
       const byIndex = new Map<number, Room>();
       order.forEach(({ room, index }, i) => {
         byIndex.set(index, {
-          id: crypto.randomUUID(), name: `Místnost ${i + 1}`, points: room.points, doors: [],
-          // U výkresu s tenkými stěnami se okna poznat nedají; počet se pak odhadne podle typu.
-          ...(result.wallStyle === 'solid' ? { wizardWindows: [] } : {}),
+          id: crypto.randomUUID(), name: names[i], points: room.points, doors: [],
+          ...(room.kind ? { wizardKind: room.kind } : {}),
+          // Okna jdou poznat jen u výkresu se silnými stěnami a u místnosti nalezené
+          // v prvním průchodu; jinak se počet odhadne podle typu.
+          ...(result.wallStyle === 'solid' && !room.seeded ? { wizardWindows: [] } : {}),
         });
       });
       for (const door of result.doors) {
-        for (const idx of [door.a, door.b]) {
+        for (const idx of door.rooms) {
           const room = byIndex.get(idx);
           if (!room) continue;
           const made = openingFor(room, door, opts.pxPerM);
@@ -165,7 +170,12 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
         const windowNote = result.wallStyle === 'solid'
           ? `, ${plural(result.windows.length, 'okno', 'okna', 'oken')}`
           : '. Okna se z tohoto výkresu poznat nedají, doplňte je nástrojem Okno nebo počtem v seznamu místností';
-        notify(`Nalezeno: ${plural(found.length, 'místnost', 'místnosti', 'místností')}, ${plural(doorCount, 'dveře', 'dveře', 'dveří')}${windowNote}. Zkontrolujte je a doplňte typy.`, 'success');
+        const nameNote = result.named > 0 ? ` Názvy a typy jsou u ${result.named} z nich převzaté z popisků ve výkresu.` : '';
+        const lost = [...new Set(result.missing.map((l) => l.name))];
+        const lostNote = lost.length > 0
+          ? ` Podle popisků ještě chybí: ${lost.slice(0, 6).join(', ')}${lost.length > 6 ? ' a další' : ''}. Doplňte je klepnutím do místnosti nebo obrysem.`
+          : '';
+        notify(`Nalezeno: ${plural(found.length, 'místnost', 'místnosti', 'místností')}, ${plural(doorCount, 'dveře', 'dveře', 'dveří')}${windowNote}.${nameNote}${lostNote} Zkontrolujte je${result.named < found.length ? ' a doplňte typy' : ''}.`, lost.length > 0 ? 'info' : 'success');
       }
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Místnosti se nepodařilo najít.', 'error');
@@ -175,7 +185,14 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
   };
 
   const addRoom = (points: NormPoint[]) => {
-    const room: Room = { id: crypto.randomUUID(), name: nextRoomName(rooms), points, doors: [] };
+    // Leží uvnitř popisek z výkresu? Místnost po něm dostane název a typ.
+    const label = labelInside(points, labels);
+    const taken = label && rooms.some((r) => r.name === label.name);
+    const kind = label ? label.kind ?? guessRoomKind(label.name) : null;
+    const room: Room = {
+      id: crypto.randomUUID(), name: label && !taken ? label.name : nextRoomName(rooms), points, doors: [],
+      ...(kind ? { wizardKind: kind } : {}),
+    };
     onRooms([...rooms, room]);
     setSelectedId(room.id);
   };
@@ -223,8 +240,9 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
     if (busy) return;
     setBusy(true);
     try {
-      const gray = await getGray();
-      const found = detectRoomAt(gray, p, detectOptions(gray));
+      const images = await getImages();
+      const forceLines = linesRef.current?.floorId === floor.id && linesRef.current.forceLines;
+      const found = detectRoomAt(images.gray, p, { ...detectOptions(images), bold: images.bold, forceLines });
       if (found) addRoom(found.points);
       else notify('Tady se uzavřenou místnost najít nepodařilo. Nakreslete ji ručním obrysem.', 'info');
     } catch (err) {
@@ -399,7 +417,7 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
         <div className={card}>
           <p className="text-sm font-extrabold text-white">Najít místnosti automaticky</p>
           <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-Průvodce najde stěny, mezery v nich vezme jako dveře a okna a uzavřené plochy označí jako místnosti. U čistého výkresu to vyjde hned, u skenu nebo výkresu se šikmými stěnami bude potřeba pár oprav.
+Průvodce najde stěny, mezery v nich vezme jako dveře a okna a uzavřené plochy označí jako místnosti. {labels.length > 0 ? `Výkres obsahuje popisky místností (${labels.length}); podle nich místnosti rovnou pojmenuje a určí jejich typ. ` : ''}U čistého výkresu to vyjde hned, u hustého stavebního výkresu nebo skenu bude potřeba pár oprav.
           </p>
           <label className="block mt-3">
             <span className={fieldLabel}>Nejširší dveře ve výkresu</span>

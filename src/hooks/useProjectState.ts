@@ -158,6 +158,8 @@ export interface Floor {
   /** Skutecna sirka listu PDF v mm (po otoceni) a meritka nalezena v textu vykresu. */
   pageWidthMm?: number;
   drawingRatios?: number[];
+  /** Popisky místností vyčtené z textu PDF při nahrání (poloha 0..1, název, typ). */
+  roomLabels?: { x: number; y: number; name: string; kind: string | null; code?: string; areaM2?: number }[];
   scale?: FloorScale;
   rooms?: Room[];
   cables?: Cable[];
