@@ -192,13 +192,13 @@ export function pointInOutline(points: { x: number; y: number }[], x: number, y:
 
 /** Která místnost má před kterou přednost, když jich v jedné ploše leží víc. */
 const KIND_PRIORITY: RoomKind[] = [
-  'living', 'kitchen', 'dining', 'bedroom', 'kids', 'office', 'bathroom', 'wc', 'garage',
-  'utility', 'laundry', 'closet', 'pantry', 'hall', 'stairs', 'terrace', 'other',
+  'living', 'kitchen', 'dining', 'bedroom', 'kids', 'office', 'bathroom', 'garage',
+  'hall', 'stairs', 'wc', 'utility', 'laundry', 'closet', 'pantry', 'terrace', 'other',
 ];
 
 export interface LabelledRooms<T> {
   /** Místnosti, které do domu patří, s názvem a typem z popisků. */
-  rooms: { room: T; name: string | null; kind: RoomKind | null; areaM2: number | null }[];
+  rooms: { room: T; name: string | null; kind: RoomKind | null; areaM2: number | null; labels: number }[];
   /** Popisky, které neleží v žádné nalezené místnosti. */
   missing: RoomLabel[];
 }
@@ -234,7 +234,7 @@ export interface LabelOptions {
 export function labelRooms<T extends { points: { x: number; y: number }[]; center: { x: number; y: number } }>(
   rooms: T[], labels: RoomLabel[], opts: LabelOptions,
 ): LabelledRooms<T> {
-  const plain = () => rooms.map((room) => ({ room, name: null, kind: null, areaM2: null }));
+  const plain = () => rooms.map((room) => ({ room, name: null, kind: null, areaM2: null, labels: 0 }));
   if (labels.length === 0) return { rooms: plain(), missing: [] };
   const aspect = opts.aspectRatio > 0 ? opts.aspectRatio : 1;
   // Popisek těsně vedle obrysu (ve výseči dveří, na čáře) patří nejbližší místnosti.
@@ -279,7 +279,7 @@ export function labelRooms<T extends { points: { x: number; y: number }[]; cente
     if (!keep[r]) return;
     const mine = [...labelled[r]].sort((a, b) =>
       KIND_PRIORITY.indexOf(a.kind ?? 'other') - KIND_PRIORITY.indexOf(b.kind ?? 'other'));
-    if (mine.length === 0) { out.push({ room, name: null, kind: null, areaM2: null }); return; }
+    if (mine.length === 0) { out.push({ room, name: null, kind: null, areaM2: null, labels: 0 }); return; }
     const names = [...new Set(mine.map((l) => l.name))];
     const areas = mine.map((l) => l.areaM2).filter((v): v is number => typeof v === 'number');
     out.push({
@@ -287,6 +287,7 @@ export function labelRooms<T extends { points: { x: number; y: number }[]; cente
       name: names.slice(0, 2).join(' + '),
       kind: mine[0].kind,
       areaM2: areas.length > 0 ? areas.reduce((sum, v) => sum + v, 0) : null,
+      labels: mine.length,
     });
   });
   return { rooms: out, missing };

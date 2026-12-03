@@ -5,7 +5,7 @@ import { findClosestWall, pointInPolygon, polygonCentroid } from '../../componen
 import { confirmDialog } from '../../lib/dialogs';
 import { plural } from '../../lib/money';
 import { drawingWidthM } from '../../lib/designWizard/drawingScale';
-import { detectRoomAt, toGray } from '../../lib/designWizard/roomDetect';
+import { detectRoomAt, toGray, type GrayImage } from '../../lib/designWizard/roomDetect';
 import type { RoomLabel } from '../../lib/designWizard/roomLabels';
 import {
   detectSizes, labelInside, prepareDetectImages, readRooms, uniqueRoomNames, type DetectImages,
@@ -80,7 +80,7 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
   const [busy, setBusy] = useState(false);
   const imagesRef = useRef<{ key: string; images: Promise<DetectImages> } | null>(null);
   // Jak se výkres osvědčilo číst při posledním automatickém hledání (pro klepnutí do místnosti).
-  const linesRef = useRef<{ floorId: string; forceLines: boolean } | null>(null);
+  const linesRef = useRef<{ floorId: string; forceLines: boolean; walls: GrayImage | null } | null>(null);
   const labels = useMemo(() => (floor.roomLabels ?? []) as RoomLabel[], [floor.roomLabels]);
 
   useEffect(() => { setMode('select'); setSelectedId(null); setDraft([]); }, [floor.id]);
@@ -130,7 +130,7 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
       await new Promise((resolve) => setTimeout(resolve, 30));
       const opts = detectOptions(images);
       const result = readRooms(images, { ...opts, labels });
-      linesRef.current = { floorId: floor.id, forceLines: result.forceLines };
+      linesRef.current = { floorId: floor.id, forceLines: result.forceLines, walls: result.walls };
       const order = result.rooms
         .map((room, index) => ({ room, index }))
         .sort((p, q) => Math.round(p.room.center.y * 8) - Math.round(q.room.center.y * 8) || p.room.center.x - q.room.center.x);
@@ -241,8 +241,13 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
     setBusy(true);
     try {
       const images = await getImages();
-      const forceLines = linesRef.current?.floorId === floor.id && linesRef.current.forceLines;
-      const found = detectRoomAt(images.gray, p, { ...detectOptions(images), bold: images.bold, forceLines });
+      // Stejný způsob čtení, jaký vyhrál při hledání místností.
+      const read = linesRef.current?.floorId === floor.id ? linesRef.current : null;
+      const walls = read ? read.walls : images.bold;
+      const found = detectRoomAt(images.gray, p, {
+        ...detectOptions(images), bold: walls, forceLines: read?.forceLines ?? false,
+        doubleLine: walls !== null && walls !== images.bold,
+      });
       if (found) addRoom(found.points);
       else notify('Tady se uzavřenou místnost najít nepodařilo. Nakreslete ji ručním obrysem.', 'info');
     } catch (err) {

@@ -43,6 +43,11 @@ export interface DetectOptions {
    * elektroinstalace bývají tlusté kabely a značky, ne stěny.
    */
   forceLines?: boolean;
+  /**
+   * `bold` jsou stěny složené z dvojic tenkých čar (viz wallBodies). Jejich
+   * konce u dveří nejsou rovné, takže se mezera hledá s větší tolerancí.
+   */
+  doubleLine?: boolean;
 }
 
 export interface DetectedRoom {
@@ -480,6 +485,7 @@ function findGaps(
   maxLen: number,
   minThick: number,
   maxThick: number,
+  tol = 1,
 ): { u1: number; u2: number; v1: number; v2: number }[] {
   const done: { u1: number; u2: number; v1: number; v2: number }[] = [];
   let open: { u1: number; u2: number; v1: number; v2: number }[] = [];
@@ -495,7 +501,7 @@ function findGaps(
         if (start === 0 || u === lenU) continue;
         const len = u - start;
         if (len < minLen || len > maxLen) continue;
-        const same = open.find((g) => Math.abs(g.u1 - start) <= 1 && Math.abs(g.u2 - u) <= 1 && g.v2 === v);
+        const same = open.find((g) => Math.abs(g.u1 - start) <= tol && Math.abs(g.u2 - u) <= tol && g.v2 === v);
         if (same) { same.v2 = v + 1; same.u1 = Math.min(same.u1, start); same.u2 = Math.max(same.u2, u); next.push(same); }
         else next.push({ u1: start, u2: u, v1: v, v2: v + 1 });
       }
@@ -624,6 +630,7 @@ function mergeAttached(r: Regions, width: number, height: number): Regions {
 /** Popisek plochy u bodu; když bod padne na čáru, zkusí se kousek dál stejným směrem. -1 = mimo obrázek. */
 function labelNear(
   labels: Int32Array, width: number, height: number, x: number, y: number, dx: number, dy: number, step: number,
+  blocked?: Uint8Array,
 ): number {
   for (let k = 1; k <= 4; k++) {
     const px = Math.round(x + dx * step * k);
@@ -631,17 +638,21 @@ function labelNear(
     if (px < 0 || py < 0 || px >= width || py >= height) return -1;
     const l = labels[py * width + px];
     if (l !== 0) return l;
+    // Za stěnou už je jiná místnost; ta s mezerou nesousedí.
+    if (blocked && blocked[py * width + px]) return 0;
   }
   return 0;
 }
 
 /** Plochy po obou stranách mezery: popisek, 0 = žádná, -1 = mimo obrázek. */
-function bandSides(labels: Int32Array, width: number, height: number, b: Band, step: number): [number, number] {
+function bandSides(
+  labels: Int32Array, width: number, height: number, b: Band, step: number, blocked?: Uint8Array,
+): [number, number] {
   const cx = (b.x1 + b.x2 - 1) / 2;
   const cy = (b.y1 + b.y2 - 1) / 2;
   return b.horizontal
-    ? [labelNear(labels, width, height, cx, b.y1, 0, -1, step), labelNear(labels, width, height, cx, b.y2 - 1, 0, 1, step)]
-    : [labelNear(labels, width, height, b.x1, cy, -1, 0, step), labelNear(labels, width, height, b.x2 - 1, cy, 1, 0, step)];
+    ? [labelNear(labels, width, height, cx, b.y1, 0, -1, step, blocked), labelNear(labels, width, height, cx, b.y2 - 1, 0, 1, step, blocked)]
+    : [labelNear(labels, width, height, b.x1, cy, -1, 0, step, blocked), labelNear(labels, width, height, b.x2 - 1, cy, 1, 0, step, blocked)];
 }
 
 /**
@@ -685,7 +696,25 @@ function hasDoorLeaf(
   return false;
 }
 
+/**
+ * Rozbor výkresu je drahý a pro stejný obrázek a nastavení se ptá několikrát
+ * za sebou (hledání místností, dohledání podle popisků, klepnutí uživatele),
+ * proto se pár posledních výsledků pamatuje.
+ */
+const analysed: { img: GrayImage; bold: GrayImage | null; key: string; result: Analysis }[] = [];
+
 function analyse(img: GrayImage, opts: DetectOptions): Analysis {
+  const bold = opts.bold ?? null;
+  const key = [opts.pxPerM, opts.maxDoorM, opts.minAreaM2, opts.threshold, !!opts.forceLines, !!opts.doubleLine].join('|');
+  const hit = analysed.find((e) => e.img === img && e.bold === bold && e.key === key);
+  if (hit) return hit.result;
+  const result = analyseNow(img, opts);
+  analysed.push({ img, bold, key, result });
+  if (analysed.length > 3) analysed.shift();
+  return result;
+}
+
+function analyseNow(img: GrayImage, opts: DetectOptions): Analysis {
   const { width, height } = img;
   const size = width * height;
   const ppm = opts.pxPerM > 0 ? opts.pxPerM : 50;
@@ -741,10 +770,11 @@ function analyse(img: GrayImage, opts: DetectOptions): Analysis {
     else if (len <= maxDoor) candidates.push({ x1, y1, x2, y2, horizontal, kind: 'door' });
     else if (solid) candidates.push({ x1, y1, x2, y2, horizontal, kind: 'opening' });
   };
-  for (const g of findGaps(width, height, (u, v) => walls[v * width + u], minDoor, maxGap, minThick, maxThick)) {
+  const ragged = bold && opts.doubleLine ? Math.max(1, Math.round(0.08 * ppm)) : 1;
+  for (const g of findGaps(width, height, (u, v) => walls[v * width + u], minDoor, maxGap, minThick, maxThick, ragged)) {
     classify(g.u1, g.v1, g.u2, g.v2, true);
   }
-  for (const g of findGaps(height, width, (u, v) => walls[u * width + v], minDoor, maxGap, minThick, maxThick)) {
+  for (const g of findGaps(height, width, (u, v) => walls[u * width + v], minDoor, maxGap, minThick, maxThick, ragged)) {
     classify(g.v1, g.u1, g.v2, g.u2, false);
   }
 
@@ -765,12 +795,27 @@ function analyse(img: GrayImage, opts: DetectOptions): Analysis {
   // jinou planou mezeru, proto se vyřazuje opakovaně, dokud se něco mění.
   let built = build(candidates);
   let bands: Band[] = candidates;
-  for (let round = 0; round < 6; round++) {
+  const blocked = opts.doubleLine ? walls : undefined;
+  for (let round = 0; round < 14; round++) {
     const isOutside = (l: number) => l === -1 || (l > 0 && built.outside[l] === 1);
-    const kept: Band[] = [];
+    // Kde leží zazděné mezery: plocha za jinou mezerou zatím není vidět.
+    const covered = new Uint8Array(size);
     for (const b of bands) {
-      const [one, two] = bandSides(built.labels, width, height, b, radius + 2);
-      if (one === 0 || two === 0 || one === two) continue;
+      for (let y = b.y1; y < b.y2; y++) for (let x = b.x1; x < b.x2; x++) if (!walls[y * width + x]) covered[y * width + x] = 1;
+    }
+    const kept: Band[] = [];
+    const unsure: Band[] = [];
+    for (const b of bands) {
+      const [one, two] = bandSides(built.labels, width, height, b, radius + 2, blocked);
+      if (one === 0 || two === 0) {
+        // Stranu zakrývá jiná (možná planá) mezera: rozhodne se, až ta zmizí.
+        const [hidOne, hidTwo] = bandSides(covered as unknown as Int32Array, width, height, b, radius + 2, blocked);
+        // Jen u stěn ze dvou čar: kusy kresby uvnitř místností (schodnice, vanička)
+        // tam dávají hodně planých mezer, které se navzájem zakrývají.
+        if (blocked && ((one === 0 && hidOne === 1) || (two === 0 && hidTwo === 1))) { kept.push(b); unsure.push(b); }
+        continue;
+      }
+      if (one === two) continue;
       // Otvor širší než dveře (okno, prosklená stěna) se zazdí jen v obvodové
       // stěně. Mezi dvěma místnostmi je to volný průchod, nebo vůbec žádný otvor:
       // úzká místnost mezi dvěma protilehlými stěnami vypadá jako "mezera" s
@@ -779,8 +824,18 @@ function analyse(img: GrayImage, opts: DetectOptions): Analysis {
       if ((b.kind === 'opening' || length > maxDoor) && isOutside(one) === isOutside(two)) continue;
       kept.push(b);
     }
-    if (kept.length === bands.length) break;
-    bands = kept;
+    if (kept.length === bands.length) {
+      // Nic se nezměnilo: zbylé mezery se zakrývají navzájem. Planá mezera mezi
+      // stěnou a kusem kresby bývá dlouhá, dveře krátké: nejdřív se vyřadí
+      // všechny delší než dveře, a když žádná taková není, ta nejdelší.
+      if (unsure.length === 0) break;
+      const span = (b: Band) => (b.horizontal ? b.x2 - b.x1 : b.y2 - b.y1);
+      const long = unsure.filter((b) => span(b) > maxDoor);
+      const out = long.length > 0 ? long : [unsure.reduce((p, q) => (span(q) > span(p) ? q : p))];
+      bands = kept.filter((b) => !out.includes(b));
+    } else {
+      bands = kept;
+    }
     built = build(bands);
   }
   bands = bands.map((b) => (b.kind === 'opening' ? { ...b, kind: 'window' as const } : b));
