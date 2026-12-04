@@ -1,10 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
-import { MousePointer2, MapPin, Ruler, Square, Cable, Move3d as Move3D, Grid3x3 as Grid3X3, Minus, Plus, Flame, Lightbulb, Wind, Layers, ChevronUp, PanelLeftOpen, PanelLeftClose, Eye, EyeOff, Wrench } from 'lucide-react';
+import { MousePointer2, MapPin, Ruler, Square, Cable, Move3d as Move3D, Grid3x3 as Grid3X3, Minus, Plus, Flame, Lightbulb, Wind, Layers, ChevronUp, PanelLeftOpen, PanelLeftClose, Eye, EyeOff, Wrench, BrickWall } from 'lucide-react';
 
 import type { CircuitType } from '../../../hooks/useProjectState';
 import { CIRCUIT_TYPE_LABELS, ALL_TRADES } from './materialLibrary';
 
-export type ToolMode = 'pointer' | 'place' | 'scale' | 'room' | 'cable' | 'dimension' | 'heating' | 'lighting' | 'ventilation';
+export type ToolMode = 'pointer' | 'place' | 'scale' | 'room' | 'wall' | 'cable' | 'dimension' | 'heating' | 'lighting' | 'ventilation';
 
 interface Props {
   mode: ToolMode;
@@ -30,6 +30,8 @@ interface Props {
   scaleOptional?: boolean;
   /** Jen prohlizeni: zadne nastroje, zustanou vrstvy, mrizka a velikosti. */
   readOnly?: boolean;
+  /** Nabidnout nastroj Steny (jen navrhar, ktery steny umi ulozit). */
+  wallTool?: boolean;
 }
 
 /** Vypocty nad plochou mistnosti, ktere bez meritka nedavaji vysledek. */
@@ -40,6 +42,7 @@ const TOOLS: { mode: ToolMode; icon: typeof MousePointer2; label: string; hint: 
   { mode: 'place', icon: MapPin, label: 'Umístit', hint: 'Klikni na půdorys pro umístění' },
   { mode: 'scale', icon: Ruler, label: 'Měřítko', hint: 'Klikni 2 body a zadej vzdálenost' },
   { mode: 'room', icon: Square, label: 'Místnost', hint: 'Klikej rohy stěny, uzavři polygon' },
+  { mode: 'wall', icon: BrickWall, label: 'Stěny', hint: 'Nakresli stěnu a zvol její materiál' },
   { mode: 'cable', icon: Cable, label: 'Trasy', hint: 'Kabely, trubky - kresli po bodech' },
   { mode: 'dimension', icon: Move3D, label: 'Kóta', hint: 'Klikni 2 body pro kótu' },
   { mode: 'heating', icon: Flame, label: 'Vytápění', hint: 'Konfigurace vytápění místnosti' },
@@ -60,7 +63,7 @@ function Tooltip({ children, text }: { children: React.ReactNode; text: string }
   );
 }
 
-export default function FloorplanToolbar({ mode, onModeChange, hasScale, hasImage, visibleLayers, onToggleLayer, showGrid, onToggleGrid, showHeatingPipes, onToggleHeatingPipes, pinSize, onPinSizeChange, schematicSymbolScale = 24, onSchematicSymbolScaleChange, isSchematicMode = false, secondaryTools, hiddenTools, scaleOptional = false, readOnly = false }: Props) {
+export default function FloorplanToolbar({ mode, onModeChange, hasScale, hasImage, visibleLayers, onToggleLayer, showGrid, onToggleGrid, showHeatingPipes, onToggleHeatingPipes, pinSize, onPinSizeChange, schematicSymbolScale = 24, onSchematicSymbolScaleChange, isSchematicMode = false, secondaryTools, hiddenTools, scaleOptional = false, readOnly = false, wallTool = false }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
   const layersRef = useRef<HTMLDivElement>(null);
@@ -68,6 +71,7 @@ export default function FloorplanToolbar({ mode, onModeChange, hasScale, hasImag
   const moreRef = useRef<HTMLDivElement>(null);
 
   const hidden = new Set<ToolMode>(hiddenTools ?? []);
+  if (!wallTool) hidden.add('wall');
   const secondary = new Set<ToolMode>(secondaryTools ?? []);
   const mainTools = readOnly ? [] : TOOLS.filter((t) => !hidden.has(t.mode) && !secondary.has(t.mode));
   const moreTools = readOnly ? [] : TOOLS.filter((t) => !hidden.has(t.mode) && secondary.has(t.mode));

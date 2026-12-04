@@ -14,6 +14,8 @@ import { polylineLengthM } from '../components/catalog/floorplan/geometry';
 import { resolveAssignmentForElement } from './assignmentResolver';
 import { PALETTE_DISCIPLINES, disciplineOf, legendCodeOf } from './designDisciplines';
 import type { PaletteDiscipline } from './designDisciplines';
+import { DEFAULT_WALL_KIND, MAX_GANG, boxKindName, boxLabel, isWallKind, parseHeights, wallKindName } from './designWalls';
+import type { StandardHeights, WallKind } from './designWalls';
 
 // ===== Sekce nabidky ========================================================
 
@@ -56,6 +58,21 @@ export const RULE_QUANTITY_MODES: { id: RuleQuantityMode; name: string }[] = [
   { id: 'fixed', name: 'Pevně' },
 ];
 
+/** Produkt pro jeden druh krabice: podle materiálu stěny a násobnosti. */
+export interface RuleVariant {
+  wall: WallKind;
+  /** Násobnost krabice: 1 až 5 (krabice pro vícerámeček). */
+  gang: number;
+  product_id: string;
+}
+
+/** Doplňující podmínky pravidla (sloupec condition). */
+export interface RuleCondition {
+  /** Položka se řídí materiálem stěny, na které značka leží (krabice). */
+  by_wall?: boolean;
+  variants?: RuleVariant[];
+}
+
 export interface PricingRule {
   id: string;
   organization_id?: string | null;
@@ -80,6 +97,8 @@ export interface PricingRule {
   per_n: number | null;
   /** Klic sablony z vychozi sady, aby se nenacetla dvakrat. */
   template_key: string | null;
+  /** Druh podle stěny a produkty pro jednotlivé druhy; null = pravidlo bez podmínek. */
+  condition: RuleCondition | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -104,7 +123,43 @@ export function emptyRuleDraft(sortOrder = 0): RuleDraft {
     quantity: 1,
     per_n: null,
     template_key: null,
+    condition: null,
   };
+}
+
+/** Bezpecne nacteni podminek pravidla z jsonb; null, kdyz zadne nejsou. */
+export function parseRuleCondition(value: unknown): RuleCondition | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  const out: RuleCondition = {};
+  if (typeof raw.by_wall === 'boolean') out.by_wall = raw.by_wall;
+  if (Array.isArray(raw.variants)) {
+    const seen = new Set<string>();
+    const variants: RuleVariant[] = [];
+    for (const item of raw.variants as unknown[]) {
+      if (!item || typeof item !== 'object') continue;
+      const v = item as Record<string, unknown>;
+      const gang = Number(v.gang);
+      if (!isWallKind(v.wall) || !Number.isInteger(gang) || gang < 1 || gang > MAX_GANG) continue;
+      if (typeof v.product_id !== 'string' || !v.product_id) continue;
+      const key = `${v.wall}@${gang}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      variants.push({ wall: v.wall, gang, product_id: v.product_id });
+    }
+    if (variants.length > 0) out.variants = variants;
+  }
+  return out.by_wall === undefined && !out.variants ? null : out;
+}
+
+/**
+ * Ridi se polozka pravidla materialem steny? Krabice z vychozi sady ano,
+ * i kdyz ji firma nacetla drive, nez tato volba vznikla.
+ */
+export function ruleByWall(rule: Pick<PricingRule, 'condition' | 'template_key' | 'trigger_kind' | 'quantity_mode' | 'section'>): boolean {
+  if (rule.section === 'labor' || rule.quantity_mode !== 'per_piece') return false;
+  if (rule.trigger_kind !== 'element_type' && rule.trigger_kind !== 'discipline') return false;
+  return rule.condition?.by_wall ?? rule.template_key === 'box_device';
 }
 
 const TRIGGER_IDS = new Set<string>(['element_type', 'discipline', 'product', 'frame_group', 'circuit', 'project']);
@@ -138,6 +193,7 @@ export function parsePricingRule(row: Record<string, unknown>): PricingRule {
     quantity: num(row.quantity) ?? 0,
     per_n: num(row.per_n),
     template_key: text(row.template_key),
+    condition: parseRuleCondition(row.condition),
     created_at: text(row.created_at) ?? undefined,
     updated_at: text(row.updated_at) ?? undefined,
   };
@@ -182,6 +238,13 @@ export const DEFAULT_ORG_PRICING: OrgPricingSettings = {
 export interface LineOverride {
   disabled?: boolean;
   quantity?: number;
+  /** Produkt z katalogu, na ktery je doplnek v tomto projektu napojeny. */
+  productId?: string;
+}
+
+/** Ma prepsani radku jeste nejaky obsah? Prazdne se neuklada. */
+export function overrideHasContent(override: LineOverride | null | undefined): boolean {
+  return !!override && (override.disabled === true || override.quantity !== undefined || !!override.productId);
 }
 
 /** Volby jednoho projektu (sloupec projects.design_pricing). Null = vychozi firmy. */
@@ -193,6 +256,10 @@ export interface ProjectPricing {
   lumpSumKind: LumpSumKind | null;
   lumpSumValue: number | null;
   cableMode: CableMode | null;
+  /** Material sten, ktere nejsou v pudorysu nakreslene; null = zdena stena. */
+  wallKind: WallKind | null;
+  /** Standardni vysky osazeni podle oboru znacek (cm od podlahy). */
+  heights: StandardHeights;
   overrides: Record<string, LineOverride>;
 }
 
@@ -204,6 +271,8 @@ export const EMPTY_PROJECT_PRICING: ProjectPricing = {
   lumpSumKind: null,
   lumpSumValue: null,
   cableMode: null,
+  wallKind: null,
+  heights: {},
   overrides: {},
 };
 
@@ -222,7 +291,7 @@ function strOrNull(value: unknown): string | null {
 
 /** Bezpecne nacteni voleb projektu z jsonb; cokoli neplatneho se zahodi. */
 export function parseProjectPricing(value: unknown): ProjectPricing {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return { ...EMPTY_PROJECT_PRICING, overrides: {} };
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { ...EMPTY_PROJECT_PRICING, heights: {}, overrides: {} };
   const raw = value as Record<string, unknown>;
   const overrides: Record<string, LineOverride> = {};
   if (raw.overrides && typeof raw.overrides === 'object' && !Array.isArray(raw.overrides)) {
@@ -233,7 +302,8 @@ export function parseProjectPricing(value: unknown): ProjectPricing {
       if (e.disabled === true) out.disabled = true;
       const qty = numOrNull(e.quantity);
       if (qty !== null && qty >= 0) out.quantity = qty;
-      if (out.disabled || out.quantity !== undefined) overrides[key] = out;
+      if (typeof e.productId === 'string' && e.productId) out.productId = e.productId;
+      if (overrideHasContent(out)) overrides[key] = out;
     }
   }
   const laborMode = typeof raw.laborMode === 'string' && LABOR_MODE_IDS.has(raw.laborMode) ? raw.laborMode as LaborMode : null;
@@ -247,6 +317,8 @@ export function parseProjectPricing(value: unknown): ProjectPricing {
     lumpSumKind,
     lumpSumValue: numOrNull(raw.lumpSumValue),
     cableMode,
+    wallKind: isWallKind(raw.wallKind) ? raw.wallKind : null,
+    heights: parseHeights(raw.heights),
     overrides,
   };
 }
@@ -275,6 +347,8 @@ export interface EffectivePricing {
   lumpSumKind: LumpSumKind;
   lumpSumValue: number;
   cableMode: CableMode;
+  /** Material sten, ktere nejsou v pudorysu nakreslene. */
+  wallKind: WallKind;
   overrides: Record<string, LineOverride>;
 }
 
@@ -288,6 +362,7 @@ export function resolvePricing(project: ProjectPricing, org: OrgPricingSettings)
     lumpSumKind: project.lumpSumKind ?? org.lump_sum_kind,
     lumpSumValue: project.lumpSumValue ?? org.lump_sum_value ?? 0,
     cableMode: project.cableMode ?? org.cable_mode,
+    wallKind: project.wallKind ?? DEFAULT_WALL_KIND,
     overrides: project.overrides,
   };
 }
@@ -300,6 +375,8 @@ export interface BoqElement {
   floor_id: string | null;
   room_id: string | null;
   quantity: number;
+  /** Material nakreslene steny, na ktere znacka lezi; bez hodnoty plati vychozi material projektu. */
+  wallKind?: WallKind | null;
 }
 
 export interface BoqGroup {
@@ -377,6 +454,10 @@ export interface BoqLine {
   canDisable: boolean;
   /** Lze v projektu prepsat mnozstvi. */
   canOverrideQuantity: boolean;
+  /** Doplnek lze v projektu napojit na produkt z katalogu. */
+  canLinkProduct: boolean;
+  /** Produkt, na ktery je radek v projektu napojeny; null = polozka podle pravidla. */
+  overrideProductId: string | null;
   missingPrice: boolean;
   missingCost: boolean;
 }
@@ -413,7 +494,7 @@ export interface BoqTypeRow {
 export type BoqWarningKind =
   | 'no_product' | 'missing_product' | 'series_no_device' | 'no_price' | 'no_cost'
   | 'group_no_series' | 'series_no_frame' | 'routes_empty' | 'routes_no_scale'
-  | 'no_hourly_rate' | 'rule_no_time' | 'no_lump_sum';
+  | 'no_hourly_rate' | 'rule_no_time' | 'no_lump_sum' | 'box_no_variant';
 
 export interface BoqWarning {
   kind: BoqWarningKind;
@@ -741,9 +822,25 @@ export function computeBoq(input: BoqInput): Boq {
   const lines: BoqLine[] = [];
   const projectLines: BoqLine[] = [];
 
-  const pushLine = (line: BoqLine) => {
+  const pushLine = (input: Omit<BoqLine, 'canLinkProduct' | 'overrideProductId'> & { canLinkProduct?: boolean }) => {
+    const line: BoqLine = { ...input, canLinkProduct: input.canLinkProduct ?? false, overrideProductId: null };
     const override = pricing.overrides[line.key];
     if (override) {
+      // Napojeni na produkt jen pro tento projekt: nazev a ceny se vezmou z katalogu.
+      const linked = override.productId && line.canLinkProduct ? productById.get(override.productId) : undefined;
+      if (linked && linked.kind !== 'design_series') {
+        const price = Number(linked.price) || 0;
+        const cost = Number(linked.purchase_price) || 0;
+        line.name = linked.name;
+        line.code = linked.code ?? '';
+        line.unitPrice = price;
+        line.unitCost = cost;
+        line.productId = linked.id;
+        line.materialId = null;
+        line.missingPrice = price <= 0;
+        line.missingCost = cost <= 0;
+        line.overrideProductId = linked.id;
+      }
       if (override.disabled && line.canDisable) line.disabled = true;
       if (override.quantity !== undefined && line.canOverrideQuantity && override.quantity !== line.autoQuantity) {
         line.quantity = override.quantity;
@@ -1008,7 +1105,98 @@ export function computeBoq(input: BoqInput): Boq {
       overridden: false,
       canDisable: true,
       canOverrideQuantity: true,
+      canLinkProduct: !isLabor,
     });
+  };
+
+  /**
+   * Krabice podle steny: druh urcuje material steny, na ktere znacka lezi,
+   * nasobnost viceramecek. Pro kazdy druh ma pravidlo vlastni produkt; kdyz
+   * vicenasobna krabice toho druhu neni, pocita se krabice na kazdy pristroj.
+   */
+  const pushBoxLines = (rule: PricingRule, quantity: number, unitLabel: string) => {
+    const typeIds = new Set(matchingRows(rule).map((r) => r.typeId));
+    if (typeIds.size === 0) return;
+    const variants = new Map<string, Product>();
+    for (const variant of rule.condition?.variants ?? []) {
+      const product = productById.get(variant.product_id);
+      if (product) variants.set(`${variant.wall}@${variant.gang}`, product);
+    }
+    const kindOf = (el: BoqElement): WallKind => el.wallKind ?? pricing.wallKind;
+    const elementById = new Map(elements.map((e) => [e.id, e]));
+
+    const multi = new Map<string, { kind: WallKind; gang: number; count: number }>();
+    const inMulti = new Set<string>();
+    for (const group of liveGroups) {
+      const members = group.slots
+        .map((s) => (s.element_id ? elementById.get(s.element_id) : undefined))
+        .filter((el): el is BoqElement => !!el && typeIds.has(el.element_type_id));
+      if (members.length === 0) continue;
+      const gang = Math.max(1, group.frame_size || 1);
+      const kind = kindOf(members[0]);
+      if (gang < 2 || gang > MAX_GANG || !variants.has(`${kind}@${gang}`)) continue;
+      const key = `${kind}@${gang}`;
+      const entry = multi.get(key);
+      if (entry) entry.count += 1; else multi.set(key, { kind, gang, count: 1 });
+      for (const el of members) inMulti.add(el.id);
+    }
+
+    const singles = new Map<string, { typeId: string; kind: WallKind; count: number }>();
+    for (const el of elements) {
+      if (!typeIds.has(el.element_type_id) || inMulti.has(el.id)) continue;
+      const kind = kindOf(el);
+      const key = `${el.element_type_id}@${kind}`;
+      const qty = el.quantity > 0 ? el.quantity : 1;
+      const entry = singles.get(key);
+      if (entry) entry.count += qty; else singles.set(key, { typeId: el.element_type_id, kind, count: qty });
+    }
+
+    const boxItem = (kind: WallKind, gang: number): ItemPricing => {
+      const product = variants.get(`${kind}@${gang}`);
+      if (product) return { ...productPricing(product), unit: rule.unit || 'ks' };
+      const item = rulePricing(rule);
+      if (kind === DEFAULT_WALL_KIND) return item;
+      warn({
+        kind: 'box_no_variant', severity: 'warning', ruleId: rule.id,
+        message: `Pravidlo „${rule.name}“ nemá produkt pro krabici ${boxKindName(kind)}; počítá se cenou výchozí položky.`,
+      }, `box_no_variant|${rule.id}|${kind}`);
+      return { ...item, name: `${rule.name} – ${boxKindName(kind)}`, code: '', productId: null, materialId: null };
+    };
+
+    const pushBox = (key: string, item: ItemPricing, base: number, reason: string, parentTypeId: string | null) => {
+      const auto = roundQuantity(base, item.unit);
+      if (auto <= 0) return;
+      pushLine({
+        key,
+        section: rule.section,
+        origin: 'rule',
+        ...item,
+        quantity: auto,
+        autoQuantity: auto,
+        ruleId: rule.id,
+        parentTypeId,
+        reason,
+        disabled: false,
+        overridden: false,
+        canDisable: true,
+        canOverrideQuantity: true,
+        canLinkProduct: true,
+      });
+    };
+
+    for (const row of rows) {
+      for (const entry of singles.values()) {
+        if (entry.typeId !== row.typeId) continue;
+        // Zdena stena drzi puvodni klic radku, aby zustala ulozena prepsani.
+        const key = entry.kind === DEFAULT_WALL_KIND ? `${rule.id}@${row.typeId}` : `${rule.id}@${row.typeId}@${entry.kind}`;
+        pushBox(key, boxItem(entry.kind, 1), entry.count * quantity,
+          `${formatQuantity(quantity)} ${unitLabel} na kus · ${formatQuantity(entry.count)} ks · ${wallKindName(entry.kind).toLowerCase()}`, row.typeId);
+      }
+    }
+    for (const entry of [...multi.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.gang - b.gang)) {
+      pushBox(`${rule.id}@gang${entry.gang}@${entry.kind}`, boxItem(entry.kind, entry.gang), entry.count * quantity,
+        `krabice ${boxLabel(entry.kind, entry.gang)} · ${formatQuantity(entry.count)}× vícerámeček`, null);
+    }
   };
 
   const matchingRows = (rule: PricingRule): BoqTypeRow[] => {
@@ -1053,7 +1241,9 @@ export function computeBoq(input: BoqInput): Boq {
     if (base <= 0) continue;
 
     if (rule.quantity_mode === 'per_piece') {
-      if (perType) {
+      if (perType && ruleByWall(rule)) {
+        pushBoxLines(rule, quantity, unitLabel);
+      } else if (perType) {
         for (const row of matchingRows(rule)) {
           pushRuleLine(rule, row.typeId, row.count * quantity,
             `${formatQuantity(quantity)} ${unitLabel} na kus · ${formatQuantity(row.count)} ks`, row.typeId);
@@ -1129,6 +1319,7 @@ export function computeBoq(input: BoqInput): Boq {
         overridden: false,
         canDisable: true,
         canOverrideQuantity: true,
+        canLinkProduct: true,
       });
     }
   }
@@ -1352,7 +1543,7 @@ function template(
  */
 export const DEFAULT_RULE_TEMPLATES: RuleTemplate[] = [
   // Krabice a svorky
-  template('box_device', 'Krabice a svorky', 'Přístrojová krabice', 'mounting', 'discipline', ['sockets', 'switches', 'loxone', 'data'], 'per_piece', 1, 'ks'),
+  template('box_device', 'Krabice a svorky', 'Přístrojová krabice', 'mounting', 'discipline', ['sockets', 'switches', 'loxone', 'data'], 'per_piece', 1, 'ks', { condition: { by_wall: true } }),
   template('box_light', 'Krabice a svorky', 'Krabice pro světelný vývod', 'mounting', 'discipline', ['lights'], 'per_piece', 1, 'ks'),
   template('terminals', 'Krabice a svorky', 'Svorky (bezšroubové)', 'mounting', 'discipline', ['sockets', 'switches', 'lights'], 'per_piece', 3, 'ks'),
   template('box_lid', 'Krabice a svorky', 'Víčko krabice', 'mounting', 'element_type', ['junction_box', 'branch_box'], 'per_piece', 1, 'ks'),

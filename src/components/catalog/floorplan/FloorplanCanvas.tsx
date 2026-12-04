@@ -10,6 +10,8 @@ import { getRotatedSvgContent, mmToNormalized } from './floorplanObjects';
 import type { FloorplanObjectData } from './floorplanObjects';
 import type { BathroomSymbol } from './BathroomDesigner';
 import type { SnapGuide } from './snapEngine';
+import { wallKindColor } from '../../../lib/designWalls';
+import type { FloorWall, WallKind } from '../../../lib/designWalls';
 
 interface Props {
   rooms: Room[];
@@ -39,6 +41,14 @@ interface Props {
   bathroomSymbols?: BathroomSymbol[];
   snappedMousePos?: { x: number; y: number } | null;
   snapGuides?: SnapGuide[];
+  /** Nakreslené stěny s materiálem. */
+  walls?: FloorWall[];
+  /** Nástroj Stěny je zapnutý: stěny jsou výrazné, jinak jen naznačené. */
+  wallsActive?: boolean;
+  activeWallId?: string | null;
+  isDrawingWall?: boolean;
+  wallDrawingPoints?: { x: number; y: number }[];
+  wallDrawingKind?: WallKind;
 }
 
 export default function FloorplanCanvas({
@@ -67,6 +77,12 @@ export default function FloorplanCanvas({
   bathroomSymbols = [],
   snappedMousePos,
   snapGuides = [],
+  walls = [],
+  wallsActive = false,
+  activeWallId = null,
+  isDrawingWall = false,
+  wallDrawingPoints = [],
+  wallDrawingKind = 'masonry',
 }: Props) {
   return (
     <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 1 1" preserveAspectRatio="none">
@@ -333,6 +349,42 @@ export default function FloorplanCanvas({
           </g>
         );
       })}
+
+      {walls.map((wall) => {
+        const color = wallKindColor(wall.kind);
+        const active = wall.id === activeWallId;
+        const points = wall.points.map((p) => `${p.x},${p.y}`).join(' ');
+        return (
+          <g key={wall.id} data-wall-id={wall.id} data-wall-kind={wall.kind}>
+            {active && (
+              <polyline points={points} fill="none" stroke="#ffffff" strokeWidth={11} opacity="0.9"
+                strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            )}
+            <polyline points={points} fill="none" stroke={color} strokeWidth={wallsActive ? 7 : 4}
+              opacity={wallsActive ? 0.8 : 0.4} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          </g>
+        );
+      })}
+
+      {isDrawingWall && wallDrawingPoints.length > 0 && (() => {
+        const color = wallKindColor(wallDrawingKind);
+        const last = wallDrawingPoints[wallDrawingPoints.length - 1];
+        return (
+          <g>
+            {wallDrawingPoints.length > 1 && (
+              <polyline points={wallDrawingPoints.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={color}
+                strokeWidth={7} opacity="0.8" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            )}
+            {snappedMousePos && (
+              <line x1={last.x} y1={last.y} x2={snappedMousePos.x} y2={snappedMousePos.y} stroke={color}
+                strokeWidth={5} strokeDasharray="8 6" strokeLinecap="round" opacity="0.6" vectorEffect="non-scaling-stroke" />
+            )}
+            {wallDrawingPoints.map((p, i) => (
+              <circle key={i} cx={p.x} cy={p.y} r="0.004" fill={color} stroke="white" strokeWidth="0.0015" />
+            ))}
+          </g>
+        );
+      })()}
 
       {isDrawingCable && cableDrawingPoints.length > 0 && (() => {
         const color = circuits.find((c) => c.id === activeCircuitId)?.color ?? '#3b82f6';

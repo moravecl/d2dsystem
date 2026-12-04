@@ -5,6 +5,7 @@ import {
   DEFAULT_ORG_PRICING,
   EMPTY_PROJECT_PRICING,
   missingTemplates,
+  overrideHasContent,
   parseOrgPricing,
   parsePricingRule,
   parseProjectPricing,
@@ -31,7 +32,7 @@ function describeError(error: DbError, fallback: string): string {
 
 const RULE_COLUMNS = [
   'name', 'is_active', 'sort_order', 'trigger_kind', 'trigger_refs', 'section', 'product_id', 'material_id',
-  'unit', 'unit_price', 'unit_cost', 'time_hours', 'quantity_mode', 'quantity', 'per_n', 'template_key',
+  'unit', 'unit_price', 'unit_cost', 'time_hours', 'quantity_mode', 'quantity', 'per_n', 'template_key', 'condition',
 ] as const;
 
 function ruleRow(draft: RuleDraft): Record<string, unknown> {
@@ -150,7 +151,7 @@ export function usePricingRules() {
 
 /** Volby vykazu jednoho projektu (sloupec projects.design_pricing). */
 export function useProjectPricing(projectId: string | undefined) {
-  const [pricing, setPricing] = useState<ProjectPricing>({ ...EMPTY_PROJECT_PRICING, overrides: {} });
+  const [pricing, setPricing] = useState<ProjectPricing>({ ...EMPTY_PROJECT_PRICING, heights: {}, overrides: {} });
   const [loading, setLoading] = useState(true);
   const [missingSchema, setMissingSchema] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -196,8 +197,8 @@ export function useProjectPricing(projectId: string | undefined) {
   /** Vypnuti nebo prepsani jednoho radku vykazu; null prepsani zrusi. */
   const setOverride = useCallback((key: string, override: LineOverride | null) => {
     const overrides = { ...latest.current.overrides };
-    if (!override || (!override.disabled && override.quantity === undefined)) delete overrides[key];
-    else overrides[key] = override;
+    if (!overrideHasContent(override)) delete overrides[key];
+    else overrides[key] = override as LineOverride;
     persist({ ...latest.current, overrides });
   }, [persist]);
 

@@ -10,6 +10,8 @@ import type { DesignElementType, ProjectDesignElement } from '../types/designEle
 import { abbreviate, genericSymbolSvg, symbolSvgString } from './floorplanSymbols';
 import { PALETTE_DISCIPLINES, disciplineOf, legendCodeOf, symbolForType } from './designDisciplines';
 import type { PaletteDiscipline } from './designDisciplines';
+import { HEIGHT_DISCIPLINES, mountingHeightOf } from './designWalls';
+import type { StandardHeights } from './designWalls';
 
 type PrintElement = Pick<ProjectDesignElement,
   'id' | 'element_type_id' | 'floor_id' | 'x' | 'y' | 'rotation' | 'quantity' | 'note' | 'mounting_height'> & {
@@ -26,6 +28,8 @@ export interface FloorplanPrintOptions {
   colorOf?: (type: DesignElementType) => string;
   /** Datum do zahlavi; vychozi je dnesek. */
   date?: Date;
+  /** Standardni vysky osazeni projektu; u znacky se pak tiskne jen odlisna vyska. */
+  standardHeights?: StandardHeights;
 }
 
 export interface LegendRow {
@@ -153,6 +157,14 @@ function disciplineLabel(id: PaletteDiscipline): string {
 /** HTML dokument k tisku. Ciste skladani retezce, aby slo otestovat bez okna prohlizece. */
 export function buildPrintHtml(options: FloorplanPrintOptions): string {
   const { title, client, floors, elements, getType, colorOf } = options;
+  const standardHeights = options.standardHeights ?? {};
+  const heightsNote = HEIGHT_DISCIPLINES
+    .filter((d) => standardHeights[d.id])
+    .map((d) => `${d.name} ${standardHeights[d.id]} cm`)
+    .join(', ');
+  const heightsHtml = heightsNote
+    ? `<p class="note">Výška osazení od podlahy: ${escapeHtml(heightsNote)}. Odlišná výška je uvedená u značky.</p>`
+    : '';
   const date = (options.date ?? new Date()).toLocaleDateString('cs-CZ');
   const legend = buildLegend(floors, elements, getType, colorOf);
   const printable = floors.filter((f) => !!f.floorplanImg);
@@ -178,9 +190,11 @@ export function buildPrintHtml(options: FloorplanPrintOptions): string {
           rotation: el.rotation || 0,
           strokeWidth: 2.4,
         });
+        const standard = mountingHeightOf(null, disciplineOf(type), standardHeights).text;
+        const height = mountingHeightOf(el.mounting_height, disciplineOf(type), standardHeights);
         const texts = [
           el.quantity > 1 ? `${el.quantity}×` : '',
-          el.mounting_height ?? '',
+          height.local && height.text !== standard ? height.text : '',
           el.note ?? '',
         ].filter(Boolean).join(' | ');
         return `<div class="mark" style="left:${percent(el.x)};top:${percent(el.y)}">${svg}${texts ? `<span class="txt">${escapeHtml(texts)}</span>` : ''}</div>`;
@@ -201,7 +215,7 @@ export function buildPrintHtml(options: FloorplanPrintOptions): string {
       <section class="page">
         ${headerHtml(floor.name)}
         <div class="plan-wrap"><div class="plan"><img src="${floor.floorplanImg}" alt="">${marks}</div></div>
-        <div class="legend"><h2>Legenda značek</h2>${legendHtml}</div>
+        <div class="legend"><h2>Legenda značek</h2>${legendHtml}${heightsHtml}</div>
       </section>`);
   }
 

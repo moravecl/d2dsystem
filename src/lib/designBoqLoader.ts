@@ -9,6 +9,7 @@ import type { Material, Product } from '../types/database';
 import type { DesignElementType, ProductAssignment } from '../types/designElements';
 import type { Floor } from '../hooks/useProjectState';
 import { fetchDesignFloors } from './projectFloors';
+import { wallKindAt } from './designWalls';
 import type { DesignFormat } from './projectFloors';
 import {
   DEFAULT_ORG_PRICING,
@@ -59,7 +60,7 @@ export async function loadBoqData(projectId: string, options: LoadOptions = {}):
     groupsRes, linksRes, compatRes, rulesRes, settingsRes, pricingRes,
   ] = await Promise.all([
     fetchDesignFloors(projectId),
-    supabase.from('project_design_elements').select('id, element_type_id, floor_id, room_id, quantity').eq('project_id', projectId),
+    supabase.from('project_design_elements').select('id, element_type_id, floor_id, room_id, quantity, x, y').eq('project_id', projectId),
     supabase.from('design_element_types').select('*').order('sort_order'),
     supabase.from('product_assignments').select('*').eq('project_id', projectId).order('created_at'),
     options.products ? Promise.resolve({ data: options.products, error: null })
@@ -79,7 +80,16 @@ export async function loadBoqData(projectId: string, options: LoadOptions = {}):
   const onDesign = <T extends { floor_id: string | null }>(items: T[]): T[] =>
     design.format === 'new' ? items.filter((item) => item.floor_id !== null && floorIds.has(item.floor_id)) : items;
 
-  const elements = onDesign((elementsRes.data ?? []) as BoqElement[]).map((el) => ({ ...el, quantity: Number(el.quantity) || 1 }));
+  // Material steny u znacky: podle nejblizsi nakreslene steny na jejim patre.
+  const floorById = new Map(design.floors.map((f) => [f.id, f]));
+  const elements: BoqElement[] = onDesign((elementsRes.data ?? []) as (BoqElement & { x: number | null; y: number | null })[])
+    .map(({ x, y, ...el }) => ({
+      ...el,
+      quantity: Number(el.quantity) || 1,
+      wallKind: el.floor_id && x !== null && y !== null
+        ? wallKindAt(floorById.get(el.floor_id), { x: Number(x), y: Number(y) })
+        : null,
+    }));
 
   const groupRows = onDesign((groupsRes.data ?? []) as (Record<string, unknown> & { id: string; floor_id: string | null })[]);
   let groups: BoqGroup[] = [];
