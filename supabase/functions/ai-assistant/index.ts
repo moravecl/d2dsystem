@@ -7,7 +7,7 @@
 //     -> Haiku 4.5: navrhy prirazeni nepriraznych e-mailu k projektum
 //   read_floorplan {step: "locate" | "rooms", image_base64, width, height, floor_name?}
 //     -> Opus 5.5: cteni pudorysu pro pruvodce navrhem. "locate" najde na
-//        listu pudorys, "rooms" z jeho vyrezu vycte mistnosti, dvere a okna.
+//        listu pudorys, "rooms" z jeho vyrezu vycte mistnosti, steny, dvere a okna.
 //        Obrazek posila prohlizec, nikam se neuklada.
 //
 // Asistent nic NEZAPISUJE do dat - vraci navrhy (ProposedAction[]),
@@ -379,11 +379,20 @@ const ROOMS_SCHEMA = {
         additionalProperties: false,
       },
     },
+    walls: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { points: { type: "array", items: POINT_SCHEMA } },
+        required: ["points"],
+        additionalProperties: false,
+      },
+    },
     doors: { type: "array", items: OPENING_SCHEMA },
     windows: { type: "array", items: OPENING_SCHEMA },
     note: { type: "string" },
   },
-  required: ["rooms", "doors", "windows", "note"],
+  required: ["rooms", "walls", "doors", "windows", "note"],
   additionalProperties: false,
 };
 
@@ -395,7 +404,7 @@ Najdi půdorys podlaží a vrať obdélník, který ho celý obsahuje: obvodové
 
 ${COORDS_RULE} x0,y0 je levý horní a x1,y1 pravý dolní roh obdélníku. Když na listu žádný půdorys není, vrať found false, souřadnice 0 a do note česky jednou větou napiš, co na listu je. Jinak nech note prázdné.`;
 
-const ROOMS_SYSTEM = `Pomáháš projektantovi elektroinstalací. Dostaneš výřez stavebního výkresu s půdorysem jednoho podlaží. Vyčti z něj místnosti, dveře a okna. Výsledek se použije jako podklad pro rozmístění zásuvek, světel a vypínačů, takže záleží na tom, aby obrysy seděly na stěny.
+const ROOMS_SYSTEM = `Pomáháš projektantovi elektroinstalací. Dostaneš výřez stavebního výkresu s půdorysem jednoho podlaží. Vyčti z něj místnosti, stěny, dveře a okna. Výsledek se použije jako podklad pro rozmístění zásuvek, světel a vypínačů, takže záleží na tom, aby obrysy seděly na stěny.
 
 ${COORDS_RULE}
 
@@ -406,6 +415,12 @@ Místnosti:
 - label_x, label_y: bod bezpečně uvnitř místnosti na volné podlaze, dál od stěn a dveří.
 - area_m2: plocha napsaná ve výkresu u popisku nebo v legendě místností. Když tam není, null; neodhaduj ji.
 - outline: obrys místnosti po vnitřním líci stěn, rohy popořadě po obvodu. Místnost tvaru L má šest rohů. Dveře a okna obrys nepřerušují. Dvě místnosti propojené širokým průchodem bez dveří uveď zvlášť, když má každá svůj popisek; hranici veď v místě průchodu.
+
+Stěny:
+- Každou stěnu podlaží, obvodovou i vnitřní příčku, uveď jako lomenou čáru v ose stěny (uprostřed její tloušťky), body popořadě. Rovná stěna má dva body, stěna s rohem tři.
+- Stěny, které na sebe navazují (roh, napojení příčky do stěny), ať končí přesně v bodě, kde se potkávají. Obvodové stěny mohou tvořit jednu uzavřenou čáru, která končí v prvním bodě.
+- V místě dveří stěnu přeruš: čára skončí na jedné straně dveřního otvoru a další začne na druhé. Okna stěnu nepřerušují.
+- Nezahrnuj zábradlí, schodišťová ramena, kuchyňskou linku, nábytek, zařizovací předměty ani kóty.
 
 Dveře: střed dveřního otvoru v ose stěny. Dveře mezi dvěma místnostmi uveď jednou, vchodové dveře také. width_cm je šířka podle kóty nebo popisu (800 znamená 80), jinak null.
 
@@ -438,12 +453,12 @@ async function readFloorplan(
 
   const task = step === "locate"
     ? `Obrázek má ${width} × ${height} bodů.${floorName ? ` Název podlaží: ${floorName}.` : ""} Najdi půdorys.`
-    : `Obrázek má ${width} × ${height} bodů.${floorName ? ` Název podlaží: ${floorName}.` : ""} Vyčti místnosti, dveře a okna.`;
+    : `Obrázek má ${width} × ${height} bodů.${floorName ? ` Název podlaží: ${floorName}.` : ""} Vyčti místnosti, stěny, dveře a okna.`;
 
   // streamovane: cteni velkeho vykresu trva desitky sekund
   const response = await anthropic.messages.stream({
     model: MODEL_VISION,
-    max_tokens: step === "locate" ? 4000 : 24000,
+    max_tokens: step === "locate" ? 4000 : 32000,
     output_config: {
       effort: step === "locate" ? "low" : "medium",
       format: { type: "json_schema", schema: step === "locate" ? LOCATE_SCHEMA : ROOMS_SCHEMA },

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Room } from '../../../hooks/useProjectState';
 import {
-  aiLabels, cropAround, mergeAiRooms, overlap, parseAiReading, placeAiOpenings, squareUp, WHOLE_SHEET,
+  aiLabels, cropAround, mergeAiRooms, overlap, parseAiReading, placeAiOpenings, squareUp, straightenLine, WHOLE_SHEET,
   type AiReading,
 } from '../aiRooms';
 
@@ -49,6 +49,21 @@ describe('squareUp', () => {
   });
 });
 
+describe('straightenLine', () => {
+  it('squares an open wall and keeps a closed one closed', () => {
+    const open = straightenLine([{ x: 0.1, y: 0.2 }, { x: 0.5, y: 0.205 }, { x: 0.502, y: 0.6 }]);
+    expect(open).toEqual([{ x: 0.1, y: 0.2025 }, { x: 0.501, y: 0.2025 }, { x: 0.501, y: 0.6 }]);
+    const closed = straightenLine([{ x: 0.1, y: 0.1 }, { x: 0.5, y: 0.1 }, { x: 0.5, y: 0.4 }, { x: 0.1, y: 0.4 }, { x: 0.1005, y: 0.1 }]);
+    expect(closed).toHaveLength(5);
+    expect(closed[4]).toEqual(closed[0]);
+  });
+
+  it('drops a wall that is a single point or too short', () => {
+    expect(straightenLine([{ x: 0.1, y: 0.1 }])).toEqual([]);
+    expect(straightenLine([{ x: 0.1, y: 0.1 }, { x: 0.101, y: 0.1 }])).toEqual([]);
+  });
+});
+
 describe('parseAiReading', () => {
   const crop = { x0: 0.1, y0: 0.2, x1: 0.6, y1: 0.7 };
   const size = { width: 1000, height: 1000 };
@@ -87,7 +102,7 @@ describe('parseAiReading', () => {
   });
 
   it('survives an answer that is not what was asked for', () => {
-    expect(parseAiReading(null, crop, size)).toEqual({ rooms: [], doors: [], windows: [], note: '' });
+    expect(parseAiReading(null, crop, size)).toEqual({ rooms: [], walls: [], doors: [], windows: [], note: '' });
     expect(parseAiReading({ rooms: 'x', doors: [null, 3], windows: {} }, crop, size).rooms).toEqual([]);
   });
 
@@ -113,7 +128,7 @@ describe('overlap', () => {
 });
 
 describe('mergeAiRooms', () => {
-  const reading = (rooms: AiReading['rooms']): AiReading => ({ rooms, doors: [], windows: [], note: '' });
+  const reading = (rooms: AiReading['rooms']): AiReading => ({ rooms, walls: [], doors: [], windows: [], note: '' });
   const ai = (name: string, x: number, y: number, outline: { x: number; y: number }[]) => (
     { name, kind: null, label: { x, y }, areaM2: null, outline }
   );
@@ -163,7 +178,7 @@ describe('placeAiOpenings', () => {
 
   it('snaps doors to both rooms and windows to one', () => {
     const placed = placeAiOpenings(rooms(), {
-      rooms: [], note: '',
+      rooms: [], walls: [], note: '',
       doors: [
         { x: 0.505, y: 0.35, widthM: 0.9 },
         // Totéž místo podruhé a dveře daleko od stěn se vynechají.
@@ -184,8 +199,28 @@ describe('placeAiOpenings', () => {
   });
 
   it('leaves window counts to the defaults when the AI read no windows', () => {
-    const placed = placeAiOpenings(rooms(), { rooms: [], note: '', doors: [], windows: [] });
+    const placed = placeAiOpenings(rooms(), { rooms: [], walls: [], note: '', doors: [], windows: [] });
     expect(placed.rooms[0].wizardWindows).toBeUndefined();
     expect(placed.windows).toBe(0);
+  });
+});
+
+describe('parseAiReading walls', () => {
+  it('moves the walls from the crop to the sheet', () => {
+    const crop = { x0: 0.1, y0: 0.2, x1: 0.5, y1: 0.6 };
+    const size = { width: 1000, height: 1000 };
+    const reading = parseAiReading({
+      rooms: [], doors: [], windows: [], note: '',
+      walls: [
+        { points: [{ x: 0, y: 500 }, { x: 1000, y: 502 }] },
+        { points: [{ x: 10, y: 10 }] },
+        { points: 'x' },
+      ],
+    }, crop, size);
+    expect(reading.walls).toHaveLength(1);
+    expect(reading.walls[0][0].x).toBeCloseTo(0.1, 6);
+    expect(reading.walls[0][1].x).toBeCloseTo(0.5, 6);
+    expect(reading.walls[0][0].y).toBeCloseTo(0.4004, 6);
+    expect(reading.walls[0][1].y).toBeCloseTo(reading.walls[0][0].y, 9);
   });
 });

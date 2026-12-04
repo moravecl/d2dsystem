@@ -8,7 +8,7 @@ import { DEFAULT_WALL_KIND, WALL_KINDS, isWallKind, wallKindColor, type FloorWal
 import { AiFloorplanError, readFloorplanWithAi } from '../../lib/designWizard/aiFloorplan';
 import { aiLabels, mergeAiRooms, placeAiOpenings } from '../../lib/designWizard/aiRooms';
 import {
-  cleanWallPoints, snapWallPoint, wallMask, wallMidpoint, wallThicknessPx, wallsOnlyImages,
+  cleanWallPoints, fitWallsToDrawing, newWallLines, overlayThicknessPx, snapWallPoint, wallMask, wallMidpoint, wallsOnlyImages,
 } from '../../lib/designWizard/drawnWalls';
 import { drawingWidthM } from '../../lib/designWizard/drawingScale';
 import { detectRoomAt, toGray, type GrayImage } from '../../lib/designWizard/roomDetect';
@@ -29,6 +29,8 @@ interface Props {
   onRooms: (rooms: Room[]) => void;
   /** Ručně nakreslené stěny patra (stejné, jaké kreslí nástroj Stěny v návrháři). */
   onWalls: (walls: FloorWall[]) => void;
+  /** Materiál stěn projektu (výkaz → Stěny a krabice); dostanou ho stěny od AI a nabídne se pro kreslení. */
+  defaultWallKind?: WallKind;
   notify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -96,7 +98,7 @@ function nextRoomName(rooms: Room[]): string {
 }
 
 /** Krok 4: místnosti patra. Automaticky, klepnutím dovnitř, nebo ručním obrysem. */
-export default function StepRooms({ floor, onRooms, onWalls, notify }: Props) {
+export default function StepRooms({ floor, onRooms, onWalls, defaultWallKind = DEFAULT_WALL_KIND, notify }: Props) {
   const rooms = useMemo(() => floor.rooms ?? [], [floor.rooms]);
   const drawnWalls = useMemo(() => floor.walls ?? [], [floor.walls]);
   const ar = floorAspectRatio(floor);
@@ -130,7 +132,8 @@ export default function StepRooms({ floor, onRooms, onWalls, notify }: Props) {
   const [activeOpening, setActiveOpening] = useState<string | null>(null);
   const deleteActiveRef = useRef<() => boolean>(() => false);
   /** Materiál stěny, která se bude kreslit, rozkreslená stěna a stěna označená v seznamu. */
-  const [wallKind, setWallKind] = useState<WallKind>(DEFAULT_WALL_KIND);
+  const [wallKind, setWallKind] = useState<WallKind | null>(null);
+  const drawKind = wallKind ?? defaultWallKind;
   const [wallDraft, setWallDraft] = useState<NormPoint[]>([]);
   const [activeWallId, setActiveWallId] = useState<string | null>(null);
   const wallKeysRef = useRef<{ finish: () => boolean; cancel: () => boolean }>({ finish: () => false, cancel: () => false });
@@ -174,7 +177,7 @@ export default function StepRooms({ floor, onRooms, onWalls, notify }: Props) {
   /** Nakreslené stěny jako obrázek pro hledání; stejný objekt, dokud se stěny nezmění. */
   const drawnMask = (width: number, height: number, pxPerM: number): GrayImage | null => {
     if (drawnWalls.length === 0) return null;
-    const thick = wallThicknessPx(pxPerM);
+    const thick = overlayThicknessPx(pxPerM);
     const kept = drawnRef.current;
     if (kept && kept.walls === drawnWalls && kept.width === width && kept.height === height && kept.thick === thick) return kept.mask;
     const mask = wallMask(drawnWalls, width, height, thick);
@@ -295,7 +298,7 @@ export default function StepRooms({ floor, onRooms, onWalls, notify }: Props) {
     if (busy) return;
     if (!(await confirmDialog({
       title: 'Vyčíst místnosti pomocí AI?',
-      message: 'Výkres patra se odešle ke zpracování umělé inteligenci (Claude od společnosti Anthropic). Čtení trvá zhruba minutu a stojí řádově jednotky korun.',
+      message: 'Výkres patra se odešle ke zpracování umělé inteligenci (Claude od společnosti Anthropic). Čtení trvá zhruba minutu a stojí řádově jednotky korun. Stěny, které AI najde, se přidají do karty Stěny.',
       detail: rooms.length > 0
         ? `Patro už má ${plural(rooms.length, 'místnost', 'místnosti', 'místností')}. Nově vyčtené je nahradí, včetně jejich názvů a typů.`
         : undefined,
@@ -313,7 +316,20 @@ export default function StepRooms({ floor, onRooms, onWalls, notify }: Props) {
       const images = await getImages();
       await new Promise((resolve) => setTimeout(resolve, 30));
       const opts = detectOptions(images);
-      const read = readRooms(images, { ...opts, labels: aiLabels(ai.reading) });
+      const named = aiLabels(ai.reading);
+      let read = readRooms(images, { ...opts, labels: named });
+      // Stěny od AI se přichytí na čáry výkresu: u stavebního výkresu na tlusté čáry
+      // stěn, jinak na všechny čáry. Stěny složené ze dvou tenkých čar se k tomu
+      // nehodí, párují i kóty s líci stěn. Nové stěny pomohou i obrysům místností.
+      const fit = ai.reading.walls.length > 0
+        ? fitWallsToDrawing(ai.reading.walls, read.walls && read.walls === images.bold ? read.walls : images.gray, opts.pxPerM)
+        : null;
+      const aiWalls = fit ? newWallLines(fit.lines, drawnWalls, ar, widthM ? 0.3 / widthM : 0.01) : [];
+      if (aiWalls.length > 0) {
+        const all = [...drawnWalls, ...aiWalls.map((points) => ({ points }))];
+        const drawn = wallMask(all, images.gray.width, images.gray.height, overlayThicknessPx(opts.pxPerM));
+        read = readRooms(images, { ...opts, drawn, labels: named });
+      }
       linesRef.current = { floorId: floor.id, forceLines: read.forceLines, walls: read.walls };
       const merged = mergeAiRooms(ai.reading, read.rooms);
       const order = merged.rooms
@@ -328,6 +344,9 @@ export default function StepRooms({ floor, onRooms, onWalls, notify }: Props) {
       });
       const placed = placeAiOpenings(made, ai.reading, ar, widthM ? 0.8 / widthM : 0.02, pairReach);
       onRooms(placed.rooms);
+      if (aiWalls.length > 0) {
+        onWalls([...drawnWalls, ...aiWalls.map((points) => ({ id: crypto.randomUUID(), points, kind: defaultWallKind }))]);
+      }
       setApproxIds(approx);
       setSelectedId(null);
       setMode('select');
@@ -338,6 +357,9 @@ export default function StepRooms({ floor, onRooms, onWalls, notify }: Props) {
           ? `U ${approx.size} z nich je obrys jen přibližný (v seznamu jsou označené). Dolaďte ho tažením rohů.`
           : 'Všechny obrysy sedí na čáry výkresu.',
         merged.dropped.length > 0 ? `Bez obrysu zůstalo: ${merged.dropped.slice(0, 5).join(', ')}. Doplňte je klepnutím do místnosti nebo obrysem.` : '',
+        fit && aiWalls.length > 0
+          ? `AI nakreslila ${plural(aiWalls.length, 'stěnu', 'stěny', 'stěn')}${fit.segments > 0 ? `; na čáry výkresu se přichytilo ${fit.fitted} z ${fit.segments} rovných úseků` : ''}. Zkontrolujte je a materiál změňte v kartě Stěny.`
+          : fit ? 'Stěny od AI se kryjí s už nakreslenými, nové se nepřidaly.' : '',
         ai.reading.note ? `Poznámka AI: ${ai.reading.note}` : '',
         ai.costUsd > 0 ? `Cena čtení: ${ai.costUsd.toLocaleString('cs-CZ', { minimumFractionDigits: 2 })} USD.` : '',
       ].filter(Boolean));
@@ -374,7 +396,7 @@ export default function StepRooms({ floor, onRooms, onWalls, notify }: Props) {
   const finishWall = (points: NormPoint[] = wallDraft): boolean => {
     if (mode !== 'wall' || points.length === 0) return false;
     const clean = cleanWallPoints(points, ar);
-    if (clean) onWalls([...drawnWalls, { id: crypto.randomUUID(), points: clean, kind: wallKind }]);
+    if (clean) onWalls([...drawnWalls, { id: crypto.randomUUID(), points: clean, kind: drawKind }]);
     setWallDraft([]);
     return true;
   };
@@ -842,14 +864,14 @@ export default function StepRooms({ floor, onRooms, onWalls, notify }: Props) {
                   {wallDraft.length > 0 && (
                     <polyline
                       points={[...wallDraft, ...(wallHover ? [wallHover] : [])].map((p) => `${p.x * w},${p.y * h}`).join(' ')}
-                      fill="none" stroke={wallKindColor(wallKind)} strokeWidth={4.5} strokeDasharray="9 5" strokeLinejoin="round" vectorEffect="non-scaling-stroke"
+                      fill="none" stroke={wallKindColor(drawKind)} strokeWidth={4.5} strokeDasharray="9 5" strokeLinejoin="round" vectorEffect="non-scaling-stroke"
                     />
                   )}
                   {wallDraft.map((p, i) => (
-                    <circle key={i} cx={p.x * w} cy={p.y * h} r={4 / zoom} fill="#ffffff" stroke={wallKindColor(wallKind)} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+                    <circle key={i} cx={p.x * w} cy={p.y * h} r={4 / zoom} fill="#ffffff" stroke={wallKindColor(drawKind)} strokeWidth={2} vectorEffect="non-scaling-stroke" />
                   ))}
                   {wallHover && (
-                    <circle cx={wallHover.x * w} cy={wallHover.y * h} r={5 / zoom} fill={wallKindColor(wallKind)} stroke="#ffffff" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+                    <circle cx={wallHover.x * w} cy={wallHover.y * h} r={5 / zoom} fill={wallKindColor(drawKind)} stroke="#ffffff" strokeWidth={2} vectorEffect="non-scaling-stroke" />
                   )}
                 </g>
               )}
@@ -975,7 +997,7 @@ Průvodce najde stěny, mezery v nich vezme jako dveře a okna a uzavřené ploc
           <label className="block mt-3">
             <span className={fieldLabel}>Materiál kreslené stěny</span>
             <select
-              className={input} value={wallKind} aria-label="Materiál kreslené stěny"
+              className={input} value={drawKind} aria-label="Materiál kreslené stěny"
               onChange={(e) => { if (isWallKind(e.target.value)) setWallKind(e.target.value); }}
             >
               {WALL_KINDS.map((kind) => <option key={kind.id} value={kind.id}>{kind.name} (krabice {kind.box})</option>)}
