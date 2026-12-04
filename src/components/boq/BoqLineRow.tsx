@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
+import { Link2, RotateCcw } from 'lucide-react';
 import type { BoqLine, LineOverride } from '../../lib/designPricing';
-import { formatQuantity, sectionName } from '../../lib/designPricing';
+import { formatQuantity, overrideHasContent, sectionName } from '../../lib/designPricing';
 import { formatKc } from '../../lib/money';
 
 interface Props {
@@ -12,6 +12,8 @@ interface Props {
   highlighted?: boolean;
   readOnly?: boolean;
   onOverride: (key: string, override: LineOverride | null) => void;
+  /** Otevře výběr produktu, na který se má doplněk v projektu napojit. */
+  onLink?: (line: BoqLine) => void;
 }
 
 const SECTION_DOT: Record<string, string> = {
@@ -28,28 +30,36 @@ function parseQuantity(text: string): number | null {
 }
 
 /** Jeden radek vykazu: pristroj nebo doplnena polozka s duvodem, vypnutim a prepsanim mnozstvi. */
-export default function BoqLineRow({ line, showSection = true, highlighted = false, readOnly = false, onOverride }: Props) {
+export default function BoqLineRow({ line, showSection = true, highlighted = false, readOnly = false, onOverride, onLink }: Props) {
   const [text, setText] = useState(formatQuantity(line.quantity));
   useEffect(() => { setText(formatQuantity(line.quantity)); }, [line.quantity]);
+
+  // Napojení na produkt se při změně množství nebo vypnutí nesmí ztratit.
+  const base = (): LineOverride => (line.overrideProductId ? { productId: line.overrideProductId } : {});
+  const save = (next: LineOverride) => onOverride(line.key, overrideHasContent(next) ? next : null);
 
   const commit = () => {
     const value = parseQuantity(text);
     if (value === null) { setText(formatQuantity(line.quantity)); return; }
     if (value === line.quantity) return;
-    const next: LineOverride = {};
+    const next = base();
     if (line.disabled) next.disabled = true;
     if (value !== line.autoQuantity) next.quantity = value;
-    onOverride(line.key, next.disabled || next.quantity !== undefined ? next : null);
+    save(next);
   };
 
   const toggle = () => {
-    const next: LineOverride = {};
+    const next = base();
     if (!line.disabled) next.disabled = true;
     if (line.overridden) next.quantity = line.quantity;
-    onOverride(line.key, next.disabled || next.quantity !== undefined ? next : null);
+    save(next);
   };
 
-  const reset = () => onOverride(line.key, line.disabled ? { disabled: true } : null);
+  const reset = () => {
+    const next = base();
+    if (line.disabled) next.disabled = true;
+    save(next);
+  };
 
   const total = line.quantity * line.unitPrice;
   const editable = !readOnly && line.canOverrideQuantity && !line.disabled;
@@ -84,6 +94,7 @@ export default function BoqLineRow({ line, showSection = true, highlighted = fal
         <div className="text-[11px] text-slate-500 truncate">
           {showSection && <span className="text-slate-400">{sectionName(line.section)} · </span>}
           {line.reason}
+          {line.overrideProductId && <span className="text-blue-300"> · napojeno na produkt</span>}
           {line.overridden && <span className="text-blue-300"> · přepsáno (z pravidla {formatQuantity(line.autoQuantity)} {line.unit})</span>}
           {!line.disabled && line.missingPrice && <span className="text-amber-400"> · chybí cena</span>}
           {!line.disabled && !line.missingPrice && line.missingCost && <span className="text-amber-400/80"> · bez nákupní ceny</span>}
@@ -91,6 +102,17 @@ export default function BoqLineRow({ line, showSection = true, highlighted = fal
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">
+        {line.canLinkProduct && !readOnly && onLink && !line.disabled && (
+          <button
+            type="button"
+            onClick={() => onLink(line)}
+            title={line.overrideProductId ? 'Změnit produkt, na který je položka napojená' : 'Napojit na produkt z katalogu'}
+            aria-label={`${line.overrideProductId ? 'Změnit produkt položky' : 'Napojit na produkt položku'} ${line.name}`}
+            className={`p-1 rounded hover:bg-white/[0.08] ${line.overrideProductId ? 'text-blue-300' : line.productId ? 'text-slate-500' : 'text-amber-300'}`}
+          >
+            <Link2 className="w-3.5 h-3.5" />
+          </button>
+        )}
         {line.overridden && !readOnly && (
           <button type="button" onClick={reset} title="Vrátit množství podle pravidla" aria-label="Vrátit množství podle pravidla" className="p-1 rounded hover:bg-white/[0.08] text-blue-300">
             <RotateCcw className="w-3.5 h-3.5" />

@@ -20,6 +20,7 @@ import {
 } from '../../lib/designPricing';
 import type { BoqLine, BoqSection, BoqTypeRow, BoqWarning } from '../../lib/designPricing';
 import { disciplineName } from '../../lib/designDisciplines';
+import { DEFAULT_WALL_KIND, WALL_KINDS, boxKindName, isWallKind } from '../../lib/designWalls';
 import { fetchDesignSnapshot } from '../../lib/projectFloors';
 import { saveQuoteDirectly } from '../../lib/quoteDirectSave';
 import { calcItemTotal, calcSectionTotal } from '../../components/catalog/quoteHelpers';
@@ -135,6 +136,7 @@ export default function DesignBoqPage() {
   const [tab, setTab] = useState<Tab>('boq');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [picker, setPicker] = useState<PickerTarget | null>(null);
+  const [linking, setLinking] = useState<BoqLine | null>(null);
   const [showAllWarnings, setShowAllWarnings] = useState(false);
   const [confirmQuote, setConfirmQuote] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -238,6 +240,16 @@ export default function DesignBoqPage() {
     setPicker(null);
     const { error } = await setProduct(target, product?.id ?? null);
     if (error) toast(`Produkt se nepodařilo uložit: ${error}`, 'error');
+  };
+
+  /** Napojí doplněk na produkt jen v tomto projektu; null napojení zruší. */
+  const handleLink = (product: Product | null) => {
+    if (!linking) return;
+    const current = pricing.overrides[linking.key] ?? {};
+    const { productId: _old, ...rest } = current;
+    void _old;
+    setOverride(linking.key, product ? { ...rest, productId: product.id } : rest);
+    setLinking(null);
   };
 
   const handleCreateQuote = async () => {
@@ -387,7 +399,7 @@ export default function DesignBoqPage() {
         {row.lines.length > 0 && (
           <div className="px-2 pb-2 sm:pl-12">
             {row.lines.map((line) => (
-              <BoqLineRow key={line.key} line={line} highlighted={!!highlightRuleId && line.ruleId === highlightRuleId} onOverride={setOverride} />
+              <BoqLineRow key={line.key} line={line} highlighted={!!highlightRuleId && line.ruleId === highlightRuleId} onOverride={setOverride} onLink={setLinking} />
             ))}
           </div>
         )}
@@ -511,7 +523,7 @@ export default function DesignBoqPage() {
                   <Link to="/admin/pricing-rules" className="text-xs font-bold text-blue-400 hover:text-blue-300">Pravidla doplňků</Link>
                 )}
               </div>
-              <div className="grid gap-5 lg:grid-cols-3">
+              <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
                 <div>
                   <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Designová řada</div>
                   <select
@@ -608,6 +620,26 @@ export default function DesignBoqPage() {
                       Kreslit trasy v půdorysu (Další nástroje → Trasy)
                     </button>
                   )}
+                </div>
+
+                <div>
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Stěny a krabice</div>
+                  <select
+                    value={pricing.wallKind ?? DEFAULT_WALL_KIND}
+                    onChange={(e) => updatePricing({ wallKind: isWallKind(e.target.value) && e.target.value !== DEFAULT_WALL_KIND ? e.target.value : null })}
+                    aria-label="Materiál stěn v projektu"
+                    className="w-full px-3 py-2 rounded-lg bg-white/[0.06] border border-white/10 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                  >
+                    {WALL_KINDS.map((kind) => (
+                      <option key={kind.id} value={kind.id} className="bg-slate-800">{kind.name}</option>
+                    ))}
+                  </select>
+                  <p className="mt-2 text-xs text-slate-500">
+                    Krabice {boxKindName(effective.wallKind)}. Platí pro stěny, které nejsou v půdorysu nakreslené jinak.
+                  </p>
+                  <button onClick={() => navigate(`/projekty/${id}/navrh`)} className="mt-1 text-left text-xs font-bold text-blue-400 hover:text-blue-300">
+                    Nakreslit odlišné stěny v půdorysu (nástroj Stěny)
+                  </button>
                 </div>
               </div>
             </section>
@@ -710,7 +742,7 @@ export default function DesignBoqPage() {
                         <div key={section.id}>
                           <div className="px-3 pt-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">{section.name}</div>
                           {(projectLinesBySection.get(section.id) ?? []).map((line) => (
-                            <BoqLineRow key={line.key} line={line} showSection={false} highlighted={!!highlightRuleId && line.ruleId === highlightRuleId} onOverride={setOverride} />
+                            <BoqLineRow key={line.key} line={line} showSection={false} highlighted={!!highlightRuleId && line.ruleId === highlightRuleId} onOverride={setOverride} onLink={setLinking} />
                           ))}
                         </div>
                       ))}
@@ -718,7 +750,7 @@ export default function DesignBoqPage() {
                   </section>
                 )}
                 <p className="text-xs text-slate-500">
-                  Vypnutí položky a přepsané množství platí jen pro tento projekt; pravidla se tím nemění.
+                  Vypnutí položky, přepsané množství a napojení na produkt platí jen pro tento projekt; pravidla se tím nemění.
                 </p>
               </div>
             )}
@@ -824,6 +856,19 @@ export default function DesignBoqPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {linking && (
+        <ProductPickerModal
+          title={`Produkt pro položku ${linking.name}`}
+          subtitle="Platí jen pro tento projekt. Název a ceny se vezmou z katalogu."
+          products={data.products}
+          currentId={linking.overrideProductId ?? linking.productId}
+          clearLabel={linking.overrideProductId ? 'Zrušit napojení a počítat podle pravidla' : undefined}
+          onClear={() => handleLink(null)}
+          onSelect={(product) => handleLink(product)}
+          onClose={() => setLinking(null)}
+        />
       )}
 
       {picker && (

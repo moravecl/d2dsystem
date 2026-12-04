@@ -21,8 +21,11 @@ import {
   missingTemplates,
   parseOrgPricing,
   parseProjectPricing,
+  parsePricingRule,
+  parseRuleCondition,
   resolvePricing,
   roundQuantity,
+  ruleByWall,
   ruleHasPrice,
   rulesForType,
 } from '../designPricing';
@@ -475,8 +478,22 @@ describe('nastavení výpočtu', () => {
     });
     expect(parsed).toEqual({
       seriesId: 's1', colorName: null, laborMode: null, hourlyRate: 650, lumpSumKind: 'percent', lumpSumValue: null, cableMode: 'routes',
+      wallKind: null, heights: {},
       overrides: { a: { disabled: true }, b: { quantity: 4 } },
     });
+  });
+
+  it('parseProjectPricing čte materiál stěn, výšky a napojení na produkt', () => {
+    const parsed = parseProjectPricing({
+      wallKind: 'hollow', heights: { switches: '110', sockets: 30, lights: 250, data: -5, bogus: 10 },
+      overrides: { a: { productId: 'p1' }, b: { productId: '' }, c: { productId: 7 } },
+    });
+    expect(parsed.wallKind).toBe('hollow');
+    expect(parsed.heights).toEqual({ switches: 110, sockets: 30 });
+    expect(parsed.overrides).toEqual({ a: { productId: 'p1' } });
+    expect(parseProjectPricing({ wallKind: 'wood' }).wallKind).toBeNull();
+    expect(resolvePricing(parsed, DEFAULT_ORG_PRICING).wallKind).toBe('hollow');
+    expect(resolvePricing(EMPTY_PROJECT_PRICING, DEFAULT_ORG_PRICING).wallKind).toBe('masonry');
   });
 
   it('resolvePricing bere volbu projektu, jinak výchozí firmy', () => {
@@ -583,5 +600,172 @@ describe('popisy pravidel', () => {
       rule('p', { trigger_kind: 'project' }),
     ];
     expect(rulesForType(rules, SOCKET).map((r) => r.id)).toEqual(['d', 't']);
+  });
+});
+
+// ----- Krabice podle steny a napojeni na produkt -----------------------------
+
+describe('krabice podle stěny', () => {
+  const P_BOX = product('p-box', 'Krabice KU 68', 12, 7);
+  const P_HOLLOW1 = product('p-h1', 'Krabice do SDK 1×', 30, 20);
+  const P_HOLLOW3 = product('p-h3', 'Krabice do SDK 3×', 80, 55);
+  const P_FIRE = product('p-fire', 'Krabice protipožární', 250, 180);
+  const products = [...PRODUCTS, P_BOX, P_HOLLOW1, P_HOLLOW3, P_FIRE];
+  const boxRule = (extra: Partial<PricingRule> = {}) => rule('box', {
+    name: 'Přístrojová krabice', trigger_kind: 'discipline', trigger_refs: ['sockets', 'switches'], product_id: 'p-box',
+    condition: {
+      by_wall: true,
+      variants: [
+        { wall: 'hollow', gang: 1, product_id: 'p-h1' },
+        { wall: 'hollow', gang: 3, product_id: 'p-h3' },
+        { wall: 'fire', gang: 1, product_id: 'p-fire' },
+      ],
+    },
+    ...extra,
+  });
+  const group = (id: string, size: number, members: string[]): BoqGroup => ({
+    id, frame_size: size, orientation: 'horizontal', design_series_id: null, color_name: null,
+    slots: members.map((element_id) => ({ element_id })),
+  });
+
+  it('bez nakreslených stěn platí zděná stěna a řádek zůstává jako dřív', () => {
+    const boq = computeBoq(input({ products, elements: elements(SOCKET.id, 4, 's'), rules: [boxRule()] }));
+    const box = line(boq, `box@${SOCKET.id}`);
+    expect(box).toMatchObject({ name: 'Krabice KU 68', quantity: 4, unitPrice: 12, productId: 'p-box' });
+    expect(box?.reason).toContain('zděná stěna');
+    expect(boq.lines.filter((l) => l.ruleId === 'box')).toHaveLength(1);
+    expect(boq.warnings.some((w) => w.kind === 'box_no_variant')).toBe(false);
+  });
+
+  it('značky u nakreslené stěny dostanou krabici podle jejího materiálu', () => {
+    const boq = computeBoq(input({
+      products,
+      elements: [
+        ...elements(SOCKET.id, 3, 's'),
+        ...elements(SOCKET.id, 2, 'h', { wallKind: 'hollow' }),
+        ...elements(SWITCH6.id, 1, 'f', { wallKind: 'fire' }),
+      ],
+      rules: [boxRule()],
+    }));
+    expect(line(boq, `box@${SOCKET.id}`)).toMatchObject({ quantity: 3, productId: 'p-box' });
+    expect(line(boq, `box@${SOCKET.id}@hollow`)).toMatchObject({ name: 'Krabice do SDK 1×', quantity: 2, unitPrice: 30, productId: 'p-h1' });
+    expect(line(boq, `box@${SWITCH6.id}@fire`)).toMatchObject({ name: 'Krabice protipožární', quantity: 1, productId: 'p-fire' });
+    // Řádky zůstávají pod svou značkou.
+    expect(line(boq, `box@${SOCKET.id}@hollow`)?.parentTypeId).toBe(SOCKET.id);
+  });
+
+  it('výchozí materiál stěn projektu platí pro značky mimo nakreslené stěny', () => {
+    const boq = computeBoq(input({
+      products, pricing: pricing({ wallKind: 'hollow' }),
+      elements: [...elements(SOCKET.id, 3, 's'), ...elements(SOCKET.id, 1, 'm', { wallKind: 'masonry' })],
+      rules: [boxRule()],
+    }));
+    expect(line(boq, `box@${SOCKET.id}@hollow`)).toMatchObject({ quantity: 3, productId: 'p-h1' });
+    expect(line(boq, `box@${SOCKET.id}`)).toMatchObject({ quantity: 1, productId: 'p-box' });
+  });
+
+  it('vícerámeček v duté stěně dostane jednu vícenásobnou krabici', () => {
+    const boq = computeBoq(input({
+      products, pricing: pricing({ wallKind: 'hollow' }),
+      elements: [...elements(SOCKET.id, 5, 's'), ...elements(SWITCH6.id, 2, 'w')],
+      groups: [group('g3', 3, ['s1', 's2', 'w1']), group('g2', 2, ['s3', 'w2'])],
+      rules: [boxRule()],
+    }));
+    // Trojrámeček má trojnásobnou krabici; dvojnásobná v pravidle není, proto dvě jednoduché.
+    expect(line(boq, 'box@gang3@hollow')).toMatchObject({ name: 'Krabice do SDK 3×', quantity: 1, unitPrice: 80, parentTypeId: null });
+    expect(line(boq, `box@${SOCKET.id}@hollow`)).toMatchObject({ quantity: 3 });
+    expect(line(boq, `box@${SWITCH6.id}@hollow`)).toMatchObject({ quantity: 1 });
+    const boxes = boq.lines.filter((l) => l.ruleId === 'box');
+    expect(boxes.reduce((sum, l) => sum + l.quantity, 0)).toBe(5);
+  });
+
+  it('vícerámeček ve zděné stěně počítá krabici na každý přístroj', () => {
+    const boq = computeBoq(input({
+      products,
+      elements: elements(SOCKET.id, 3, 's'),
+      groups: [group('g3', 3, ['s1', 's2', 's3'])],
+      rules: [boxRule()],
+    }));
+    expect(line(boq, `box@${SOCKET.id}`)).toMatchObject({ quantity: 3, productId: 'p-box' });
+    expect(line(boq, 'box@gang3@masonry')).toBeUndefined();
+  });
+
+  it('druh bez produktu se počítá výchozí položkou a výkaz na to upozorní', () => {
+    const boq = computeBoq(input({
+      products,
+      elements: elements(SOCKET.id, 2, 'a', { wallKind: 'airtight' }),
+      rules: [boxRule()],
+    }));
+    const box = line(boq, `box@${SOCKET.id}@airtight`);
+    expect(box).toMatchObject({ name: 'Přístrojová krabice – těsná do zdi', quantity: 2, unitPrice: 12, productId: null });
+    expect(boq.warnings.find((w) => w.kind === 'box_no_variant')).toMatchObject({ ruleId: 'box', severity: 'warning' });
+  });
+
+  it('pravidlo bez volby podle stěny se stěnami neřídí; krabice z výchozí sady ano', () => {
+    const plain = rule('plain', { trigger_kind: 'discipline', trigger_refs: ['sockets'], unit_price: 5 });
+    const boq = computeBoq(input({ products, elements: elements(SOCKET.id, 2, 'h', { wallKind: 'hollow' }), rules: [plain] }));
+    expect(line(boq, `plain@${SOCKET.id}`)).toMatchObject({ quantity: 2 });
+    expect(boq.lines.filter((l) => l.ruleId === 'plain')).toHaveLength(1);
+
+    expect(ruleByWall(plain)).toBe(false);
+    expect(ruleByWall(rule('t', { template_key: 'box_device', trigger_kind: 'discipline' }))).toBe(true);
+    expect(ruleByWall(rule('t', { template_key: 'box_device', trigger_kind: 'discipline', condition: { by_wall: false } }))).toBe(false);
+    expect(ruleByWall(rule('t', { condition: { by_wall: true }, section: 'labor' }))).toBe(false);
+    expect(ruleByWall(rule('t', { condition: { by_wall: true }, quantity_mode: 'per_n_pieces' }))).toBe(false);
+    expect(DEFAULT_RULE_TEMPLATES.find((t) => t.template_key === 'box_device')?.condition).toEqual({ by_wall: true });
+  });
+
+  it('parseRuleCondition zahodí neplatné a zdvojené varianty', () => {
+    expect(parseRuleCondition(null)).toBeNull();
+    expect(parseRuleCondition({})).toBeNull();
+    expect(parseRuleCondition({ by_wall: false })).toEqual({ by_wall: false });
+    expect(parseRuleCondition({
+      by_wall: true,
+      variants: [
+        { wall: 'hollow', gang: 2, product_id: 'a' },
+        { wall: 'hollow', gang: 2, product_id: 'b' },
+        { wall: 'wood', gang: 1, product_id: 'c' },
+        { wall: 'fire', gang: 6, product_id: 'd' },
+        { wall: 'fire', gang: 1, product_id: '' },
+        'x',
+      ],
+    })).toEqual({ by_wall: true, variants: [{ wall: 'hollow', gang: 2, product_id: 'a' }] });
+    expect(parsePricingRule({ id: 'r', condition: { by_wall: true } }).condition).toEqual({ by_wall: true });
+    expect(parsePricingRule({ id: 'r' }).condition).toBeNull();
+  });
+});
+
+describe('napojení doplňku na produkt v projektu', () => {
+  const P_CABLE = product('p-cable', 'CYKY-J 3×2,5 buben', 28, 19);
+  const products = [...PRODUCTS, P_CABLE];
+  const cableRule = rule('cable', { name: 'Kabel CYKY-J 3×2,5', section: 'cables', trigger_kind: 'discipline', trigger_refs: ['sockets'], quantity: 8, unit: 'm' });
+  const laborRule = rule('labor', { name: 'Montáž', section: 'labor', trigger_kind: 'discipline', trigger_refs: ['sockets'], unit_price: 100 });
+  const key = `cable@${SOCKET.id}`;
+
+  it('řádek bez ceny jde napojit a vezme si název a ceny z katalogu', () => {
+    const before = computeBoq(input({ products, elements: elements(SOCKET.id, 2, 's'), rules: [cableRule, laborRule] }));
+    expect(line(before, key)).toMatchObject({ canLinkProduct: true, overrideProductId: null, missingPrice: true, quantity: 16 });
+    expect(line(before, `labor@${SOCKET.id}`)?.canLinkProduct).toBe(false);
+    expect(before.lines.find((l) => l.origin === 'device')?.canLinkProduct ?? false).toBe(false);
+
+    const after = computeBoq(input({
+      products, elements: elements(SOCKET.id, 2, 's'), rules: [cableRule],
+      pricing: pricing({ overrides: { [key]: { productId: 'p-cable', quantity: 20 } } }),
+    }));
+    expect(line(after, key)).toMatchObject({
+      name: 'CYKY-J 3×2,5 buben', unit: 'm', unitPrice: 28, unitCost: 19, productId: 'p-cable', overrideProductId: 'p-cable',
+      quantity: 20, overridden: true, missingPrice: false,
+    });
+    expect(after.warnings.some((w) => w.kind === 'no_price')).toBe(false);
+    const quoteItem = boqToQuoteSections(after, () => 'id').find((s) => s.name === 'Kabely')?.items[0];
+    expect(quoteItem).toMatchObject({ name: 'CYKY-J 3×2,5 buben', productId: 'p-cable', quantity: 20, sellingPrice: 28 });
+  });
+
+  it('napojení na produkt, který už v katalogu není, se nepoužije', () => {
+    const boq = computeBoq(input({
+      products, elements: elements(SOCKET.id, 1, 's'), rules: [cableRule],
+      pricing: pricing({ overrides: { [key]: { productId: 'gone' } } }),
+    }));
+    expect(line(boq, key)).toMatchObject({ name: 'Kabel CYKY-J 3×2,5', overrideProductId: null, productId: null });
   });
 });

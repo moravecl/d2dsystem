@@ -9,6 +9,7 @@
  */
 import { supabase } from './supabase';
 import type { Floor } from '../hooks/useProjectState';
+import { parseWalls } from './designWalls';
 
 export const FLOOR_IMAGE_BUCKET = 'documents';
 
@@ -45,6 +46,7 @@ export function parseStoredFloors(value: unknown): Floor[] | null {
       ...(f as Floor),
       name: typeof f.name === 'string' && f.name.trim() ? f.name : 'Patro',
       floorplanImg: null,
+      ...(f.walls !== undefined ? { walls: parseWalls(f.walls) } : {}),
     });
   }
   return floors;

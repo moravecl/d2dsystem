@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import type { Product } from '../types/database';
 import type { FloorplanObjectData } from '../components/catalog/floorplan/floorplanObjects';
 import { supabase } from '../lib/supabase';
+import type { FloorWall } from '../lib/designWalls';
 
 export interface Placement {
   id: string;
@@ -167,6 +168,8 @@ export interface Floor {
   dimensions?: Dimension[];
   distributors?: FloorDistributor[];
   objects?: FloorplanObjectData[];
+  /** Nakreslené stěny s materiálem; podle něj se volí krabice ve výkazu. */
+  walls?: FloorWall[];
 }
 
 const STORAGE_KEY = 'hs-project-state';
@@ -539,6 +542,11 @@ export function useProjectState(options: { persist?: boolean } = {}) {
           ...d,
           id: crypto.randomUUID(),
         })),
+        walls: (source.walls ?? []).map((w) => ({
+          ...w,
+          id: crypto.randomUUID(),
+          points: w.points.map((p) => ({ ...p })),
+        })),
         distributors: (source.distributors ?? []).map((d) => ({
           ...d,
           id: crypto.randomUUID(),
@@ -788,6 +796,20 @@ export function useProjectState(options: { persist?: boolean } = {}) {
     }));
   }, []);
 
+  const addWall = useCallback((floorId: string, wall: FloorWall) => {
+    setFloors((prev) => prev.map((f) => (f.id === floorId ? { ...f, walls: [...(f.walls ?? []), wall] } : f)));
+  }, []);
+
+  const updateWall = useCallback((floorId: string, wallId: string, updates: Partial<Omit<FloorWall, 'id'>>) => {
+    setFloors((prev) => prev.map((f) => (
+      f.id === floorId ? { ...f, walls: (f.walls ?? []).map((w) => (w.id === wallId ? { ...w, ...updates } : w)) } : f
+    )));
+  }, []);
+
+  const removeWall = useCallback((floorId: string, wallId: string) => {
+    setFloors((prev) => prev.map((f) => (f.id === floorId ? { ...f, walls: (f.walls ?? []).filter((w) => w.id !== wallId) } : f)));
+  }, []);
+
   const addFloorObject = useCallback((floorId: string, obj: FloorplanObjectData) => {
     setFloors((prev) => prev.map((f) => {
       if (f.id !== floorId) return f;
@@ -896,6 +918,9 @@ export function useProjectState(options: { persist?: boolean } = {}) {
     removeCable,
     addDimension,
     removeDimension,
+    addWall,
+    updateWall,
+    removeWall,
     addFloorObject,
     updateFloorObject,
     removeFloorObject,

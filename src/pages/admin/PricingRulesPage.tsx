@@ -12,11 +12,13 @@ import { usePricingRules } from '../../hooks/useDesignPricing';
 import ProductPickerModal from '../../components/boq/ProductPickerModal';
 import {
   CABLE_MODES, LABOR_MODES, RULE_QUANTITY_MODES, RULE_SECTIONS, RULE_TRIGGERS,
-  describeQuantity, describeTrigger, emptyRuleDraft, formatQuantity, missingTemplates, ruleHasPrice, sectionName,
+  describeQuantity, describeTrigger, emptyRuleDraft, formatQuantity, missingTemplates, ruleByWall, ruleHasPrice, sectionName,
 } from '../../lib/designPricing';
 import type {
-  OrgPricingSettings, PricingRule, RuleDraft, RuleQuantityMode, RuleTriggerKind,
+  OrgPricingSettings, PricingRule, RuleDraft, RuleQuantityMode, RuleTriggerKind, RuleVariant,
 } from '../../lib/designPricing';
+import { MAX_GANG, WALL_KINDS, boxLabel } from '../../lib/designWalls';
+import type { WallKind } from '../../lib/designWalls';
 import { PALETTE_DISCIPLINES, disciplineOf, legendCodeOf } from '../../lib/designDisciplines';
 import { formatKc, plural } from '../../lib/money';
 import type { Material, Product } from '../../types/database';
@@ -133,6 +135,9 @@ function RuleModal({ rule, nextSortOrder, products, materials, types, onSave, on
   const [timeText, setTimeText] = useState(numberText(initial.time_hours));
   const [typeSearch, setTypeSearch] = useState('');
   const [picker, setPicker] = useState<'item' | 'trigger' | null>(null);
+  const [byWall, setByWall] = useState(initial.condition?.by_wall ?? initial.template_key === 'box_device');
+  const [variants, setVariants] = useState<RuleVariant[]>(initial.condition?.variants ?? []);
+  const [variantPicker, setVariantPicker] = useState<{ wall: WallKind; gang: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -145,6 +150,14 @@ function RuleModal({ rule, nextSortOrder, products, materials, types, onSave, on
   const isPercent = draft.quantity_mode === 'percent_of_material';
   const isLabor = draft.section === 'labor';
   const itemProduct = draft.product_id ? productById.get(draft.product_id) : undefined;
+  // Druh podle stěny dává smysl jen u materiálu počítaného na kus značky (krabice).
+  const wallCapable = !isPercent && !isLabor && draft.quantity_mode === 'per_piece'
+    && (draft.trigger_kind === 'element_type' || draft.trigger_kind === 'discipline');
+  const variantFor = (wall: WallKind, gang: number) => variants.find((v) => v.wall === wall && v.gang === gang);
+  const setVariant = (wall: WallKind, gang: number, productId: string | null) => setVariants((prev) => {
+    const rest = prev.filter((v) => !(v.wall === wall && v.gang === gang));
+    return productId ? [...rest, { wall, gang, product_id: productId }] : rest;
+  });
 
   const visibleTypes = useMemo(() => {
     const q = typeSearch.trim().toLowerCase();
@@ -178,6 +191,10 @@ function RuleModal({ rule, nextSortOrder, products, materials, types, onSave, on
       unit_cost: own && !isPercent ? toNumber(costText) : null,
       time_hours: isLabor ? toNumber(timeText) : null,
       trigger_refs: ['frame_group', 'project'].includes(draft.trigger_kind) ? [] : draft.trigger_refs,
+      condition: wallCapable && byWall
+        ? { by_wall: true, ...(variants.length > 0 ? { variants: [...variants].sort((a, b) => a.wall.localeCompare(b.wall) || a.gang - b.gang) } : {}) }
+        // Krabice z výchozí sady se stěnou řídí sama; vypnutí se proto musí uložit.
+        : (draft.template_key === 'box_device' ? { by_wall: false } : null),
     };
     setSaving(true);
     setError(null);
@@ -392,6 +409,77 @@ function RuleModal({ rule, nextSortOrder, products, materials, types, onSave, on
             </div>
           )}
 
+          {wallCapable && (
+            <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
+              <label className="flex items-start gap-2 text-sm text-slate-200 cursor-pointer">
+                <input type="checkbox" checked={byWall} onChange={(e) => setByWall(e.target.checked)} className="mt-0.5 w-4 h-4 rounded border-white/20 bg-white/[0.06]" />
+                <span>
+                  <span className="font-bold text-white">Druh podle stěny (krabice)</span>
+                  <span className="block text-xs text-slate-500">
+                    Produkt se vybere podle materiálu stěny, na které značka leží. Stěny se kreslí v půdorysu, ostatní mají materiál nastavený v projektu.
+                  </span>
+                </span>
+              </label>
+              {byWall && (
+                <div className="mt-4 space-y-3">
+                  {WALL_KINDS.map((kind) => {
+                    const set = variants.filter((v) => v.wall === kind.id).sort((a, b) => a.gang - b.gang);
+                    return (
+                      <div key={kind.id} data-wall-kind={kind.id}>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                          <span className="flex items-center gap-2 w-56 text-sm text-slate-200">
+                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: kind.color }} />
+                            <span className="truncate">{kind.name}</span>
+                          </span>
+                          <div role="group" aria-label={`Násobnost krabice ${kind.box}`} className="inline-flex gap-1">
+                            {Array.from({ length: MAX_GANG }, (_, i) => i + 1).map((gang) => {
+                              const has = !!variantFor(kind.id, gang);
+                              return (
+                                <button
+                                  key={gang}
+                                  type="button"
+                                  onClick={() => setVariantPicker({ wall: kind.id, gang })}
+                                  title={has ? productById.get(variantFor(kind.id, gang)?.product_id ?? '')?.name ?? 'Produkt už v katalogu není' : `Vybrat produkt pro krabici ${boxLabel(kind.id, gang)}`}
+                                  aria-label={`Krabice ${boxLabel(kind.id, gang)}: ${has ? 'změnit produkt' : 'vybrat produkt'}`}
+                                  className={`w-9 py-1 rounded-lg text-xs font-bold transition ${
+                                    has ? 'bg-blue-600 text-white' : 'bg-white/[0.06] text-slate-400 hover:text-white'
+                                  }`}
+                                >
+                                  {gang}×
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        {set.length > 0 && (
+                          <ul className="mt-1.5 ml-[18px] space-y-0.5">
+                            {set.map((variant) => {
+                              const product = productById.get(variant.product_id);
+                              return (
+                                <li key={variant.gang} className="flex items-center gap-2 text-xs text-slate-400">
+                                  <span className="w-20 shrink-0">{variant.gang}násobná</span>
+                                  <span className={`truncate ${product ? 'text-slate-200' : 'text-amber-400'}`}>{product ? product.name : 'Produkt už v katalogu není'}</span>
+                                  {product && <span className="tabular-nums shrink-0">{formatKc(product.price)}</span>}
+                                  <button type="button" onClick={() => setVariant(variant.wall, variant.gang, null)} aria-label={`Odebrat produkt pro krabici ${boxLabel(variant.wall, variant.gang)}`} className="p-0.5 rounded hover:bg-white/[0.08] text-slate-500 hover:text-white">
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </div>
+                    );
+                  })}
+                  <p className="text-xs text-slate-500">
+                    Číslo je násobnost krabice. Vícenásobná krabice se použije pro vícerámeček stejné velikosti; kde vybraná není, počítá se jedna krabice na každý přístroj.
+                    Druh bez produktu se počítá položkou nahoře a výkaz na to upozorní.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
           {isLabor && (
             <div className="sm:w-1/2">
               <label className={LABEL} htmlFor="rule-time">Čas na jednotku (h)</label>
@@ -431,6 +519,19 @@ function RuleModal({ rule, nextSortOrder, products, materials, types, onSave, on
             setPicker(null);
           }}
           onClose={() => setPicker(null)}
+        />
+      )}
+
+      {variantPicker && (
+        <ProductPickerModal
+          title={`Krabice ${boxLabel(variantPicker.wall, variantPicker.gang)}`}
+          subtitle="Produkt, který se do výkazu přidá u značek na této stěně"
+          products={products}
+          currentId={variantFor(variantPicker.wall, variantPicker.gang)?.product_id ?? null}
+          clearLabel={variantFor(variantPicker.wall, variantPicker.gang) ? 'Odebrat produkt' : undefined}
+          onClear={() => { setVariant(variantPicker.wall, variantPicker.gang, null); setVariantPicker(null); }}
+          onSelect={(product) => { setVariant(variantPicker.wall, variantPicker.gang, product.id); setVariantPicker(null); }}
+          onClose={() => setVariantPicker(null)}
         />
       )}
     </div>
@@ -809,6 +910,12 @@ export default function PricingRulesPage() {
                         typeName: (slug) => typeBySlug.get(slug)?.name,
                         productName: (id) => productById.get(id)?.name,
                       })}
+                      {ruleByWall(rule) && (
+                        <span className="text-slate-500">
+                          {' · druh podle stěny'}
+                          {(rule.condition?.variants?.length ?? 0) > 0 && ` (${plural(rule.condition?.variants?.length ?? 0, 'produkt', 'produkty', 'produktů')})`}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="w-44 text-xs text-slate-300">{describeQuantity(rule)}</div>

@@ -15,6 +15,8 @@ interface Props {
   onClose: () => void;
   onAddCircuit?: (name: string, color: string) => void;
   onDefaultsChange?: (defaults: { circuitId: string | null; mountingHeight: string | null }) => void;
+  /** Standardní výška projektu pro obor značky, například "110 cm"; prázdná, když není nastavená. */
+  standardHeight?: string;
 }
 
 const CIRCUIT_COLORS = [
@@ -33,6 +35,7 @@ export default function SchematicElementDrawer({
   onClose,
   onAddCircuit,
   onDefaultsChange,
+  standardHeight = '',
 }: Props) {
   const [note, setNote] = useState(element.note || '');
   const [mountingHeight, setMountingHeight] = useState(element.mounting_height || '');
@@ -163,7 +166,11 @@ export default function SchematicElementDrawer({
                 value={mountingHeight}
                 onChange={(e) => setMountingHeight(e.target.value)}
                 onBlur={() => handleSave({ mounting_height: mountingHeight || null })}
-                placeholder="30 cm"
+                placeholder={standardHeight || '30 cm'}
+                title={standardHeight
+                  ? `Standard projektu je ${standardHeight}. Vyplňte jen tehdy, když má být tato značka jinde; prázdné pole vrátí standard.`
+                  : 'Výška osazení od podlahy'}
+                aria-label="Výška osazení"
                 className="w-16 text-xs rounded border border-white/10 px-1.5 py-1 bg-white/[0.06] focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
             </div>

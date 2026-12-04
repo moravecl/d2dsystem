@@ -1,7 +1,7 @@
 import { confirmDialog } from '../../lib/dialogs';
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { Upload, Trash2, RotateCcw, Redo2, Check, Plus, Pencil, X, Copy, DoorOpen, Image as ImageIcon, ArrowLeft, PanelRightOpen, ChevronDown, ChevronUp, Square, Sun, Layers, Printer, History, Loader2, Lock, AlertTriangle, Magnet, Wand2 } from 'lucide-react';
+import { Upload, Trash2, RotateCcw, Redo2, Check, Plus, Pencil, X, Copy, DoorOpen, Image as ImageIcon, ArrowLeft, PanelRightOpen, ChevronDown, ChevronUp, Square, Sun, Layers, Printer, History, Loader2, Lock, AlertTriangle, Magnet, Wand2, SlidersHorizontal } from 'lucide-react';
 import { useDesignVersions } from '../../hooks/useDesignVersions';
 import { useDesignElementTypes } from '../../hooks/useDesignElementTypes';
 import { useProjectDesignElements } from '../../hooks/useProjectDesignElements';
@@ -52,7 +52,12 @@ import MountingGroupEditModal from '../../components/editor/MountingGroupEditMod
 import { createFloor, fetchDesignSnapshot, isNewFormatVersion, onFloors, restoreDesignSnapshot, saveDesignFloors, snapshotContents, toStoredFloors, uploadFloorImage } from '../../lib/projectFloors';
 import type { DesignFormat } from '../../lib/projectFloors';
 import type { ImportedFloorPage } from '../../lib/floorImport';
-import { countByDiscipline, inkColor } from '../../lib/designDisciplines';
+import { countByDiscipline, disciplineOf, inkColor } from '../../lib/designDisciplines';
+import { DEFAULT_WALL_KIND, mountingHeightOf, nearestWall } from '../../lib/designWalls';
+import type { WallKind } from '../../lib/designWalls';
+import { useProjectPricing } from '../../hooks/useDesignPricing';
+import WallsPanel from '../../components/editor/WallsPanel';
+import DesignStandardsModal from '../../components/editor/DesignStandardsModal';
 import { printFloorplans } from '../../lib/floorplanPrint';
 import { plural } from '../../lib/money';
 
@@ -430,6 +435,15 @@ export default function DesignEditorPage() {
   const [activeMaterialName, setActiveMaterialName] = useState<string>('');
   const [showGrid, setShowGrid] = useState(false);
   const [dimTempPoints, setDimTempPoints] = useState<{ x: number; y: number }[]>([]);
+  /** Materiál právě kreslené stěny; null = nástroj Stěny nekreslí. */
+  const [wallDrawingKind, setWallDrawingKind] = useState<WallKind | null>(null);
+  const [wallDrawingPoints, setWallDrawingPoints] = useState<{ x: number; y: number }[]>([]);
+  const [activeWallId, setActiveWallId] = useState<string | null>(null);
+  const [showStandards, setShowStandards] = useState(false);
+  /** Standardy projektu: výšky osazení a materiál nenakreslených stěn. */
+  const projectPricing = useProjectPricing(id);
+  const standardHeights = projectPricing.pricing.heights;
+  const defaultWallKind = projectPricing.pricing.wallKind ?? DEFAULT_WALL_KIND;
   const [isPlacingDistributor, setIsPlacingDistributor] = useState(false);
   const [showHeatingPipes, setShowHeatingPipes] = useState(true);
   const { pinSize, setPinSize, schematicSymbolScale, setSchematicSymbolScale } = project;
@@ -662,6 +676,20 @@ export default function DesignEditorPage() {
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyHandlerRef.current = (e: KeyboardEvent) => {
     const mod = e.ctrlKey || e.metaKey;
+    if (toolMode === 'wall' && !readOnly && !isTypingTarget(e.target)) {
+      if (e.key === 'Escape' && wallDrawingKind) {
+        // První Esc zahodí rozkreslenou stěnu, druhý ukončí kreslení.
+        if (wallDrawingPoints.length > 0) setWallDrawingPoints([]); else setWallDrawingKind(null);
+        return;
+      }
+      if (e.key === 'Enter' && wallDrawingKind) { e.preventDefault(); handleFinishWall(); return; }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && activeWallId && !wallDrawingKind && activeFloor) {
+        e.preventDefault();
+        project.removeWall(activeFloor.id, activeWallId);
+        setActiveWallId(null);
+        return;
+      }
+    }
     if (e.key === 'Escape') {
       if (placingElementTypeId) stopPlacing();
       if (activeElementId) setActiveElementId(null);
@@ -783,6 +811,7 @@ export default function DesignEditorPage() {
   const cables = activeFloor?.cables ?? [];
   const circuits = activeFloor?.circuits ?? [];
   const dimensions = activeFloor?.dimensions ?? [];
+  const walls = activeFloor?.walls ?? [];
 
   const floorplanObjects = activeFloor?.objects ?? [];
 
@@ -822,6 +851,18 @@ export default function DesignEditorPage() {
     }
     if (toolMode === 'room' && isDrawingRoom) { const s = snappedMousePos ?? pt; setRoomDrawingPoints((prev) => [...prev, s]); return; }
     if (toolMode === 'cable' && isDrawingCable) { const s = snappedMousePos ?? pt; setCableDrawingPoints((prev) => [...prev, s]); return; }
+    if (toolMode === 'wall') {
+      if (wallDrawingKind) {
+        const next = snappedMousePos ?? pt;
+        const last = wallDrawingPoints[wallDrawingPoints.length - 1];
+        // Druhé klepnutí na stejné místo (dvojklik) stěnu dokončí.
+        if (last && Math.hypot(next.x - last.x, (next.y - last.y) / canvasAspectRatio) < 0.004) handleFinishWall();
+        else setWallDrawingPoints((prev) => [...prev, next]);
+      } else {
+        setActiveWallId(nearestWall(walls, pt, canvasAspectRatio, 0.012)?.wall.id ?? null);
+      }
+      return;
+    }
     if (toolMode === 'dimension') {
       if (dimTempPoints.length === 0) setDimTempPoints([pt]);
       else if (dimTempPoints.length === 1 && activeFloor) {
@@ -987,6 +1028,7 @@ export default function DesignEditorPage() {
     setIsPlacingDoor(false);
     setIsDrawingCable(false); setCableDrawingPoints([]);
     setDimTempPoints([]);
+    setWallDrawingKind(null); setWallDrawingPoints([]); setActiveWallId(null);
     if (mode !== 'place') {
       setPlacingElementTypeId(null);
       setPlacingRotation(0);
@@ -1050,9 +1092,10 @@ export default function DesignEditorPage() {
       return;
     }
 
-    if (!isDrawingCable && !isDrawingRoom) { setSnappedMousePos(null); setSnapGuides([]); return; }
+    const isDrawingWall = toolMode === 'wall' && wallDrawingKind !== null;
+    if (!isDrawingCable && !isDrawingRoom && !isDrawingWall) { setSnappedMousePos(null); setSnapGuides([]); return; }
 
-    const drawnPoints = isDrawingCable ? cableDrawingPoints : roomDrawingPoints;
+    const drawnPoints = isDrawingWall ? wallDrawingPoints : isDrawingCable ? cableDrawingPoints : roomDrawingPoints;
     if (drawnPoints.length > 0) {
       const last = drawnPoints[drawnPoints.length - 1];
       setSnappedMousePos(snapToAngle(last, raw));
@@ -1081,6 +1124,16 @@ export default function DesignEditorPage() {
   };
   const handleCancelCableDraw = () => { setIsDrawingCable(false); setCableDrawingPoints([]); setToolMode('pointer'); };
 
+  const handleStartWallDraw = (kind: WallKind) => { setToolMode('wall'); setWallDrawingKind(kind); setWallDrawingPoints([]); setActiveWallId(null); };
+  /** Uloží rozkreslenou stěnu; kreslení dál běží, aby šla hned nakreslit další. */
+  const handleFinishWall = () => {
+    if (wallDrawingKind && wallDrawingPoints.length >= 2 && activeFloor) {
+      project.addWall(activeFloor.id, { id: crypto.randomUUID(), points: [...wallDrawingPoints], kind: wallDrawingKind });
+    }
+    setWallDrawingPoints([]);
+  };
+  const handleStopWallDraw = () => { setWallDrawingKind(null); setWallDrawingPoints([]); };
+
   /** Natočení značky v daném bodě: ke stěně (když je zapnuté přichytávání) plus ruční pootočení. */
   const placementRotation = (point: { x: number; y: number }): number => {
     const wall = snapEnabled ? getWallFacingRotation(point, rooms, canvasAspectRatio) : null;
@@ -1094,6 +1147,9 @@ export default function DesignEditorPage() {
       toast('Značku se nepodařilo umístit, protože se neuložilo patro.', 'error');
       return;
     }
+    // Obor se standardní výškou projektu: nová značka ji přebírá, výška naposledy upravené značky se nekopíruje.
+    const placedType = getTypeById(placingElementTypeId);
+    const hasStandardHeight = !!placedType && !!standardHeights[disciplineOf(placedType)];
     const result = await addDesignElement({
       project_id: id,
       element_type_id: placingElementTypeId,
@@ -1105,7 +1161,7 @@ export default function DesignEditorPage() {
       label: null,
       note: null,
       circuit_id: placementDefaults.circuitId || activeCircuitId,
-      mounting_height: placementDefaults.mountingHeight,
+      mounting_height: hasStandardHeight ? null : placementDefaults.mountingHeight,
       quantity: 1,
       params: {},
       sort_order: currentFloorElements.length,
@@ -1232,6 +1288,7 @@ export default function DesignEditorPage() {
     if (toolMode === 'room' && (isDrawingRoom || isPlacingDistributor || isPlacingDoor)) return 'crosshair';
     if (toolMode === 'cable' && isDrawingCable) return 'crosshair';
     if (toolMode === 'dimension') return 'crosshair';
+    if (toolMode === 'wall' && wallDrawingKind) return 'crosshair';
     if (toolMode === 'place' && placingElementTypeId) return 'crosshair';
     return 'default';
   };
@@ -1317,6 +1374,7 @@ export default function DesignEditorPage() {
       elements: designElements,
       getType: (el) => getTypeById(el.element_type_id) ?? el.element_type,
       colorOf: (type) => markColor(type.category),
+      standardHeights,
     });
     if (!opened) toast('Tisk se nepodařilo otevřít. Povolte pro tuto stránku vyskakovací okna.', 'error');
   };
@@ -1411,6 +1469,23 @@ export default function DesignEditorPage() {
     if (toolMode === 'lighting') return <LightingSection rooms={rooms} scale={activeFloor?.scale} lightingNorms={lightingNorms} roomLightingData={roomLightingData} onUpdateRoomLighting={(roomId, roomType, requiredLux) => { if (!activeFloor) return; project.setFloors(prev => prev.map(f => { if (f.id !== activeFloor.id) return f; return { ...f, rooms: (f.rooms ?? []).map(r => r.id === roomId ? { ...r, roomType, requiredLux } : r) }; })); }} />;
     if (toolMode === 'ventilation') return <VentilationSection rooms={rooms} scale={activeFloor?.scale} onUpdateRoomVentilation={(roomId, updates) => { if (activeFloor) project.updateRoomVentilation(activeFloor.id, roomId, updates); }} />;
     if (toolMode === 'cable') return <CableEditor circuits={circuits} cables={cables} scale={activeFloor?.scale} activeCircuitId={activeCircuitId} isDrawing={isDrawingCable} drawingPoints={cableDrawingPoints} materials={materials} hiddenCircuitIds={hiddenCircuitIds} onToggleCircuitVisibility={(circuitId) => { setHiddenCircuitIds(prev => { const next = new Set(prev); if (next.has(circuitId)) next.delete(circuitId); else next.add(circuitId); return next; }); }} onAddCircuit={(circuit) => { if (activeFloor) { project.addCircuit(activeFloor.id, circuit); setActiveCircuitId(circuit.id); } }} onRemoveCircuit={(circuitId) => { if (activeFloor) project.removeCircuit(activeFloor.id, circuitId); }} onUpdateCircuit={(circuitId, updates) => { if (activeFloor) project.updateCircuit(activeFloor.id, circuitId, updates); }} onSelectCircuit={setActiveCircuitId} onStartDraw={handleStartCableDraw} onFinishCable={handleFinishCable} onCancelDraw={handleCancelCableDraw} onRemoveCable={(cableId) => { if (activeFloor) project.removeCable(activeFloor.id, cableId); }} />;
+    if (toolMode === 'wall') return (
+      <WallsPanel
+        walls={walls}
+        scale={activeFloor?.scale}
+        defaultKind={defaultWallKind}
+        onDefaultKindChange={(kind) => projectPricing.update({ wallKind: kind === DEFAULT_WALL_KIND ? null : kind })}
+        drawingKind={wallDrawingKind}
+        drawingPointCount={wallDrawingPoints.length}
+        activeWallId={activeWallId}
+        onStartDraw={handleStartWallDraw}
+        onFinishWall={handleFinishWall}
+        onStopDraw={handleStopWallDraw}
+        onSelect={setActiveWallId}
+        onUpdateKind={(wallId, kind) => { if (activeFloor) project.updateWall(activeFloor.id, wallId, { kind }); }}
+        onRemove={(wallId) => { if (activeFloor) project.removeWall(activeFloor.id, wallId); if (activeWallId === wallId) setActiveWallId(null); }}
+      />
+    );
     if (toolMode === 'dimension') return (
       <div className="p-4 border-b border-white/10">
         <div className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-3 flex items-center gap-2">
@@ -1444,7 +1519,7 @@ export default function DesignEditorPage() {
   };
 
   const toolContent = rightPanelToolContent();
-  const fullPanelTool = toolContent && ['ventilation', 'heating', 'lighting', 'cable', 'dimension', 'scale'].includes(toolMode);
+  const fullPanelTool = toolContent && ['ventilation', 'heating', 'lighting', 'cable', 'dimension', 'scale', 'wall'].includes(toolMode);
   const showTabbedPanel = !fullPanelTool;
 
   const placingType = placingElementTypeId ? getTypeById(placingElementTypeId) ?? null : null;
@@ -1755,6 +1830,10 @@ export default function DesignEditorPage() {
                 <Wand2 className="w-3.5 h-3.5" />
                 <span className="hidden xl:inline text-[11px] font-extrabold">Průvodce</span>
               </button>
+              <button onClick={() => setShowStandards(true)} className={`${topButton} text-slate-400 hover:bg-white/[0.04] flex items-center gap-1.5`} title="Standardy projektu: výšky osazení vypínačů a zásuvek, materiál stěn">
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline text-[11px] font-extrabold">Standardy</span>
+              </button>
               <button onClick={() => openImport()} className={`${topButton} text-slate-400 hover:bg-white/[0.04]`} title="Nahrát půdorys (PDF nebo obrázek)">
                 <Upload className="w-3.5 h-3.5" />
               </button>
@@ -1823,6 +1902,7 @@ export default function DesignEditorPage() {
           hiddenTools={HIDDEN_TOOLS}
           scaleOptional
           readOnly={readOnly}
+          wallTool
         />
 
         <div
@@ -1957,6 +2037,12 @@ export default function DesignEditorPage() {
                   bathroomSymbols={bathroomSymbols}
                   snappedMousePos={snappedMousePos}
                   snapGuides={snapGuides}
+                  walls={walls}
+                  wallsActive={toolMode === 'wall'}
+                  activeWallId={activeWallId}
+                  isDrawingWall={toolMode === 'wall' && wallDrawingKind !== null}
+                  wallDrawingPoints={wallDrawingPoints}
+                  wallDrawingKind={wallDrawingKind ?? undefined}
                 />
 
                 <div className="absolute inset-0 pointer-events-none">
@@ -2185,7 +2271,7 @@ export default function DesignEditorPage() {
                         onPointerDown={(e) => handleElementPointerDown(e, el)}
                         onPointerMove={handleElementPointerMove}
                         onPointerUp={() => { void handleElementPointerUp(); }}
-                        className={`absolute pointer-events-auto ${readOnly ? '' : isDrag ? 'cursor-grabbing' : toolMode === 'pointer' ? 'cursor-grab' : 'cursor-pointer'}`}
+                        className={`absolute ${toolMode === 'wall' ? 'pointer-events-none' : 'pointer-events-auto'} ${readOnly ? '' : isDrag ? 'cursor-grabbing' : toolMode === 'pointer' ? 'cursor-grab' : 'cursor-pointer'}`}
                         style={{
                           left: `${pos.x * 100}%`,
                           top: `${pos.y * 100}%`,
@@ -2222,14 +2308,22 @@ export default function DesignEditorPage() {
                         {isSelected && !isActive && (
                           <div className="absolute inset-0 ring-2 ring-teal-400 ring-offset-1 ring-offset-navy-900/50" style={{ width: symSize + 4, height: symSize + 4, left: -2, top: -2 }} />
                         )}
-                        {(el.mounting_height || el.note) && (
-                          <div
-                            className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-slate-900 text-[9px] font-bold"
-                            style={{ top: symSize + 2 }}
-                          >
-                            {el.mounting_height && el.note ? `${el.mounting_height} | ${el.note}` : (el.mounting_height || el.note)}
-                          </div>
-                        )}
+                        {(() => {
+                          // Výška se u značky píše jen tehdy, když se liší od standardu projektu.
+                          const discipline = disciplineOf(elType);
+                          const height = mountingHeightOf(el.mounting_height, discipline, standardHeights);
+                          const standard = mountingHeightOf(null, discipline, standardHeights).text;
+                          const texts = [height.local && height.text !== standard ? height.text : '', el.note ?? ''].filter(Boolean);
+                          if (texts.length === 0) return null;
+                          return (
+                            <div
+                              className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap text-slate-900 text-[9px] font-bold"
+                              style={{ top: symSize + 2 }}
+                            >
+                              {texts.join(' | ')}
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })}
@@ -2371,9 +2465,19 @@ export default function DesignEditorPage() {
               project.addCircuit(activeFloorId, { id: crypto.randomUUID(), name, color, type: 'electric' });
             }}
             onDefaultsChange={setPlacementDefaults}
+            standardHeight={mountingHeightOf(null, disciplineOf(elType), standardHeights).text}
           />
         );
       })()}
+
+      {showStandards && (
+        <DesignStandardsModal
+          heights={standardHeights}
+          wallKind={projectPricing.pricing.wallKind}
+          onChange={(changes) => projectPricing.update(changes)}
+          onClose={() => setShowStandards(false)}
+        />
+      )}
 
       {showFvDesigner && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
