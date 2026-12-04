@@ -425,7 +425,12 @@ export default function DesignWizardPage() {
         )}
         {step === 3 && <StepBrief brief={brief} onChange={updateBrief} />}
         {step === 4 && activeFloor && (
-          <StepRooms floor={activeFloor} onRooms={(rooms: Room[]) => patchFloor(activeFloor.id, { rooms })} notify={toast} />
+          <StepRooms
+            floor={activeFloor}
+            onRooms={(rooms: Room[]) => patchFloor(activeFloor.id, { rooms })}
+            onWalls={(walls) => patchFloor(activeFloor.id, { walls })}
+            notify={toast}
+          />
         )}
         {step === 5 && (
           <StepRoomList

@@ -94,6 +94,8 @@ export interface ReadOptions {
   pxPerM: number;
   maxDoorM: number;
   labels?: RoomLabel[];
+  /** Ručně nakreslené stěny (viz drawnWalls) ve velikosti obrázku pro hledání. */
+  drawn?: GrayImage | null;
 }
 
 /** Nejmenší plocha, která u místnosti daného typu ještě dává smysl (m²). */
@@ -117,6 +119,7 @@ function detectOptions(images: DetectImages, opts: ReadOptions, base: { walls: G
   return {
     pxPerM: opts.pxPerM, maxDoorM: opts.maxDoorM, bold: base.walls, forceLines: base.forceLines,
     doubleLine: base.walls !== null && base.walls !== images.bold,
+    drawn: opts.drawn ?? null,
   };
 }
 

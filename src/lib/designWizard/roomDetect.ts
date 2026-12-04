@@ -48,6 +48,11 @@ export interface DetectOptions {
    * konce u dveří nejsou rovné, takže se mezera hledá s větší tolerancí.
    */
   doubleLine?: boolean;
+  /**
+   * Stěny, které uživatel nakreslil ručně (viz drawnWalls), ve stejné velikosti
+   * jako obrázek. Přidají se ke stěnám z výkresu při každém způsobu čtení.
+   */
+  drawn?: GrayImage | null;
 }
 
 export interface DetectedRoom {
@@ -701,15 +706,16 @@ function hasDoorLeaf(
  * za sebou (hledání místností, dohledání podle popisků, klepnutí uživatele),
  * proto se pár posledních výsledků pamatuje.
  */
-const analysed: { img: GrayImage; bold: GrayImage | null; key: string; result: Analysis }[] = [];
+const analysed: { img: GrayImage; bold: GrayImage | null; drawn: GrayImage | null; key: string; result: Analysis }[] = [];
 
 function analyse(img: GrayImage, opts: DetectOptions): Analysis {
   const bold = opts.bold ?? null;
+  const drawn = opts.drawn ?? null;
   const key = [opts.pxPerM, opts.maxDoorM, opts.minAreaM2, opts.threshold, !!opts.forceLines, !!opts.doubleLine].join('|');
-  const hit = analysed.find((e) => e.img === img && e.bold === bold && e.key === key);
+  const hit = analysed.find((e) => e.img === img && e.bold === bold && e.drawn === drawn && e.key === key);
   if (hit) return hit.result;
   const result = analyseNow(img, opts);
-  analysed.push({ img, bold, key, result });
+  analysed.push({ img, bold, drawn, key, result });
   if (analysed.length > 3) analysed.shift();
   return result;
 }
@@ -741,6 +747,11 @@ function analyseNow(img: GrayImage, opts: DetectOptions): Analysis {
   } else {
     walls = solid ? thick : new Uint8Array(ink);
     dropSmallPieces(walls, width, height, 0.6 * ppm, toFree, solid ? Math.max(2, Math.round(0.03 * ppm)) : null);
+  }
+  // Ručně nakreslené stěny platí vždy, ať se výkres čte jakkoli.
+  const drawn = opts.drawn && opts.drawn.width === width && opts.drawn.height === height ? opts.drawn : null;
+  if (drawn) {
+    for (let i = 0; i < size; i++) if (drawn.data[i] < 128) { walls[i] = 1; ink[i] = 1; }
   }
 
   // Mezery ve stěnách: dveře a okna.
