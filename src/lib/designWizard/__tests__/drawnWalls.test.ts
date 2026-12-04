@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { detectRooms, type GrayImage } from '../roomDetect';
 import { readRooms } from '../roomRead';
 import {
-  cleanWallPoints, snapWallPoint, wallImageSize, wallMask, wallMidpoint, wallThicknessPx, wallsOnlyImages,
+  cleanWallPoints, fitWallsToDrawing, newWallLines, overlayThicknessPx, snapWallPoint, wallImageSize, wallMask, wallMidpoint, wallThicknessPx,
+  wallsOnlyImages,
 } from '../drawnWalls';
 
 const wall = (...xy: number[]) => {
@@ -47,6 +48,9 @@ describe('wallMask', () => {
   it('keeps the wall at least three points thick', () => {
     expect(wallThicknessPx(5)).toBe(3);
     expect(wallThicknessPx(80)).toBe(12);
+    // Přes čáry výkresu jen tenká čára, ať místnostem neubírá plochu.
+    expect(overlayThicknessPx(40)).toBe(3);
+    expect(overlayThicknessPx(100)).toBe(6);
   });
 });
 
@@ -111,7 +115,7 @@ describe('drawn walls on top of a drawing', () => {
     const img = leaky();
     const opts = { pxPerM: 40, maxDoorM: 1.25 };
     expect(detectRooms(img, opts).rooms).toHaveLength(0);
-    const drawn = wallMask([wall(0.7, 0.3, 0.7, 0.5)], img.width, img.height, wallThicknessPx(40));
+    const drawn = wallMask([wall(0.7, 0.3, 0.7, 0.5)], img.width, img.height, overlayThicknessPx(40));
     const found = detectRooms(img, { ...opts, drawn });
     expect(found.rooms).toHaveLength(1);
     expect(found.rooms[0].areaPx / (40 * 40)).toBeGreaterThan(50);
@@ -121,7 +125,7 @@ describe('drawn walls on top of a drawing', () => {
     const img = leaky();
     const closed = [wall(0.7, 0.3, 0.7, 0.5)];
     const partition = [wall(0.45, 0.2, 0.45, 0.38), wall(0.45, 0.43, 0.45, 0.6)];
-    const drawn = wallMask([...closed, ...partition], img.width, img.height, wallThicknessPx(40));
+    const drawn = wallMask([...closed, ...partition], img.width, img.height, overlayThicknessPx(40));
     const found = detectRooms(img, { pxPerM: 40, maxDoorM: 1.25, drawn });
     expect(found.rooms).toHaveLength(2);
     expect(found.doors).toHaveLength(1);
@@ -166,5 +170,76 @@ describe('cleanWallPoints', () => {
   it('drops a repeated point and needs at least two', () => {
     expect(cleanWallPoints([{ x: 0.1, y: 0.1 }, { x: 0.5, y: 0.1 }, { x: 0.5, y: 0.1005 }], 1)).toHaveLength(2);
     expect(cleanWallPoints([{ x: 0.1, y: 0.1 }, { x: 0.1005, y: 0.1 }], 1)).toBeNull();
+  });
+});
+
+describe('fitWallsToDrawing', () => {
+  /** Výkres 800 x 600 bodů, 40 bodů na metr: obvod se stěnami 12 bodů a příčka x = 400 s dveřmi. */
+  function plan(): GrayImage {
+    const width = 800;
+    const height = 600;
+    const data = new Uint8Array(width * height).fill(255);
+    const fill = (x0: number, y0: number, x1: number, y1: number) => {
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) data[y * width + x] = 0;
+    };
+    fill(100, 100, 700, 112); fill(100, 488, 700, 500); fill(100, 100, 112, 500); fill(688, 100, 700, 500);
+    fill(394, 100, 406, 260); fill(394, 300, 406, 500);
+    // Kóta: tenká čára 30 bodů nad horní stěnou.
+    fill(100, 70, 700, 71);
+    return { data, width, height };
+  }
+  const n = (x: number, y: number) => ({ x: x / 800, y: y / 600 });
+
+  it('moves a roughly placed outline onto the wall centres', () => {
+    const outline = [n(112, 118), n(690, 118), n(690, 482), n(112, 482), n(112, 118)];
+    const fit = fitWallsToDrawing([outline], plan(), 40);
+    expect(fit.segments).toBe(4);
+    expect(fit.fitted).toBe(4);
+    const [line] = fit.lines;
+    expect(line).toHaveLength(5);
+    expect(line[0].x * 800).toBeCloseTo(105.5, 0);
+    expect(line[0].y * 600).toBeCloseTo(105.5, 0);
+    expect(line[2].x * 800).toBeCloseTo(693.5, 0);
+    expect(line[2].y * 600).toBeCloseTo(493.5, 0);
+    expect(line[4]).toEqual(line[0]);
+  });
+
+  it('puts a wall drawn as two faces into the middle, but not a wall and a dimension line', () => {
+    const width = 400;
+    const height = 300;
+    const data = new Uint8Array(width * height).fill(255);
+    const vline = (x: number) => { for (let y = 20; y < 280; y++) { data[y * width + x] = 0; data[y * width + x + 1] = 0; } };
+    // Stěna 20 cm (líce x = 100 a 108 při 40 bodech na metr) a o 35 cm dál kóta x = 122.
+    vline(100); vline(108); vline(260); vline(274);
+    const img = { data, width, height };
+    const fit = fitWallsToDrawing([[{ x: 96 / 400, y: 0.1 }, { x: 96 / 400, y: 0.9 }], [{ x: 262 / 400, y: 0.1 }, { x: 262 / 400, y: 0.9 }]], img, 40);
+    expect(fit.lines[0][0].x * 400).toBeCloseTo(104.5, 1);
+    expect(fit.lines[1][0].x * 400).toBeCloseTo(260.5, 1);
+  });
+
+  it('fits a wall with a door gap and leaves a wall with no line nearby alone', () => {
+    const partition = [n(385, 106), n(385, 494)];
+    const nowhere = [n(250, 200), n(250, 400)];
+    const fit = fitWallsToDrawing([partition, nowhere], plan(), 40);
+    expect(fit.fitted).toBe(1);
+    expect(fit.lines[0][0].x * 800).toBeCloseTo(399.5, 0);
+    expect(fit.lines[1]).toEqual(nowhere);
+  });
+});
+
+describe('newWallLines', () => {
+  const existing = [wall(0.2, 0.2, 0.7, 0.2)];
+
+  it('skips a wall that is already drawn and keeps a new one', () => {
+    const lines = newWallLines([
+      [{ x: 0.21, y: 0.203 }, { x: 0.69, y: 0.203 }],
+      [{ x: 0.45, y: 0.2 }, { x: 0.45, y: 0.6 }],
+    ], existing, 1, 0.01);
+    expect(lines).toHaveLength(1);
+    expect(lines[0][1]).toEqual({ x: 0.45, y: 0.6 });
+  });
+
+  it('keeps everything when nothing is drawn yet', () => {
+    expect(newWallLines([[{ x: 0.2, y: 0.2 }, { x: 0.7, y: 0.2 }]], [], 1, 0.01)).toHaveLength(1);
   });
 });

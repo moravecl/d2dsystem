@@ -34,6 +34,8 @@ export interface AiOpening { x: number; y: number; widthM: number | null }
 
 export interface AiReading {
   rooms: AiRoom[];
+  /** Stěny jako lomené čáry v ose stěny; v místě dveří přerušené. */
+  walls: Pt[][];
   doors: AiOpening[];
   windows: AiOpening[];
   /** Co AI podle svých slov vyčíst nedokázala. */
@@ -103,6 +105,35 @@ export function squareUp(points: Pt[], ar = 1): Pt[] {
 }
 
 /**
+ * Lomená čára stěny od AI: skoro vodorovné a skoro svislé úseky srovná,
+ * body na sobě sloučí. Uzavřená čára (konec v prvním bodě) zůstane uzavřená.
+ * Méně než dva body, nebo čára kratší než `minLength` (v šířkách listu), dá prázdné pole.
+ */
+export function straightenLine(points: Pt[], ar = 1, minLength = 0.004): Pt[] {
+  const out = points.map((p) => ({ x: clamp01(p.x), y: clamp01(p.y) }));
+  if (out.length < 2) return [];
+  const closed = out.length >= 4 && Math.hypot(out[0].x - out[out.length - 1].x, (out[0].y - out[out.length - 1].y) / ar) < 0.003;
+  if (closed) out.pop();
+  const n = out.length;
+  const segments = closed ? n : n - 1;
+  for (let i = 0; i < segments; i++) {
+    const a = out[i];
+    const b = out[(i + 1) % n];
+    const dx = Math.abs(b.x - a.x);
+    const dy = Math.abs(b.y - a.y) / ar;
+    const len = Math.hypot(dx, dy);
+    if (len === 0) continue;
+    if (dx / len < 0.12) { const x = (a.x + b.x) / 2; a.x = x; b.x = x; }
+    else if (dy / len < 0.12) { const y = (a.y + b.y) / 2; a.y = y; b.y = y; }
+  }
+  const clean = out.filter((p, i) => i === 0 || Math.hypot(p.x - out[i - 1].x, (p.y - out[i - 1].y) / ar) > 0.002);
+  if (closed && clean.length >= 3) clean.push({ ...clean[0] });
+  let length = 0;
+  for (let i = 1; i < clean.length; i++) length += Math.hypot(clean[i].x - clean[i - 1].x, (clean[i].y - clean[i - 1].y) / ar);
+  return clean.length >= 2 && length >= minLength ? clean : [];
+}
+
+/**
  * Odpověď AI (souřadnice v bodech výřezu `size`) převedená na souřadnice
  * listu. Co nemá smysl (chybějící čísla, místnost bez názvu i obrysu), vypadne.
  */
@@ -145,6 +176,11 @@ export function parseAiReading(
     });
   }
 
+  const walls = list(data.walls)
+    .map((item) => straightenLine(list(item.points).map((p) => toSheet(p.x, p.y)).filter((p): p is Pt => p !== null), ar))
+    .filter((line) => line.length >= 2)
+    .slice(0, 400);
+
   const openings = (v: unknown): AiOpening[] => list(v).flatMap((item) => {
     const at = toSheet(item.x, item.y);
     if (!at) return [];
@@ -157,6 +193,7 @@ export function parseAiReading(
 
   return {
     rooms,
+    walls,
     doors: openings(data.doors),
     windows: openings(data.windows),
     note: typeof data.note === 'string' ? data.note.trim().slice(0, 400) : '',

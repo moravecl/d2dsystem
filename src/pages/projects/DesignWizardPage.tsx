@@ -6,6 +6,8 @@ import { confirmDialog } from '../../lib/dialogs';
 import { plural } from '../../lib/money';
 import { useToast } from '../../components/ui/Toast';
 import { useDesignElementTypes } from '../../hooks/useDesignElementTypes';
+import { useProjectPricing } from '../../hooks/useDesignPricing';
+import { DEFAULT_WALL_KIND } from '../../lib/designWalls';
 import type { Floor, FloorScale, Room } from '../../hooks/useProjectState';
 import { loadProjectById } from '../../components/catalog/SaveLoadModals';
 import { createFloor, saveDesignFloors, toStoredFloors, uploadFloorImage } from '../../lib/projectFloors';
@@ -61,6 +63,8 @@ export default function DesignWizardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
   const { types, loading: typesLoading } = useDesignElementTypes();
+  // Jen kvůli materiálu stěn projektu; výkaz se tady neupravuje.
+  const { pricing } = useProjectPricing(id);
 
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [projectName, setProjectName] = useState('');
@@ -429,6 +433,7 @@ export default function DesignWizardPage() {
             floor={activeFloor}
             onRooms={(rooms: Room[]) => patchFloor(activeFloor.id, { rooms })}
             onWalls={(walls) => patchFloor(activeFloor.id, { walls })}
+            defaultWallKind={pricing.wallKind ?? DEFAULT_WALL_KIND}
             notify={toast}
           />
         )}
