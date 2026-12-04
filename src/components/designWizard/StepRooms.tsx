@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { AppWindow, DoorOpen, Loader2, MousePointer2, PaintBucket, PenLine, Plus, ScanSearch, Sparkles, Trash2 } from 'lucide-react';
+import { AppWindow, BrickWall, DoorOpen, Loader2, MousePointer2, PaintBucket, PenLine, Plus, ScanSearch, Sparkles, Trash2, X } from 'lucide-react';
 import type { Floor, Room, RoomDoor } from '../../hooks/useProjectState';
-import { findClosestWall, pointInPolygon, polygonCentroid } from '../../components/catalog/floorplan/geometry';
+import { findClosestWall, pointInPolygon, polygonCentroid, polylineLengthM } from '../../components/catalog/floorplan/geometry';
 import { confirmDialog } from '../../lib/dialogs';
 import { plural } from '../../lib/money';
+import { DEFAULT_WALL_KIND, WALL_KINDS, isWallKind, wallKindColor, type FloorWall, type WallKind } from '../../lib/designWalls';
 import { AiFloorplanError, readFloorplanWithAi } from '../../lib/designWizard/aiFloorplan';
 import { aiLabels, mergeAiRooms, placeAiOpenings } from '../../lib/designWizard/aiRooms';
+import {
+  cleanWallPoints, snapWallPoint, wallMask, wallMidpoint, wallThicknessPx, wallsOnlyImages,
+} from '../../lib/designWizard/drawnWalls';
 import { drawingWidthM } from '../../lib/designWizard/drawingScale';
 import { detectRoomAt, toGray, type GrayImage } from '../../lib/designWizard/roomDetect';
 import {
@@ -23,10 +27,12 @@ import { btnPrimary, btnSmall, card, fieldLabel, input, num } from './ui';
 interface Props {
   floor: Floor;
   onRooms: (rooms: Room[]) => void;
+  /** Ručně nakreslené stěny patra (stejné, jaké kreslí nástroj Stěny v návrháři). */
+  onWalls: (walls: FloorWall[]) => void;
   notify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-type Mode = 'select' | 'fill' | 'draw' | 'door' | 'window';
+type Mode = 'select' | 'fill' | 'draw' | 'door' | 'window' | 'wall';
 
 /** Bez měřítka se počítá, jako by výkres měřil na šířku 20 m. */
 const FALLBACK_WIDTH_M = 20;
@@ -90,12 +96,15 @@ function nextRoomName(rooms: Room[]): string {
 }
 
 /** Krok 4: místnosti patra. Automaticky, klepnutím dovnitř, nebo ručním obrysem. */
-export default function StepRooms({ floor, onRooms, notify }: Props) {
+export default function StepRooms({ floor, onRooms, onWalls, notify }: Props) {
   const rooms = useMemo(() => floor.rooms ?? [], [floor.rooms]);
+  const drawnWalls = useMemo(() => floor.walls ?? [], [floor.walls]);
   const ar = floorAspectRatio(floor);
   const widthM = drawingWidthM(floor.scale ? { ...floor.scale, aspectRatio: ar } : null);
   /** Jak daleko od sebe smí být tytéž dveře zapsané u dvou místností: přes zeď do 60 cm. */
   const pairReach = widthM ? 0.6 / widthM : 0.015;
+  /** Jak blízko jiné stěny se kreslený bod přichytí: 25 cm. */
+  const snapReach = widthM ? Math.min(0.02, Math.max(0.006, 0.25 / widthM)) : 0.012;
 
   const [mode, setMode] = useState<Mode>('select');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -120,18 +129,33 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
   /** Dveře nebo okno, se kterým se právě pracuje (zvýrazní se ve výkresu i v seznamu). */
   const [activeOpening, setActiveOpening] = useState<string | null>(null);
   const deleteActiveRef = useRef<() => boolean>(() => false);
+  /** Materiál stěny, která se bude kreslit, rozkreslená stěna a stěna označená v seznamu. */
+  const [wallKind, setWallKind] = useState<WallKind>(DEFAULT_WALL_KIND);
+  const [wallDraft, setWallDraft] = useState<NormPoint[]>([]);
+  const [activeWallId, setActiveWallId] = useState<string | null>(null);
+  const wallKeysRef = useRef<{ finish: () => boolean; cancel: () => boolean }>({ finish: () => false, cancel: () => false });
+  const drawnRef = useRef<{ walls: FloorWall[]; width: number; height: number; thick: number; mask: GrayImage } | null>(null);
 
-  useEffect(() => { setMode('select'); setSelectedId(null); setDraft([]); setActiveOpening(null); }, [floor.id]);
+  useEffect(() => {
+    setMode('select'); setSelectedId(null); setDraft([]); setActiveOpening(null); setWallDraft([]); setActiveWallId(null);
+  }, [floor.id]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = Boolean(target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName));
       if (e.key === 'Delete' || e.key === 'Backspace') {
-        const target = e.target as HTMLElement | null;
-        if (target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) return;
+        if (typing) return;
         if (deleteActiveRef.current()) e.preventDefault();
         return;
       }
+      if (e.key === 'Enter') {
+        if (!typing && wallKeysRef.current.finish()) e.preventDefault();
+        return;
+      }
       if (e.key !== 'Escape') return;
+      // Rozkreslená stěna se nejdřív zahodí; nástroj zůstane.
+      if (wallKeysRef.current.cancel()) return;
       setDraft([]);
       setMode('select');
     };
@@ -147,9 +171,22 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
     return imagesRef.current.images;
   };
 
+  /** Nakreslené stěny jako obrázek pro hledání; stejný objekt, dokud se stěny nezmění. */
+  const drawnMask = (width: number, height: number, pxPerM: number): GrayImage | null => {
+    if (drawnWalls.length === 0) return null;
+    const thick = wallThicknessPx(pxPerM);
+    const kept = drawnRef.current;
+    if (kept && kept.walls === drawnWalls && kept.width === width && kept.height === height && kept.thick === thick) return kept.mask;
+    const mask = wallMask(drawnWalls, width, height, thick);
+    drawnRef.current = { walls: drawnWalls, width, height, thick, mask };
+    return mask;
+  };
+
+  const maxDoorM = () => (GAPS.find((g) => g.id === gapId) ?? GAPS[1]).meters;
+
   const detectOptions = (images: DetectImages) => {
-    const gap = GAPS.find((g) => g.id === gapId) ?? GAPS[1];
-    return { pxPerM: images.gray.width / (widthM ?? FALLBACK_WIDTH_M), maxDoorM: gap.meters };
+    const pxPerM = images.gray.width / (widthM ?? FALLBACK_WIDTH_M);
+    return { pxPerM, maxDoorM: maxDoorM(), drawn: drawnMask(images.gray.width, images.gray.height, pxPerM) };
   };
 
   /** Otvor nalezený ve výkresu převede na dveře nebo okno na nejbližší stěně místnosti. */
@@ -160,7 +197,11 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
     return { id: crypto.randomUUID(), wallIndex: hit.wallIndex, position: hit.position, widthM: widthMeters };
   };
 
-  const handleDetect = async () => {
+  /**
+   * Hledání místností. `drawing` čte výkres (a nakreslené stěny k němu přidá),
+   * `walls` hledá jen podle nakreslených stěn a výkres nechá být.
+   */
+  const handleDetect = async (source: 'drawing' | 'walls' = 'drawing') => {
     if (busy) return;
     if (rooms.length > 0 && !(await confirmDialog({
       title: 'Najít místnosti znovu?',
@@ -169,12 +210,23 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
     }))) return;
     setBusy(true);
     try {
-      const images = await getImages();
+      let images: DetectImages;
+      let opts: { pxPerM: number; maxDoorM: number; drawn?: GrayImage | null };
+      if (source === 'walls') {
+        const made = wallsOnlyImages(drawnWalls, ar, widthM ?? FALLBACK_WIDTH_M);
+        images = made.images;
+        opts = { pxPerM: made.pxPerM, maxDoorM: maxDoorM() };
+      } else {
+        images = await getImages();
+        opts = detectOptions(images);
+      }
       // Výpočet chvíli trvá; nejdřív se musí stihnout vykreslit "Hledám…".
       await new Promise((resolve) => setTimeout(resolve, 30));
-      const opts = detectOptions(images);
       const result = readRooms(images, { ...opts, labels });
-      linesRef.current = { floorId: floor.id, forceLines: result.forceLines, walls: result.walls };
+      if (source === 'drawing') linesRef.current = { floorId: floor.id, forceLines: result.forceLines, walls: result.walls };
+      // Okna jdou poznat jen u silných stěn. U nakreslených stěn jen tehdy, když
+      // pro ně uživatel nechal mezery; jinak se počet odhadne podle typu místnosti.
+      const windowsKnown = result.wallStyle === 'solid' && (source === 'drawing' || result.windows.length > 0);
       const order = result.rooms
         .map((room, index) => ({ room, index }))
         .sort((p, q) => Math.round(p.room.center.y * 8) - Math.round(q.room.center.y * 8) || p.room.center.x - q.room.center.x);
@@ -184,9 +236,8 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
         byIndex.set(index, {
           id: crypto.randomUUID(), name: names[i], points: room.points, doors: [],
           ...(room.kind ? { wizardKind: room.kind } : {}),
-          // Okna jdou poznat jen u výkresu se silnými stěnami a u místnosti nalezené
-          // v prvním průchodu; jinak se počet odhadne podle typu.
-          ...(result.wallStyle === 'solid' && !room.seeded ? { wizardWindows: [] } : {}),
+          // U místnosti dohledané až podle popisku okna vyčtená nejsou.
+          ...(windowsKnown && !room.seeded ? { wizardWindows: [] } : {}),
         });
       });
       for (const door of result.doors) {
@@ -208,14 +259,19 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
       setApproxIds(new Set());
       setAiSummary(null);
       setSelectedId(null);
+      setWallDraft([]);
       setMode('select');
       if (found.length === 0) {
-        notify('Žádnou uzavřenou místnost se najít nepodařilo. Zkuste jinou šířku otvorů, klepnutí do místnosti nebo ruční obrys.', 'info');
+        notify(source === 'walls'
+          ? 'Nakreslené stěny neuzavírají žádnou místnost. Dotáhněte je do rohů a mezery nechte jen v místě dveří.'
+          : 'Žádnou uzavřenou místnost se najít nepodařilo. Zkuste jinou šířku otvorů, klepnutí do místnosti, ruční obrys nebo chybějící stěny dokreslete nástrojem Stěny.', 'info');
       } else {
         const doorCount = result.doors.length;
-        const windowNote = result.wallStyle === 'solid'
+        const windowNote = windowsKnown
           ? `, ${plural(result.windows.length, 'okno', 'okna', 'oken')}`
-          : '. Okna se z tohoto výkresu poznat nedají, doplňte je nástrojem Okno nebo počtem v seznamu místností';
+          : source === 'walls'
+            ? '. Okna doplňte nástrojem Okno nebo počtem v seznamu místností'
+            : '. Okna se z tohoto výkresu poznat nedají, doplňte je nástrojem Okno nebo počtem v seznamu místností';
         const nameNote = result.named > 0 ? ` Názvy a typy jsou u ${result.named} z nich převzaté z popisků ve výkresu.` : '';
         const lost = [...new Set(result.missing.map((l) => l.name))];
         const lostNote = lost.length > 0
@@ -314,9 +370,47 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
     setMode('select');
   };
 
+  /** Uloží rozkreslenou stěnu; nástroj zůstane zapnutý pro další. */
+  const finishWall = (points: NormPoint[] = wallDraft): boolean => {
+    if (mode !== 'wall' || points.length === 0) return false;
+    const clean = cleanWallPoints(points, ar);
+    if (clean) onWalls([...drawnWalls, { id: crypto.randomUUID(), points: clean, kind: wallKind }]);
+    setWallDraft([]);
+    return true;
+  };
+
+  const patchWall = (wallId: string, kind: WallKind) => {
+    onWalls(drawnWalls.map((wall) => (wall.id === wallId ? { ...wall, kind } : wall)));
+  };
+  const removeWall = (wallId: string) => {
+    onWalls(drawnWalls.filter((wall) => wall.id !== wallId));
+    if (activeWallId === wallId) setActiveWallId(null);
+  };
+
+  useEffect(() => {
+    wallKeysRef.current = {
+      finish: () => finishWall(),
+      cancel: () => {
+        if (mode !== 'wall' || wallDraft.length === 0) return false;
+        setWallDraft([]);
+        return true;
+      },
+    };
+  });
+
   const handlePoint = async (p: NormPoint) => {
+    if (mode === 'wall') {
+      const q = snapWallPoint(p, drawnWalls, wallDraft, ar, snapReach);
+      const last = wallDraft[wallDraft.length - 1];
+      // Druhé klepnutí na poslední bod (i dvojklik) stěnu dokončí.
+      if (last && Math.hypot(q.x - last.x, (q.y - last.y) / ar) < 0.004) { finishWall(); return; }
+      // Klepnutí na první bod stěnu uzavře do smyčky.
+      if (wallDraft.length >= 3 && q === wallDraft[0]) { finishWall([...wallDraft, q]); return; }
+      setWallDraft((prev) => [...prev, q]);
+      return;
+    }
     const inside = rooms.find((room) => pointInPolygon(p, room.points));
-    if (mode === 'select') { setSelectedId(inside?.id ?? null); setActiveOpening(null); return; }
+    if (mode === 'select') { setSelectedId(inside?.id ?? null); setActiveOpening(null); setActiveWallId(null); return; }
     if (mode === 'draw') {
       if (draft.length >= 3 && Math.hypot(p.x - draft[0].x, (p.y - draft[0].y) / ar) < 0.012) { closeDraft(); return; }
       setDraft((prev) => [...prev, p]);
@@ -422,6 +516,12 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
 
   useEffect(() => {
     deleteActiveRef.current = () => {
+      if (mode === 'wall') {
+        // Rozkreslená stěna přijde o poslední bod, jinak se smaže stěna označená v seznamu.
+        if (wallDraft.length > 0) { setWallDraft((prev) => prev.slice(0, -1)); return true; }
+        if (activeWallId) { removeWall(activeWallId); return true; }
+        return false;
+      }
       const room = rooms.find((r) => r.id === selectedId);
       if (!room || !activeOpening || mode !== 'select') return false;
       const list: OpeningList | null = (room.doors ?? []).some((o) => o.id === activeOpening) ? 'doors'
@@ -531,7 +631,7 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
   const modeButton = (id: Mode, label: string, icon: JSX.Element, title: string) => (
     <button
       type="button"
-      onClick={() => { setMode(id); setDraft([]); }}
+      onClick={() => { setMode(id); setDraft([]); if (id !== mode) { setWallDraft([]); setActiveWallId(null); } }}
       aria-pressed={mode === id}
       title={title}
       className={`${btnSmall} ${mode === id ? '!bg-blue-600 !border-blue-600 !text-white' : ''}`}
@@ -548,7 +648,13 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
     draw: draft.length < 3 ? 'Klepáním zadejte rohy místnosti.' : 'Klepněte na první bod nebo na „Dokončit obrys“.',
     door: 'Klepněte na stěnu v místě dveří; dveře mezi dvěma místnostmi se přidají oběma. Klepnutím na dveře je odeberete. Šířku nastavíte v seznamu u vybrané místnosti.',
     window: 'Klepněte na stěnu v místě okna. Klepnutím na okno ho odeberete. Šířku nastavíte v seznamu u vybrané místnosti.',
+    wall: wallDraft.length === 0
+      ? 'Klepněte na začátek stěny. V místě dveří nechte mezeru, průvodce ji vezme jako dveře.'
+      : 'Klepáním přidávejte lomy stěny. Dvojklik nebo Enter stěnu dokončí, Esc ji zahodí.',
   };
+
+  const wallHover = mode === 'wall' && hover ? snapWallPoint(hover, drawnWalls, wallDraft, ar, snapReach) : null;
+  const wallScale = floor.scale ? { ...floor.scale, aspectRatio: ar } : null;
 
   const missingKind = rooms.filter((r) => !isRoomKind(r.wizardKind)).length;
 
@@ -614,16 +720,23 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div>
-        <div className="flex flex-wrap items-center gap-2 mb-2">
+        <div className="flex flex-wrap items-center gap-2">
           {modeButton('select', 'Vybrat', <MousePointer2 className="w-3.5 h-3.5" />, 'Výběr místnosti')}
           {modeButton('fill', 'Klepnout do místnosti', <PaintBucket className="w-3.5 h-3.5" />, 'Najít obrys místnosti kolem bodu')}
           {modeButton('draw', 'Nakreslit obrys', <PenLine className="w-3.5 h-3.5" />, 'Ruční obrys po rozích')}
           {modeButton('door', 'Dveře', <DoorOpen className="w-3.5 h-3.5" />, 'Přidat dveře na stěnu')}
           {modeButton('window', 'Okno', <AppWindow className="w-3.5 h-3.5" />, 'Přidat okno na stěnu')}
-          {mode === 'draw' && draft.length >= 3 && (
-            <button type="button" onClick={closeDraft} className={`${btnSmall} !bg-emerald-600 !border-emerald-600 !text-white`}>Dokončit obrys</button>
+          {modeButton('wall', 'Stěny', <BrickWall className="w-3.5 h-3.5" />, 'Nakreslit stěnu a určit její materiál')}
+        </div>
+        {/* Řádek s nápovědou má stálou výšku, aby výkres při kreslení neposkočil, když přibude tlačítko. */}
+        <div className="flex items-center gap-2 min-h-[2.75rem] py-1">
+          {mode === 'wall' && wallDraft.length >= 2 && (
+            <button type="button" onClick={() => finishWall()} className={`${btnSmall} shrink-0 !bg-emerald-600 !border-emerald-600 !text-white`}>Dokončit stěnu</button>
           )}
-          <span className="text-xs text-slate-400 ml-1" aria-live="polite">
+          {mode === 'draw' && draft.length >= 3 && (
+            <button type="button" onClick={closeDraft} className={`${btnSmall} shrink-0 !bg-emerald-600 !border-emerald-600 !text-white`}>Dokončit obrys</button>
+          )}
+          <span className="text-xs text-slate-400 leading-snug" aria-live="polite">
             {busy ? <span className="inline-flex items-center gap-1.5"><Loader2 className="w-3.5 h-3.5 animate-spin" /> {aiStep === 'locate' ? 'AI hledá na listu půdorys…' : aiStep === 'rooms' ? 'AI čte místnosti, dveře a okna…' : aiStep === 'match' ? 'Zpřesňuji obrysy podle čar výkresu…' : 'Hledám…'}</span> : hint[mode]}
           </span>
         </div>
@@ -632,7 +745,7 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
           floor={floor}
           cursor={mode === 'select' ? 'default' : 'crosshair'}
           onPoint={(p) => void handlePoint(p)}
-          onMove={mode === 'draw' ? setHover : undefined}
+          onMove={mode === 'draw' || mode === 'wall' ? setHover : undefined}
           onDoubleClick={mode === 'draw' && draft.length >= 3 ? closeDraft : undefined}
           drag={dragging ? { onMove: dragMove, onEnd: dragEnd } : null}
         >
@@ -693,6 +806,53 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
                   </g>
                 );
               })}
+              {drawnWalls.map((wall, i) => {
+                // Nakreslené stěny: barva podle materiálu. Číslo je vidět jen při kreslení stěn a označí stěnu v seznamu.
+                const active = wall.id === activeWallId;
+                const line = wall.points.map((p) => `${p.x * w},${p.y * h}`).join(' ');
+                const mid = wallMidpoint(wall.points, ar);
+                const color = wallKindColor(wall.kind);
+                return (
+                  <g key={wall.id} data-wall-id={wall.id}>
+                    {active && <polyline points={line} fill="none" stroke="#ffffff" strokeWidth={11} strokeLinejoin="round" vectorEffect="non-scaling-stroke" style={{ pointerEvents: 'none' }} />}
+                    <polyline
+                      points={line} fill="none" stroke={color} strokeWidth={active ? 6.5 : 4.5} strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke" style={{ pointerEvents: 'none' }}
+                    />
+                    {mode === 'wall' && (
+                      <g
+                        style={{ cursor: 'pointer' }}
+                        onClick={(e) => { e.stopPropagation(); setActiveWallId(active ? null : wall.id); }}
+                      >
+                        <circle cx={mid.x * w} cy={mid.y * h} r={10 / zoom} fill={color} stroke="#ffffff" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+                        <text
+                          x={mid.x * w} y={mid.y * h} dy={4 / zoom} textAnchor="middle" fontSize={11 / zoom} fontWeight={800}
+                          fill="#0f172a" style={{ pointerEvents: 'none' }}
+                        >
+                          {i + 1}
+                        </text>
+                        <title>Stěna {i + 1}: klepnutím ji označíte v seznamu, klávesa Delete ji smaže</title>
+                      </g>
+                    )}
+                  </g>
+                );
+              })}
+              {mode === 'wall' && (wallDraft.length > 0 || wallHover) && (
+                <g style={{ pointerEvents: 'none' }}>
+                  {wallDraft.length > 0 && (
+                    <polyline
+                      points={[...wallDraft, ...(wallHover ? [wallHover] : [])].map((p) => `${p.x * w},${p.y * h}`).join(' ')}
+                      fill="none" stroke={wallKindColor(wallKind)} strokeWidth={4.5} strokeDasharray="9 5" strokeLinejoin="round" vectorEffect="non-scaling-stroke"
+                    />
+                  )}
+                  {wallDraft.map((p, i) => (
+                    <circle key={i} cx={p.x * w} cy={p.y * h} r={4 / zoom} fill="#ffffff" stroke={wallKindColor(wallKind)} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+                  ))}
+                  {wallHover && (
+                    <circle cx={wallHover.x * w} cy={wallHover.y * h} r={5 / zoom} fill={wallKindColor(wallKind)} stroke="#ffffff" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+                  )}
+                </g>
+              )}
               {mode === 'select' && rooms.filter((r) => r.id === selectedId).map((saved) => {
                 // Úchyty obrysu vybrané místnosti: rohy a body pro přidání rohu.
                 const room = dragRoom?.id === saved.id ? dragRoom : saved;
@@ -761,7 +921,7 @@ export default function StepRooms({ floor, onRooms, notify }: Props) {
         <div className={card}>
           <p className="text-sm font-extrabold text-white">Najít místnosti automaticky</p>
           <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-Průvodce najde stěny, mezery v nich vezme jako dveře a okna a uzavřené plochy označí jako místnosti. {labels.length > 0 ? `Výkres obsahuje popisky místností (${labels.length}); podle nich místnosti rovnou pojmenuje a určí jejich typ. ` : ''}U čistého výkresu to vyjde hned, u hustého stavebního výkresu nebo skenu bude potřeba pár oprav.
+Průvodce najde stěny, mezery v nich vezme jako dveře a okna a uzavřené plochy označí jako místnosti. {labels.length > 0 ? `Výkres obsahuje popisky místností (${labels.length}); podle nich místnosti rovnou pojmenuje a určí jejich typ. ` : ''}U čistého výkresu to vyjde hned, u hustého stavebního výkresu nebo skenu bude potřeba pár oprav.{drawnWalls.length > 0 ? ` Počítá i s nakreslenými stěnami (${drawnWalls.length}).` : ''}
           </p>
           <label className="block mt-3">
             <span className={fieldLabel}>Nejširší dveře ve výkresu</span>
@@ -788,6 +948,101 @@ Průvodce najde stěny, mezery v nich vezme jako dveře a okna a uzavřené ploc
                 {aiSummary.map((line, i) => <li key={i} className={i === 0 ? 'font-bold text-white' : ''}>{line}</li>)}
               </ul>
             )}
+          </div>
+        </div>
+
+        <div className={card}>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-extrabold text-white">Stěny ({drawnWalls.length})</p>
+            {drawnWalls.length > 0 && (
+              <button
+                type="button"
+                className="text-xs font-bold text-slate-400 hover:text-red-300"
+                onClick={async () => {
+                  if (await confirmDialog(`Smazat všechny nakreslené stěny patra „${floor.name}“? Místnosti zůstanou.`)) {
+                    onWalls([]); setWallDraft([]); setActiveWallId(null);
+                  }
+                }}
+              >
+                Smazat stěny
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+            Kde výkres stěny nemá čitelné, nakreslete je. Hledání místností je bere jako stěny výkresu a mezeru v nich do šířky dveří jako dveře.
+            Materiál stěny pak ve výkazu určí druh krabice.
+          </p>
+          <label className="block mt-3">
+            <span className={fieldLabel}>Materiál kreslené stěny</span>
+            <select
+              className={input} value={wallKind} aria-label="Materiál kreslené stěny"
+              onChange={(e) => { if (isWallKind(e.target.value)) setWallKind(e.target.value); }}
+            >
+              {WALL_KINDS.map((kind) => <option key={kind.id} value={kind.id}>{kind.name} (krabice {kind.box})</option>)}
+            </select>
+          </label>
+          {mode === 'wall' ? (
+            <button
+              type="button" className={`${btnSmall} mt-2 w-full`}
+              onClick={() => { finishWall(); setMode('select'); setActiveWallId(null); }}
+            >
+              Konec kreslení stěn
+            </button>
+          ) : (
+            <button type="button" className={`${btnSmall} mt-2 w-full`} onClick={() => { setMode('wall'); setDraft([]); }}>
+              <BrickWall className="w-3.5 h-3.5" /> Kreslit stěny
+            </button>
+          )}
+          {drawnWalls.length > 0 && (
+            <ul className="mt-3 space-y-1 max-h-44 overflow-y-auto pr-1" aria-label="Nakreslené stěny">
+              {drawnWalls.map((wall, i) => {
+                const active = wall.id === activeWallId;
+                const meters = wallScale ? polylineLengthM(wall.points, wallScale) : 0;
+                return (
+                  <li
+                    key={wall.id}
+                    className={`flex items-center gap-2 rounded-lg border px-2 py-1 ${active ? 'border-blue-400/60 bg-blue-500/10' : 'border-transparent bg-white/[0.03]'}`}
+                    onMouseEnter={() => setActiveWallId(wall.id)}
+                    onMouseLeave={() => { if (mode !== 'wall') setActiveWallId(null); }}
+                  >
+                    <span className="flex items-center gap-1.5 shrink-0 text-xs font-extrabold text-slate-200 tabular-nums w-9">
+                      <span className="w-3 h-3 rounded-full border border-white/40" style={{ backgroundColor: wallKindColor(wall.kind) }} />
+                      {i + 1}
+                    </span>
+                    <select
+                      className={`${input} !py-1 !px-2 !text-xs flex-1 min-w-0`}
+                      value={wall.kind}
+                      aria-label={`Materiál stěny ${i + 1}`}
+                      onChange={(e) => { if (isWallKind(e.target.value)) patchWall(wall.id, e.target.value); }}
+                    >
+                      {WALL_KINDS.map((kind) => <option key={kind.id} value={kind.id}>{kind.name}</option>)}
+                    </select>
+                    {meters > 0 && <span className="text-xs text-slate-400 tabular-nums shrink-0">{num(meters)} m</span>}
+                    <button
+                      type="button"
+                      onClick={() => removeWall(wall.id)}
+                      className="p-1 rounded-lg text-slate-400 hover:text-red-300 hover:bg-red-500/10 transition shrink-0"
+                      title="Smazat stěnu"
+                      aria-label={`Smazat stěnu ${i + 1}`}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="mt-3 pt-3 border-t border-white/[0.08]">
+            <button
+              type="button" className={`${btnSmall} w-full`} disabled={busy || drawnWalls.length === 0}
+              onClick={() => void handleDetect('walls')}
+            >
+              <ScanSearch className="w-3.5 h-3.5" /> Najít místnosti jen podle nakreslených stěn
+            </button>
+            <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
+              Výkres se při tom nečte. Hodí se pro sken nebo hustý výkres: obtáhněte stěny a v místě dveří nechte mezeru.
+              Širší mezera v obvodové stěně se vezme jako okno.
+            </p>
           </div>
         </div>
 
