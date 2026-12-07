@@ -13,6 +13,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../lib/supabase';
 import { useToast } from '../../components/ui/Toast';
 import Modal from '../../components/ui/Modal';
+import { resolvePayeeAccount } from '../../lib/payments/czAccount';
 
 export interface Supplier {
   id: string;
@@ -25,6 +26,10 @@ export interface Supplier {
   contact_person: string;
   default_due_days: number;
   note: string;
+  /** S42: účet dodavatele (do nasazení migrace může chybět). */
+  bank_account?: string;
+  iban?: string;
+  swift?: string;
   is_active: boolean;
   created_by: string;
   created_at: string;
@@ -48,6 +53,7 @@ function suppliersUnit(count: number): string {
 const EMPTY_FORM = {
   name: '', ico: '', dic: '', address: '', email: '', phone: '',
   contact_person: '', default_due_days: 14, note: '',
+  bank_account: '', iban: '', swift: '',
 };
 
 export default function SuppliersPage({ embedded }: Props) {
@@ -91,6 +97,8 @@ export default function SuppliersPage({ embedded }: Props) {
   }, []);
 
   useEffect(() => { loadData(); }, [loadData]);
+
+  const accountProblem = (form.bank_account || form.iban) ? resolvePayeeAccount(form.bank_account, form.iban).problem : '';
 
   const handleSave = async () => {
     if (!form.name.trim()) return;
@@ -257,6 +265,7 @@ export default function SuppliersPage({ embedded }: Props) {
                             name: s.name, ico: s.ico, dic: s.dic, address: s.address,
                             email: s.email, phone: s.phone, contact_person: s.contact_person,
                             default_due_days: s.default_due_days, note: s.note,
+                            bank_account: s.bank_account ?? '', iban: s.iban ?? '', swift: s.swift ?? '',
                           });
                           setShowModal(true);
                         }}
@@ -377,6 +386,37 @@ export default function SuppliersPage({ embedded }: Props) {
               />
             </div>
           </div>
+          <div className="grid grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1.5" htmlFor="sup-account">Číslo účtu</label>
+              <input
+                id="sup-account"
+                value={form.bank_account}
+                onChange={e => setForm(prev => ({ ...prev, bank_account: e.target.value }))}
+                className="w-full px-3 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                placeholder="19-2000145399/0800"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1.5" htmlFor="sup-iban">IBAN</label>
+              <input
+                id="sup-iban"
+                value={form.iban}
+                onChange={e => setForm(prev => ({ ...prev, iban: e.target.value }))}
+                className="w-full px-3 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-400 mb-1.5" htmlFor="sup-swift">SWIFT / BIC</label>
+              <input
+                id="sup-swift"
+                value={form.swift}
+                onChange={e => setForm(prev => ({ ...prev, swift: e.target.value }))}
+                className="w-full px-3 py-2.5 rounded-xl border border-white/10 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              />
+            </div>
+          </div>
+          {accountProblem && <div className="text-xs text-amber-300" role="alert">{accountProblem}</div>}
           <div>
             <label className="block text-xs font-semibold text-slate-400 mb-1.5">Poznámka</label>
             <textarea
