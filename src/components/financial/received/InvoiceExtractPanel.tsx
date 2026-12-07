@@ -73,7 +73,7 @@ export default function InvoiceExtractPanel({ state, onFile, onRetry, onClear, k
             <div className="flex-1 min-w-0">
               <div className="text-sm font-medium text-white truncate">{state.file.name}</div>
               <div className="text-xs text-slate-500" role="status">
-                {state.busy ? 'AI čte fakturu, obvykle to trvá 10 až 40 sekund…'
+                {state.busy ? (state.progress || 'AI čte fakturu…')
                   : state.error ? 'Vytěžení se nepovedlo.'
                   : state.done ? `Údaje vyplněné z faktury. Zkontrolujte je před uložením.${state.costUsd ? ` (cena čtení ${state.costUsd.toFixed(3)} $)` : ''}`
                   : ''}

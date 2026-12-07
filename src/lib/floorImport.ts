@@ -17,6 +17,7 @@ import openjpegWasmUrl from 'pdfjs-dist/wasm/openjpeg.wasm?url';
 import { plural } from './money';
 import { MM_PER_PDF_POINT, findRatiosInText } from './designWizard/drawingScale';
 import { findRoomLabels, pageTextItems, type PdfTextLike, type RoomLabel } from './designWizard/roomLabels';
+import { pdfTextLines } from './pdfTextLines';
 
 export type FloorRotation = 0 | 90 | 180 | 270;
 
@@ -397,6 +398,8 @@ export interface PdfHandle {
   renderPage(pageNumber: number, longSide: number): Promise<HTMLCanvasElement>;
   /** Rozměr listu v mm (bez otočení zvoleného při importu) a měřítka z textu strany. */
   pageInfo(pageNumber: number): Promise<PdfPageInfo>;
+  /** Text strany po řádcích (shora dolů, zleva doprava); u skenu prázdný. */
+  pageText(pageNumber: number): Promise<string>;
   destroy(): Promise<void>;
 }
 
@@ -541,8 +544,25 @@ export async function openPdf(file: File): Promise<PdfHandle> {
     return { widthMm: base.width * MM_PER_PDF_POINT, heightMm: base.height * MM_PER_PDF_POINT, ratios, roomLabels };
   };
 
+  const textNow = async (pageNumber: number): Promise<string> => {
+    if (destroyed) throw new Error('Dokument je už zavřený.');
+    const page = await doc.getPage(pageNumber);
+    try {
+      const content = await page.getTextContent();
+      return pdfTextLines(content.items as PdfTextLike[]);
+    } catch (err) {
+      console.warn(`[floorImport] text strany ${pageNumber} se nepodařilo přečíst`, err);
+      return '';
+    }
+  };
+
   return {
     pageCount: doc.numPages,
+    pageText(pageNumber) {
+      const result = queue.then(() => textNow(pageNumber));
+      queue = result.catch(() => undefined);
+      return result;
+    },
     renderPage(pageNumber, longSide) {
       const result = queue.then(() => renderNow(pageNumber, longSide));
       queue = result.catch(() => undefined);

@@ -9,8 +9,11 @@
 //     -> Opus 5.5: cteni pudorysu pro pruvodce navrhem. "locate" najde na
 //        listu pudorys, "rooms" z jeho vyrezu vycte mistnosti, steny, dvere a okna.
 //        Obrazek posila prohlizec, nikam se neuklada.
-//   read_invoice {file_base64, media_type, file_name?}
+//   read_invoice {part?: "all" | "header" | "items", file_base64?, media_type?, file_name?,
+//                 page_text?, page?, pages?}
 //     -> Sonnet 5.5: vytezeni prijate faktury (hlavicka, ucet, castky, polozky).
+//        Dlouhou fakturu prohlizec cte po castech: "header" z celeho PDF a
+//        "items" pro kazdou stranu zvlast (text strany nebo jeji obrazek).
 //        Soubor posila prohlizec, funkce ho nikam neuklada.
 //
 // Asistent nic NEZAPISUJE do dat - vraci navrhy (ProposedAction[]),
@@ -505,6 +508,21 @@ const INVOICE_MEDIA_TYPES = ["application/pdf", "image/jpeg", "image/png", "imag
 
 const NULLABLE_NUMBER = { anyOf: [{ type: "number" }, { type: "null" }] };
 
+const INVOICE_ITEM_SCHEMA = {
+  type: "object",
+  properties: {
+    description: { type: "string" },
+    code: { type: "string" },
+    quantity: NULLABLE_NUMBER,
+    unit: { type: "string" },
+    unit_price_without_vat: NULLABLE_NUMBER,
+    vat_rate: NULLABLE_NUMBER,
+    total_without_vat: NULLABLE_NUMBER,
+  },
+  required: ["description", "code", "quantity", "unit", "unit_price_without_vat", "vat_rate", "total_without_vat"],
+  additionalProperties: false,
+};
+
 const INVOICE_SCHEMA = {
   type: "object",
   properties: {
@@ -549,23 +567,7 @@ const INVOICE_SCHEMA = {
     total_amount: NULLABLE_NUMBER,
     advance_deducted: NULLABLE_NUMBER,
     amount_to_pay: NULLABLE_NUMBER,
-    items: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          description: { type: "string" },
-          code: { type: "string" },
-          quantity: NULLABLE_NUMBER,
-          unit: { type: "string" },
-          unit_price_without_vat: NULLABLE_NUMBER,
-          vat_rate: NULLABLE_NUMBER,
-          total_without_vat: NULLABLE_NUMBER,
-        },
-        required: ["description", "code", "quantity", "unit", "unit_price_without_vat", "vat_rate", "total_without_vat"],
-        additionalProperties: false,
-      },
-    },
+    items: { type: "array", items: INVOICE_ITEM_SCHEMA },
     note: { type: "string" },
   },
   required: [
@@ -576,6 +578,31 @@ const INVOICE_SCHEMA = {
   ],
   additionalProperties: false,
 };
+
+// Hlavicka bez polozek: u dlouhych faktur se polozky ctou po stranach zvlast.
+const INVOICE_HEADER_SCHEMA = {
+  ...INVOICE_SCHEMA,
+  properties: Object.fromEntries(Object.entries(INVOICE_SCHEMA.properties).filter(([k]) => k !== "items")),
+  required: INVOICE_SCHEMA.required.filter((k) => k !== "items"),
+};
+
+const INVOICE_ITEMS_SCHEMA = {
+  type: "object",
+  properties: {
+    items: { type: "array", items: INVOICE_ITEM_SCHEMA },
+    note: { type: "string" },
+  },
+  required: ["items", "note"],
+  additionalProperties: false,
+};
+
+const INVOICE_ITEM_RULES = `Položky: každý řádek dokladu, který je zboží nebo služba, ve stejném pořadí.
+- description text řádku (i když pokračuje na dalším řádku), code katalogové číslo nebo kód zboží, když je uveden.
+- quantity a unit (ks, m, hod, kpl, …).
+- unit_price_without_vat cena za jednotku bez DPH, total_without_vat celkem za řádek bez DPH, obojí před slevou na celý doklad. Když doklad uvádí jen ceny s DPH, spočítej ceny bez DPH podle sazby a do note to napiš.
+- vat_rate sazba DPH v procentech (21, 12, 0). Neplátce DPH má sazbu 0.
+- Slevu na celý doklad (například „Průměrná sleva 10 %“) uveď jako samostatnou položku se zápornou částkou bez DPH, množství 1.
+- Nejsou to položky: recyklační příspěvek uvedený pod zbožím (je součástí ceny), dodací list, mezisoučet, zaokrouhlení, odečet zálohy, rozpis DPH.`;
 
 const INVOICE_SYSTEM = `Vytěžuješ přijaté faktury pro účetní evidenci české firmy. Dostaneš doklad od dodavatele (PDF nebo fotografii) a vrátíš jeho údaje přesně tak, jak jsou na dokladu. Nic nedopočítávej ani neodhaduj, kromě výslovně uvedených případů. Co na dokladu není nebo nejde spolehlivě přečíst, nech prázdné ("" nebo null).
 
@@ -598,72 +625,104 @@ Hlavička:
 - amount_to_pay částka k úhradě, jak je na dokladu (po odečtení záloh a po zaokrouhlení).
 - U dobropisu jsou částky záporné, když jsou tak na dokladu.
 
-Položky: každý řádek dokladu, který je zboží nebo služba, ve stejném pořadí.
-- description text řádku, code katalogové číslo nebo kód zboží, když je uveden.
-- quantity a unit (ks, m, hod, kpl, …).
-- unit_price_without_vat cena za jednotku bez DPH, total_without_vat celkem za řádek bez DPH. Když doklad uvádí jen ceny s DPH, spočítej ceny bez DPH podle sazby a do note to napiš.
-- vat_rate sazba DPH v procentech (21, 12, 0). Neplátce DPH má sazbu 0.
-- Řádky jako zaokrouhlení, odečet zálohy nebo mezisoučet nejsou položky.
+${INVOICE_ITEM_RULES}
 
 note: česky jednou až dvěma větami, co je na dokladu nejisté nebo nečitelné, případně že doklad není faktura. Když je všechno v pořádku, nech note prázdné.`;
+
+const INVOICE_ITEMS_SYSTEM = `Vytěžuješ položky přijaté faktury pro účetní evidenci české firmy. Dostaneš jednu stranu dlouhé faktury: její text vytažený z PDF (řádky shora dolů, sloupce oddělené mezerami) nebo její obrázek. Vypiš jen položky z této strany, přesně jak jsou na dokladu; čísla opisuj znak po znaku. Hlavičku faktury, součty a rozpis DPH nevypisuj, ty se čtou zvlášť.
+
+${INVOICE_ITEM_RULES}
+
+Když položka začíná na konci strany a pokračuje na další, uveď ji na straně, kde jsou její částky. Když strana žádné položky nemá, vrať prázdný seznam.
+
+note: česky jednou větou, co je na straně nejisté. Když je všechno v pořádku, nech note prázdné.`;
+
+// Text jedne strany do 40 tisic znaku
+const INVOICE_PAGE_TEXT_MAX = 40_000;
 
 async function readInvoice(
   anthropic: Anthropic,
   supabase: SupabaseClient,
   orgId: string,
   userId: string,
-  params: { file_base64?: string; media_type?: string; file_name?: string },
+  params: {
+    part?: string; file_base64?: string; media_type?: string; file_name?: string;
+    page_text?: string; page?: number; pages?: number;
+  },
 ) {
+  // all: cely doklad najednou; header: hlavicka bez polozek; items: polozky jedne strany
+  const part = params.part === "header" || params.part === "items" ? params.part : "all";
+  const fileName = typeof params.file_name === "string" ? params.file_name.slice(0, 120) : "";
+  const pageText = typeof params.page_text === "string" ? params.page_text : "";
+  const page = Math.max(1, Math.round(Number(params.page) || 1));
+  const pages = Math.max(page, Math.round(Number(params.pages) || page));
+
   const data = typeof params.file_base64 === "string" ? params.file_base64 : "";
-  if (!data) throw new Error("Chybí soubor faktury");
   if (data.length > INVOICE_MAX_CHARS) throw new Error("Soubor faktury je příliš velký (nejvýš 10 MB)");
   const mediaType = INVOICE_MEDIA_TYPES.includes(String(params.media_type)) ? String(params.media_type) : "";
-  if (!mediaType) throw new Error("Fakturu je potřeba nahrát jako PDF nebo obrázek (JPG, PNG)");
-  const fileName = typeof params.file_name === "string" ? params.file_name.slice(0, 120) : "";
+  if (part === "items") {
+    if (!pageText && !data) throw new Error("Chybí text nebo obrázek strany faktury");
+    if (pageText.length > INVOICE_PAGE_TEXT_MAX) throw new Error("Text strany faktury je příliš dlouhý");
+    if (data && (!mediaType || mediaType === "application/pdf")) throw new Error("Stranu faktury je potřeba poslat jako obrázek");
+  } else {
+    if (!data) throw new Error("Chybí soubor faktury");
+    if (!mediaType) throw new Error("Fakturu je potřeba nahrát jako PDF nebo obrázek (JPG, PNG)");
+  }
 
-  const { data: company } = await supabase
-    .from("company_info")
-    .select("company_name, company_id, tax_id")
-    .eq("organization_id", orgId)
-    .limit(1)
-    .maybeSingle();
-  const companyLine = company
-    ? `Odběratel (naše firma): ${company.company_name || "?"}, IČO ${company.company_id || "?"}, DIČ ${company.tax_id || "?"}.`
-    : "Údaje naší firmy nejsou vyplněné.";
+  let companyLine = "";
+  if (part !== "items") {
+    const { data: company } = await supabase
+      .from("company_info")
+      .select("company_name, company_id, tax_id")
+      .eq("organization_id", orgId)
+      .limit(1)
+      .maybeSingle();
+    companyLine = company
+      ? `Odběratel (naše firma): ${company.company_name || "?"}, IČO ${company.company_id || "?"}, DIČ ${company.tax_id || "?"}.`
+      : "Údaje naší firmy nejsou vyplněné.";
+  }
 
-  const source = mediaType === "application/pdf"
-    ? { type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data } }
-    : {
-      type: "image" as const,
-      source: { type: "base64" as const, media_type: mediaType as "image/jpeg" | "image/png" | "image/webp", data },
-    };
+  const content: Anthropic.ContentBlockParam[] = [];
+  if (data) {
+    content.push(mediaType === "application/pdf"
+      ? { type: "document", source: { type: "base64", media_type: "application/pdf", data } }
+      : { type: "image", source: { type: "base64", media_type: mediaType as "image/jpeg" | "image/png" | "image/webp", data } });
+  }
+  if (part === "items") {
+    content.push({
+      type: "text",
+      text: `Strana ${page} z ${pages}.${pageText ? `\n\nText strany:\n${pageText}` : ""}\n\nVypiš položky z této strany.`,
+    });
+  } else if (part === "header") {
+    content.push({ type: "text", text: `${companyLine} Vytěž údaje z hlavičky a součtů přiloženého dokladu. Položky nevypisuj, čtou se zvlášť.` });
+  } else {
+    content.push({ type: "text", text: `${companyLine} Vytěž údaje z přiloženého dokladu.` });
+  }
 
   const response = await anthropic.messages.stream({
     model: MODEL_INVOICE,
-    max_tokens: 16000,
+    max_tokens: part === "header" ? 4000 : 16000,
     output_config: {
       effort: "low",
-      format: { type: "json_schema", schema: INVOICE_SCHEMA },
+      format: {
+        type: "json_schema",
+        schema: part === "items" ? INVOICE_ITEMS_SCHEMA : part === "header" ? INVOICE_HEADER_SCHEMA : INVOICE_SCHEMA,
+      },
     },
-    system: INVOICE_SYSTEM,
-    messages: [{
-      role: "user",
-      content: [
-        source,
-        { type: "text", text: `${companyLine} Vytěž údaje z přiloženého dokladu.` },
-      ],
-    }],
+    system: part === "items" ? INVOICE_ITEMS_SYSTEM : INVOICE_SYSTEM,
+    messages: [{ role: "user", content }],
   }).finalMessage();
 
   const costUsd = await logRun(supabase, orgId, userId, "read_invoice", MODEL_INVOICE,
-    response.usage.input_tokens, response.usage.output_tokens, fileName || mediaType);
+    response.usage.input_tokens, response.usage.output_tokens,
+    `${part}${part === "items" ? ` ${page}/${pages}` : ""}${fileName ? `, ${fileName}` : ""}`);
 
   if (response.stop_reason === "refusal") throw new Error("AI tento doklad odmítla zpracovat");
   if (response.stop_reason === "max_tokens") throw new Error("Doklad má příliš mnoho položek, odpověď se nevešla");
   const textBlock = response.content.find((b) => b.type === "text");
   const result = JSON.parse(textBlock?.type === "text" ? textBlock.text : "") as Record<string, unknown>;
 
-  return { result, cost_usd: costUsd };
+  return { part, page, result, cost_usd: costUsd };
 }
 
 // ------------------------------------------------------------

@@ -48,6 +48,8 @@ export interface ExtractedInvoice {
   advanceDeducted: number | null;
   amountToPay: number | null;
   items: ExtractedItem[];
+  /** Strany dlouhé faktury, jejichž položky se nepodařilo přečíst. */
+  missingPages: number[];
   note: string;
 }
 
@@ -142,7 +144,9 @@ export function parseExtractedInvoice(raw: unknown): ExtractedInvoice {
     advanceDeducted: num(r.advance_deducted),
     amountToPay: num(r.amount_to_pay),
     items,
-    note: str(r.note, 400),
+    missingPages: (Array.isArray(r.missing_pages) ? r.missing_pages : [])
+      .map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 50),
+    note: str(r.note, 1500),
   };
 }
 
@@ -172,6 +176,10 @@ export function checkExtractedInvoice(inv: ExtractedInvoice, ourIco: string): Ex
     warn('IČO dodavatele je IČO vaší firmy. Nejde o vydanou fakturu?');
   }
 
+  if (inv.missingPages.length > 0) {
+    const pages = inv.missingPages.join(', ');
+    warn(`Položky ze ${inv.missingPages.length === 1 ? 'strany' : 'stran'} ${pages} se nepodařilo přečíst. Doplňte je ručně nebo zkuste vytěžení znovu.`);
+  }
   if (!inv.invoiceNumber) warn('Chybí číslo faktury.');
   if (!inv.dueDate) warn('Chybí datum splatnosti.');
   if (inv.issueDate && inv.dueDate && inv.dueDate < inv.issueDate) warn('Splatnost je dřív než datum vystavení.');
@@ -278,15 +286,12 @@ export interface ExtractionResult {
   costUsd: number;
 }
 
-/** Pošle soubor AI a vrátí vytěžené údaje. Chyby jsou česky pro uživatele. */
-export async function extractInvoice(file: File): Promise<ExtractionResult> {
-  if (!isInvoiceFile(file)) throw new InvoiceExtractError('Vytěžit jde PDF nebo fotka (JPG, PNG).');
-  if (file.size > INVOICE_MAX_BYTES) throw new InvoiceExtractError('Soubor je větší než 10 MB. Zmenšete ho nebo nahrajte jen fakturu.');
-  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-  const prepared = isPdf
-    ? { data: await readAsBase64(file), mediaType: 'application/pdf' }
-    : await shrinkPhoto(file);
+/** Průběh čtení dlouhé faktury pro uživatele. */
+export type ExtractProgress = (text: string) => void;
 
+interface AiReply { result: unknown; costUsd: number }
+
+async function callInvoiceAi(body: Record<string, unknown>): Promise<AiReply> {
   const { data: { session } } = await supabase.auth.getSession();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 150_000);
@@ -294,7 +299,7 @@ export async function extractInvoice(file: File): Promise<ExtractionResult> {
     const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/ai-assistant`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${session?.access_token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'read_invoice', file_base64: prepared.data, media_type: prepared.mediaType, file_name: file.name }),
+      body: JSON.stringify({ action: 'read_invoice', ...body }),
       signal: controller.signal,
     });
     const json = await res.json().catch(() => null) as { ok?: boolean; error?: string; result?: unknown; cost_usd?: number } | null;
@@ -306,12 +311,12 @@ export async function extractInvoice(file: File): Promise<ExtractionResult> {
       if (/ANTHROPIC_API_KEY/.test(message)) {
         throw new InvoiceExtractError('AI není nastavená: ve funkci ai-assistant chybí klíč ANTHROPIC_API_KEY.');
       }
+      if (/Chybí soubor faktury|Neznámý|part/.test(message) && body.part === 'items') {
+        throw new InvoiceExtractError('Čtení dlouhých faktur po stranách není na serveru zapnuté. Je potřeba nasadit novou verzi funkce ai-assistant.');
+      }
       throw new InvoiceExtractError(message ? `Fakturu se nepodařilo vytěžit: ${message}` : 'Fakturu se nepodařilo vytěžit. Zkuste to znovu.');
     }
-    return {
-      invoice: parseExtractedInvoice(json.result),
-      costUsd: typeof json.cost_usd === 'number' ? json.cost_usd : 0,
-    };
+    return { result: json.result, costUsd: typeof json.cost_usd === 'number' ? json.cost_usd : 0 };
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw new InvoiceExtractError('AI neodpověděla včas. Zkuste to znovu.');
@@ -320,5 +325,145 @@ export async function extractInvoice(file: File): Promise<ExtractionResult> {
     throw new InvoiceExtractError('Spojení s AI se nepodařilo. Zkontrolujte připojení a zkuste to znovu.');
   } finally {
     clearTimeout(timeout);
+  }
+}
+
+/** Nejvýš tolik dotazů na AI najednou. */
+const PARALLEL_CALLS = 6;
+/** Nejvíc stran, které se čtou po jedné. */
+const MAX_PAGES = 30;
+/** Text strany kratší než tohle je sken nebo prázdná strana: posílá se obrázek. */
+const MIN_PAGE_TEXT = 60;
+/** Delší strana obrázku strany pro AI. */
+const PAGE_IMAGE_SIDE = 1800;
+
+async function runLimited<T>(tasks: (() => Promise<T>)[], limit: number): Promise<T[]> {
+  const results: T[] = new Array(tasks.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) {
+      const i = next++;
+      results[i] = await tasks[i]();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+  return results;
+}
+
+async function canvasToJpegBase64(canvas: HTMLCanvasElement): Promise<string> {
+  const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/jpeg', 0.85));
+  if (!blob) throw new InvoiceExtractError('Stranu faktury se nepodařilo převést na obrázek.');
+  return readAsBase64(blob);
+}
+
+/**
+ * Pošle soubor AI a vrátí vytěžené údaje. Chyby jsou česky pro uživatele.
+ *
+ * Fotka a jednostránkové PDF se čtou jedním dotazem. Delší PDF po částech:
+ * hlavička a součty z celého dokumentu, položky každé strany zvlášť (z textu
+ * strany, u skenu z jejího obrázku), souběžně. Jeden dotaz by se u faktury se
+ * stovkou položek nestihl.
+ */
+export async function extractInvoice(file: File, onProgress?: ExtractProgress): Promise<ExtractionResult> {
+  if (!isInvoiceFile(file)) throw new InvoiceExtractError('Vytěžit jde PDF nebo fotka (JPG, PNG).');
+  if (file.size > INVOICE_MAX_BYTES) throw new InvoiceExtractError('Soubor je větší než 10 MB. Zmenšete ho nebo nahrajte jen fakturu.');
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+
+  if (!isPdf) {
+    onProgress?.('AI čte fakturu, obvykle to trvá 10 až 40 sekund…');
+    const photo = await shrinkPhoto(file);
+    const reply = await callInvoiceAi({ part: 'all', file_base64: photo.data, media_type: photo.mediaType, file_name: file.name });
+    return { invoice: parseExtractedInvoice(reply.result), costUsd: reply.costUsd };
+  }
+
+  const data = await readAsBase64(file);
+  const { openPdf } = await import('../floorImport');
+  let pdf: Awaited<ReturnType<typeof openPdf>> | null = null;
+  try {
+    try {
+      pdf = await openPdf(file);
+    } catch (err) {
+      throw new InvoiceExtractError(err instanceof Error ? err.message : 'PDF se nepodařilo otevřít.');
+    }
+    const pageCount = pdf.pageCount;
+    if (pageCount <= 1) {
+      onProgress?.('AI čte fakturu, obvykle to trvá 10 až 40 sekund…');
+      const reply = await callInvoiceAi({ part: 'all', file_base64: data, media_type: 'application/pdf', file_name: file.name });
+      return { invoice: parseExtractedInvoice(reply.result), costUsd: reply.costUsd };
+    }
+    if (pageCount > MAX_PAGES) {
+      throw new InvoiceExtractError(`Faktura má ${pageCount} stran, vytěžit jde nejvýš ${MAX_PAGES}.`);
+    }
+
+    // Text stran předem: rozhoduje, jestli se strana pošle jako text, nebo obrázek.
+    const texts: string[] = [];
+    for (let p = 1; p <= pageCount; p++) texts.push(await pdf.pageText(p));
+
+    let finished = 0;
+    const total = pageCount + 1;
+    const tick = () => onProgress?.(`AI čte fakturu po stranách: hotovo ${finished} z ${total} částí…`);
+    tick();
+
+    const doc = pdf;
+    const withRetry = async (body: () => Promise<Record<string, unknown>>): Promise<AiReply | null> => {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          return await callInvoiceAi(await body());
+        } catch (err) {
+          if (attempt === 1 || (err instanceof InvoiceExtractError && /nasadit|ANTHROPIC/.test(err.message))) throw err;
+        }
+      }
+      return null;
+    };
+
+    const tasks: (() => Promise<AiReply | null>)[] = [
+      async () => {
+        const r = await withRetry(async () => ({ part: 'header', file_base64: data, media_type: 'application/pdf', file_name: file.name }));
+        finished++; tick();
+        return r;
+      },
+      ...texts.map((text, i) => async () => {
+        const page = i + 1;
+        let r: AiReply | null = null;
+        try {
+          r = await withRetry(async () => {
+            if (text.replace(/\s/g, '').length >= MIN_PAGE_TEXT) {
+              return { part: 'items', page, pages: pageCount, page_text: text.slice(0, 40_000), file_name: file.name };
+            }
+            const canvas = await doc.renderPage(page, PAGE_IMAGE_SIDE);
+            const image = await canvasToJpegBase64(canvas);
+            canvas.width = 0; canvas.height = 0;
+            return { part: 'items', page, pages: pageCount, file_base64: image, media_type: 'image/jpeg', file_name: file.name };
+          });
+        } catch (err) {
+          if (err instanceof InvoiceExtractError && /nasadit|ANTHROPIC/.test(err.message)) throw err;
+          r = null;
+        }
+        finished++; tick();
+        return r;
+      }),
+    ];
+    const replies = await runLimited(tasks, PARALLEL_CALLS);
+    const header = replies[0];
+    if (!header) throw new InvoiceExtractError('Hlavičku faktury se nepodařilo přečíst. Zkuste to znovu.');
+
+    const headerRaw = (header.result && typeof header.result === 'object' ? header.result : {}) as Record<string, unknown>;
+    const items: unknown[] = [];
+    const notes: string[] = [];
+    if (typeof headerRaw.note === 'string' && headerRaw.note.trim()) notes.push(headerRaw.note.trim());
+    const missing: number[] = [];
+    replies.slice(1).forEach((r, i) => {
+      if (!r) { missing.push(i + 1); return; }
+      const raw = (r.result && typeof r.result === 'object' ? r.result : {}) as Record<string, unknown>;
+      if (Array.isArray(raw.items)) items.push(...raw.items);
+      if (typeof raw.note === 'string' && raw.note.trim()) notes.push(`Strana ${i + 1}: ${raw.note.trim()}`);
+    });
+    const costUsd = replies.reduce((sum, r) => sum + (r?.costUsd ?? 0), 0);
+    return {
+      invoice: parseExtractedInvoice({ ...headerRaw, items, missing_pages: missing, note: notes.join(' ') }),
+      costUsd,
+    };
+  } finally {
+    await pdf?.destroy();
   }
 }

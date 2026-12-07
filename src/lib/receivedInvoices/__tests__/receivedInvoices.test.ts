@@ -60,6 +60,13 @@ describe('vytěžení faktury', () => {
     expect(parseExtractedInvoice(null).items).toEqual([]);
   });
 
+  it('kontroly: nepřečtené strany dlouhé faktury jsou varování', () => {
+    const inv = parseExtractedInvoice({ ...RAW, missing_pages: [3, 'x', 5] });
+    expect(inv.missingPages).toEqual([3, 5]);
+    const warnings = checkExtractedInvoice(inv, '87654321').filter((c) => c.level === 'warning').map((c) => c.text);
+    expect(warnings[0]).toMatch(/ze stran 3, 5 se nepodařilo přečíst/);
+  });
+
   it('kontroly: správná faktura bez varování', () => {
     const checks = checkExtractedInvoice(parseExtractedInvoice(RAW), '87654321');
     expect(checks.filter((c) => c.level === 'warning')).toEqual([]);

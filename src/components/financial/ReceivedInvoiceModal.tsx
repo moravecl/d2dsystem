@@ -303,7 +303,9 @@ export default function ReceivedInvoiceModal({ open, onClose, invoice, onSaved }
     const run = ++extractRun.current;
     setExtract({ ...EMPTY_EXTRACT, file, busy: true });
     try {
-      const { invoice: ex, costUsd } = await extractInvoice(file);
+      const { invoice: ex, costUsd } = await extractInvoice(file, (progress) => {
+        if (run === extractRun.current) setExtract(prev => ({ ...prev, progress }));
+      });
       if (run !== extractRun.current) return;
       const applied = applyExtraction(ex, suppliers, todayIso());
       setForm(prev => ({ ...prev, ...applied.form }));
@@ -413,6 +415,8 @@ export default function ReceivedInvoiceModal({ open, onClose, invoice, onSaved }
   const handleSave = async () => {
     if (!form.supplier_name.trim() && !form.invoice_number.trim()) return;
     setSaving(true);
+    // Který krok ukládání selhal, pro hlášku uživateli.
+    let saveStep = '';
 
     try {
       let invoiceId = invoice?.id;
@@ -420,6 +424,7 @@ export default function ReceivedInvoiceModal({ open, onClose, invoice, onSaved }
 
       // Nový dodavatel z vytěžené faktury.
       if (!supplierId && newSupplier.offer && newSupplier.create && form.supplier_name.trim()) {
+        saveStep = 'založení dodavatele';
         const { data: sup, error: supError } = await supabase.from('suppliers').insert({
           name: form.supplier_name.trim(),
           ico: form.supplier_ico,
@@ -434,6 +439,7 @@ export default function ReceivedInvoiceModal({ open, onClose, invoice, onSaved }
         if (supError) throw supError;
         supplierId = (sup as { id?: string } | null)?.id ?? null;
       } else if (supplierId && saveAccount.offer && saveAccount.save) {
+        saveStep = 'účet dodavatele';
         const { error: accError } = await supabase.from('suppliers').update({
           bank_account: form.bank_account, iban: form.iban, swift: form.swift, updated_at: new Date().toISOString(),
         }).eq('id', supplierId);
@@ -466,6 +472,7 @@ export default function ReceivedInvoiceModal({ open, onClose, invoice, onSaved }
         ...(extract.done ? { extracted_at: new Date().toISOString() } : {}),
       };
 
+      saveStep = 'faktura';
       if (invoice) {
         const { error } = await supabase
           .from('received_invoices')
@@ -500,6 +507,7 @@ export default function ReceivedInvoiceModal({ open, onClose, invoice, onSaved }
         }
       }
 
+      saveStep = 'položky';
       const itemsToUpsert = items.map(it => ({
         ...(it.id ? { id: it.id } : {}),
         received_invoice_id: invoiceId!,
@@ -526,6 +534,7 @@ export default function ReceivedInvoiceModal({ open, onClose, invoice, onSaved }
       // Příjemka se vytváří jen jednou: položky naskladněné při dřívějším uložení se přeskočí.
       const receiptItems = items.filter(it => it.create_receipt && it.warehouse_item_id && !it.receipt_done);
       if (receiptItems.length > 0) {
+        saveStep = 'skladová příjemka';
         const transactions = receiptItems.map(it => ({
           item_id: it.warehouse_item_id,
           project_id: it.project_id || form.project_id || null,
@@ -601,10 +610,11 @@ export default function ReceivedInvoiceModal({ open, onClose, invoice, onSaved }
     } catch (err) {
       const code = (err as { code?: string } | null)?.code;
       const message = (err as { message?: string } | null)?.message || '';
+      console.error('[ReceivedInvoiceModal] uložení selhalo', err);
       if (code === 'PGRST204' || /column .* does not exist|Could not find the '.*' column/i.test(message)) {
         toast('Databáze ještě nemá sloupce pro platební údaje (migrace S42). Fakturu nejde uložit.', 'error');
       } else {
-        toast('Chyba při ukládání', 'error');
+        toast(`Chyba při ukládání${saveStep ? ` (${saveStep})` : ''}${message ? `: ${message}` : ''}`, 'error');
       }
     } finally {
       setSaving(false);
