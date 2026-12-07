@@ -1,7 +1,7 @@
 import { confirmDialog } from '../../lib/dialogs';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, FileText, CheckCircle2, Clock, AlertCircle, CreditCard as Edit2, Trash2, Download, Repeat as RepeatIcon, TrendingUp, CheckSquare, X } from 'lucide-react';
+import { Plus, FileText, CheckCircle2, Clock, AlertCircle, CreditCard as Edit2, Trash2, Download, Repeat as RepeatIcon, TrendingUp, CheckSquare, X, QrCode, Landmark, Sparkles } from 'lucide-react';
 import SortControl, { sortItems } from '../../components/ui/SortControl';
 import ListToolbar from '../../components/ui/list/ListToolbar';
 import Pagination from '../../components/ui/list/Pagination';
@@ -16,6 +16,8 @@ import { downloadCsv } from '../../lib/csvExport';
 import ReceivedInvoiceModal, { type ReceivedInvoice } from '../../components/financial/ReceivedInvoiceModal';
 import FixedCostsTab from '../../components/financial/FixedCostsTab';
 import CashflowTab from '../../components/cashflow/CashflowTab';
+import PaymentQrModal from '../../components/financial/received/PaymentQrModal';
+import PaymentBatchModal from '../../components/financial/received/PaymentBatchModal';
 
 interface ProjectRef { id: string; project_name: string; }
 
@@ -149,6 +151,10 @@ export default function ReceivedInvoicesPage() {
   const tabParam = searchParams.get('tab');
   const mainTab: MainTab = tabParam === 'naklady' || tabParam === 'cashflow' ? tabParam : 'faktury';
   const [payModal, setPayModal] = useState<PayModalState | null>(null);
+  const [qrInvoice, setQrInvoice] = useState<ReceivedInvoice | null>(null);
+  const [batchInvoices, setBatchInvoices] = useState<ReceivedInvoice[] | null>(null);
+  /** Faktury vybrané pro hromadný příkaz (napříč stránkami seznamu). */
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
 
   /** Záložka je v adrese (`tab`); přepnutí vrací seznam na první stranu. */
   const setMainTab = (tab: MainTab) => {
@@ -230,6 +236,13 @@ export default function ReceivedInvoicesPage() {
   };
 
   const fmt = (n: number) => Math.round(n).toLocaleString('cs-CZ');
+  const money = (inv: ReceivedInvoice) => `${fmt(inv.total_amount)} ${!inv.currency || inv.currency === 'CZK' ? 'Kč' : inv.currency}`;
+
+  const toggleSelected = (id: string) => setSelected(prev => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
 
   const recInvSortOptions = [
     { key: 'supplier_name', label: 'Dodavatel' },
@@ -249,6 +262,8 @@ export default function ReceivedInvoicesPage() {
         return (
           inv.supplier_name.toLowerCase().includes(q) ||
           inv.invoice_number.toLowerCase().includes(q) ||
+          (inv.variable_symbol || '').includes(q) ||
+          (inv.supplier_ico || '').includes(q) ||
           getProjectName(inv.project_id).toLowerCase().includes(q)
         );
       }
@@ -269,6 +284,17 @@ export default function ReceivedInvoicesPage() {
   const totalOverdue = overdue.reduce((s, i) => s + i.total_amount, 0);
 
   const paged = paginate(filtered, list.page, PAGE_SIZE);
+  const selectable = (inv: ReceivedInvoice) => inv.status !== 'paid';
+  const pageSelectable = paged.items.filter(selectable);
+  const pageAllSelected = pageSelectable.length > 0 && pageSelectable.every(inv => selected.has(inv.id));
+  const selectedInvoices = invoices.filter(inv => selected.has(inv.id));
+  const selectedTotal = selectedInvoices.reduce((s, i) => s + Number(i.total_amount || 0) - Number(i.paid_amount || 0), 0);
+  const togglePage = () => setSelected(prev => {
+    const next = new Set(prev);
+    if (pageAllSelected) pageSelectable.forEach(inv => next.delete(inv.id));
+    else pageSelectable.forEach(inv => next.add(inv.id));
+    return next;
+  });
 
   if (loading) {
     return (
@@ -378,6 +404,9 @@ export default function ReceivedInvoicesPage() {
                     Datum: i.invoice_date,
                     Splatnost: i.due_date,
                     Částka: i.total_amount,
+                    Měna: i.currency || 'CZK',
+                    VS: i.variable_symbol || '',
+                    Účet: i.bank_account || i.iban || '',
                     DPH: i.tax_amount,
                     Stav: STATUS_MAP[i.status]?.label || i.status,
                     Projekt: getProjectName(i.project_id),
@@ -412,6 +441,28 @@ export default function ReceivedInvoicesPage() {
         </div>
       </ListToolbar>
 
+      {selected.size > 0 && (
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-xl border border-blue-500/30 bg-blue-500/10" role="region" aria-label="Vybrané faktury">
+          <span className="text-sm text-white font-semibold">
+            Vybráno {selected.size} {invoicesUnit(selected.size)} · {fmt(selectedTotal)} Kč k úhradě
+          </span>
+          <button
+            type="button"
+            onClick={() => setBatchInvoices(selectedInvoices)}
+            className="flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition"
+          >
+            <Landmark className="w-4 h-4" /> Hromadný příkaz do banky
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelected(new Set())}
+            className="px-3 py-2 text-sm font-medium text-slate-300 hover:bg-white/[0.06] rounded-lg transition"
+          >
+            Zrušit výběr
+          </button>
+        </div>
+      )}
+
       <div className="bg-navy-800/60 rounded-xl border border-white/[0.08]">
         {filtered.length === 0 ? (
           <EmptyState
@@ -430,6 +481,16 @@ export default function ReceivedInvoicesPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs font-semibold text-slate-500 uppercase tracking-wider border-b border-white/10">
+                  <th className="pb-3 pr-3 w-8">
+                    <input
+                      type="checkbox"
+                      aria-label="Vybrat nezaplacené faktury na stránce"
+                      checked={pageAllSelected}
+                      disabled={pageSelectable.length === 0}
+                      onChange={togglePage}
+                      className="w-4 h-4 rounded"
+                    />
+                  </th>
                   <th className="pb-3 pr-4">Dodavatel</th>
                   <th className="pb-3 pr-4">Číslo</th>
                   <th className="pb-3 pr-4">Projekt</th>
@@ -437,7 +498,7 @@ export default function ReceivedInvoicesPage() {
                   <th className="pb-3 pr-4 text-right">Částka</th>
                   <th className="pb-3 pr-4">Splatnost</th>
                   <th className="pb-3 pr-4 text-center">Položek</th>
-                  <th className="pb-3 w-24"></th>
+                  <th className="pb-3 w-32"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.06]">
@@ -445,8 +506,22 @@ export default function ReceivedInvoicesPage() {
                   const st = STATUS_MAP[inv.status] || STATUS_MAP.draft;
                   const isOverdue = inv.status !== 'paid' && new Date(inv.due_date) < new Date();
                   return (
-                    <tr key={inv.id} className="hover:bg-white/[0.04] transition">
-                      <td className="py-3 pr-4 font-semibold text-white">{inv.supplier_name}</td>
+                    <tr key={inv.id} className={`hover:bg-white/[0.04] transition ${selected.has(inv.id) ? 'bg-blue-500/[0.06]' : ''}`}>
+                      <td className="py-3 pr-3">
+                        {selectable(inv) && (
+                          <input
+                            type="checkbox"
+                            aria-label={`Vybrat fakturu ${inv.supplier_name} ${inv.invoice_number}`}
+                            checked={selected.has(inv.id)}
+                            onChange={() => toggleSelected(inv.id)}
+                            className="w-4 h-4 rounded"
+                          />
+                        )}
+                      </td>
+                      <td className="py-3 pr-4 font-semibold text-white">
+                        {inv.supplier_name}
+                        {inv.extracted_at && <Sparkles className="inline w-3 h-3 ml-1.5 text-blue-400/70" aria-label="Vytěženo z originálu pomocí AI" />}
+                      </td>
                       <td className="py-3 pr-4 text-slate-400">{inv.invoice_number}</td>
                       <td className="py-3 pr-4 text-slate-400">{getProjectName(inv.project_id)}</td>
                       <td className="py-3 pr-4">
@@ -455,9 +530,14 @@ export default function ReceivedInvoicesPage() {
                           {isOverdue && (
                             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-500/20 text-red-400">Po splatnosti</span>
                           )}
+                          {inv.status !== 'paid' && inv.payment_exported_at && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300" title="Faktura byla zařazena do hromadného příkazu do banky">
+                              V příkazu {new Date(inv.payment_exported_at).toLocaleDateString('cs-CZ')}
+                            </span>
+                          )}
                         </div>
                       </td>
-                      <td className="py-3 pr-4 text-right font-bold text-white">{fmt(inv.total_amount)} Kč</td>
+                      <td className="py-3 pr-4 text-right font-bold text-white whitespace-nowrap">{money(inv)}</td>
                       <td className={`py-3 pr-4 ${isOverdue ? 'text-red-400 font-semibold' : 'text-slate-500'}`}>
                         {new Date(inv.due_date).toLocaleDateString('cs-CZ')}
                       </td>
@@ -472,6 +552,16 @@ export default function ReceivedInvoicesPage() {
                       </td>
                       <td className="py-3">
                         <div className="flex items-center gap-1">
+                          {inv.status !== 'paid' && (
+                            <button
+                              onClick={() => setQrInvoice(inv)}
+                              className="p-1.5 rounded-lg hover:bg-blue-500/10 text-slate-400 hover:text-blue-400 transition"
+                              title="QR platba"
+                              aria-label={`QR platba ${inv.supplier_name} ${inv.invoice_number}`}
+                            >
+                              <QrCode className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           {inv.status !== 'paid' && (
                             <button
                               onClick={() => setPayModal({ invoice: inv, paidDate: new Date().toISOString().split('T')[0], paidAmount: String(Math.round(inv.total_amount)) })}
@@ -514,6 +604,14 @@ export default function ReceivedInvoicesPage() {
         onClose={() => { setShowModal(false); setEditInvoice(null); }}
         invoice={editInvoice}
         onSaved={loadData}
+      />
+
+      <PaymentQrModal invoice={qrInvoice} onClose={() => setQrInvoice(null)} />
+
+      <PaymentBatchModal
+        invoices={batchInvoices}
+        onClose={() => setBatchInvoices(null)}
+        onExported={() => { setSelected(new Set()); loadData(); }}
       />
 
       {payModal && (

@@ -9,6 +9,9 @@
 //     -> Opus 5.5: cteni pudorysu pro pruvodce navrhem. "locate" najde na
 //        listu pudorys, "rooms" z jeho vyrezu vycte mistnosti, steny, dvere a okna.
 //        Obrazek posila prohlizec, nikam se neuklada.
+//   read_invoice {file_base64, media_type, file_name?}
+//     -> Sonnet 5.5: vytezeni prijate faktury (hlavicka, ucet, castky, polozky).
+//        Soubor posila prohlizec, funkce ho nikam neuklada.
 //
 // Asistent nic NEZAPISUJE do dat - vraci navrhy (ProposedAction[]),
 // ktere uzivatel schvali v UI a zapis probehne pod jeho uctem (RLS).
@@ -42,10 +45,13 @@ const MODEL_SMART = "claude-opus-5";
 const MODEL_FAST = "claude-haiku-4-5";
 // cteni vykresu: obrazek ve velkem rozliseni, souradnice v bodech obrazku
 const MODEL_VISION = "claude-opus-5-5";
+// vytezeni faktur: opis udaju z dokladu, staci levnejsi model
+const MODEL_INVOICE = "claude-sonnet-5-5";
 const PRICE_PER_MTOK: Record<string, { input: number; output: number }> = {
   [MODEL_SMART]: { input: 5, output: 25 },
   [MODEL_FAST]: { input: 1, output: 5 },
   [MODEL_VISION]: { input: 4, output: 20 },
+  [MODEL_INVOICE]: { input: 2, output: 10 },
 };
 
 // mensi davka = odpoved do ~pul minuty; delsi obdobi se zkrati na
@@ -490,6 +496,177 @@ async function readFloorplan(
 }
 
 // ------------------------------------------------------------
+// Vytezeni prijate faktury (Sonnet 5.5)
+// ------------------------------------------------------------
+
+// base64 souboru do 10 MB
+const INVOICE_MAX_CHARS = 14_000_000;
+const INVOICE_MEDIA_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+
+const NULLABLE_NUMBER = { anyOf: [{ type: "number" }, { type: "null" }] };
+
+const INVOICE_SCHEMA = {
+  type: "object",
+  properties: {
+    document_type: {
+      type: "string",
+      enum: ["invoice", "advance_invoice", "credit_note", "receipt", "proforma", "other"],
+    },
+    supplier: {
+      type: "object",
+      properties: {
+        name: { type: "string" },
+        ico: { type: "string" },
+        dic: { type: "string" },
+        address: { type: "string" },
+      },
+      required: ["name", "ico", "dic", "address"],
+      additionalProperties: false,
+    },
+    customer: {
+      type: "object",
+      properties: { name: { type: "string" }, ico: { type: "string" } },
+      required: ["name", "ico"],
+      additionalProperties: false,
+    },
+    invoice_number: { type: "string" },
+    variable_symbol: { type: "string" },
+    constant_symbol: { type: "string" },
+    specific_symbol: { type: "string" },
+    issue_date: { type: "string" },
+    taxable_date: { type: "string" },
+    due_date: { type: "string" },
+    currency: { type: "string" },
+    payment_method: {
+      type: "string",
+      enum: ["bank_transfer", "cash", "card", "cash_on_delivery", "already_paid", "other"],
+    },
+    bank_account: { type: "string" },
+    iban: { type: "string" },
+    swift: { type: "string" },
+    total_without_vat: NULLABLE_NUMBER,
+    vat_amount: NULLABLE_NUMBER,
+    total_amount: NULLABLE_NUMBER,
+    advance_deducted: NULLABLE_NUMBER,
+    amount_to_pay: NULLABLE_NUMBER,
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          description: { type: "string" },
+          code: { type: "string" },
+          quantity: NULLABLE_NUMBER,
+          unit: { type: "string" },
+          unit_price_without_vat: NULLABLE_NUMBER,
+          vat_rate: NULLABLE_NUMBER,
+          total_without_vat: NULLABLE_NUMBER,
+        },
+        required: ["description", "code", "quantity", "unit", "unit_price_without_vat", "vat_rate", "total_without_vat"],
+        additionalProperties: false,
+      },
+    },
+    note: { type: "string" },
+  },
+  required: [
+    "document_type", "supplier", "customer", "invoice_number", "variable_symbol",
+    "constant_symbol", "specific_symbol", "issue_date", "taxable_date", "due_date",
+    "currency", "payment_method", "bank_account", "iban", "swift", "total_without_vat",
+    "vat_amount", "total_amount", "advance_deducted", "amount_to_pay", "items", "note",
+  ],
+  additionalProperties: false,
+};
+
+const INVOICE_SYSTEM = `Vytěžuješ přijaté faktury pro účetní evidenci české firmy. Dostaneš doklad od dodavatele (PDF nebo fotografii) a vrátíš jeho údaje přesně tak, jak jsou na dokladu. Nic nedopočítávej ani neodhaduj, kromě výslovně uvedených případů. Co na dokladu není nebo nejde spolehlivě přečíst, nech prázdné ("" nebo null).
+
+Hlavička:
+- document_type: invoice pro fakturu (daňový doklad), advance_invoice pro zálohovou fakturu, credit_note pro dobropis nebo opravný daňový doklad, receipt pro účtenku nebo paragon, proforma pro proformu, other pro cokoli jiného.
+- supplier je dodavatel (prodávající, kdo fakturu vystavil), customer odběratel (kupující). Firmu, jejíž údaje dostaneš v zadání, ber jako odběratele.
+- ico jen číslice (8 míst), dic včetně předpony země (CZ12345678). address jedním řádkem: ulice, PSČ město.
+- Data ve tvaru YYYY-MM-DD: issue_date datum vystavení, taxable_date datum uskutečnění zdanitelného plnění (DUZP), due_date datum splatnosti.
+- variable_symbol, constant_symbol, specific_symbol jen číslice, jak jsou na dokladu. Když variabilní symbol chybí a číslo faktury je čistě číselné, nech variable_symbol prázdný.
+- currency kód ISO 4217 (CZK, EUR).
+- payment_method podle způsobu úhrady na dokladu; already_paid, když je doklad označený jako uhrazený (například zaplaceno kartou, zálohou, nic k úhradě).
+
+Účet dodavatele:
+- bank_account český tvar předčíslí-číslo/kód banky (například 19-2000145399/0800) bez mezer, iban bez mezer velkými písmeny, swift kód BIC. Když je na dokladu jen jeden z tvarů, druhý nech prázdný.
+- Když je na dokladu víc účtů, vezmi ten v měně faktury, případně první uvedený. Čísla opisuj znak po znaku, jsou to peníze.
+
+Částky jako čísla s desetinnou tečkou, bez mezer a měny:
+- total_without_vat základ daně celkem, vat_amount DPH celkem, total_amount celková částka dokladu včetně DPH.
+- advance_deducted odečtená záloha (kladné číslo), jinak null.
+- amount_to_pay částka k úhradě, jak je na dokladu (po odečtení záloh a po zaokrouhlení).
+- U dobropisu jsou částky záporné, když jsou tak na dokladu.
+
+Položky: každý řádek dokladu, který je zboží nebo služba, ve stejném pořadí.
+- description text řádku, code katalogové číslo nebo kód zboží, když je uveden.
+- quantity a unit (ks, m, hod, kpl, …).
+- unit_price_without_vat cena za jednotku bez DPH, total_without_vat celkem za řádek bez DPH. Když doklad uvádí jen ceny s DPH, spočítej ceny bez DPH podle sazby a do note to napiš.
+- vat_rate sazba DPH v procentech (21, 12, 0). Neplátce DPH má sazbu 0.
+- Řádky jako zaokrouhlení, odečet zálohy nebo mezisoučet nejsou položky.
+
+note: česky jednou až dvěma větami, co je na dokladu nejisté nebo nečitelné, případně že doklad není faktura. Když je všechno v pořádku, nech note prázdné.`;
+
+async function readInvoice(
+  anthropic: Anthropic,
+  supabase: SupabaseClient,
+  orgId: string,
+  userId: string,
+  params: { file_base64?: string; media_type?: string; file_name?: string },
+) {
+  const data = typeof params.file_base64 === "string" ? params.file_base64 : "";
+  if (!data) throw new Error("Chybí soubor faktury");
+  if (data.length > INVOICE_MAX_CHARS) throw new Error("Soubor faktury je příliš velký (nejvýš 10 MB)");
+  const mediaType = INVOICE_MEDIA_TYPES.includes(String(params.media_type)) ? String(params.media_type) : "";
+  if (!mediaType) throw new Error("Fakturu je potřeba nahrát jako PDF nebo obrázek (JPG, PNG)");
+  const fileName = typeof params.file_name === "string" ? params.file_name.slice(0, 120) : "";
+
+  const { data: company } = await supabase
+    .from("company_info")
+    .select("company_name, company_id, tax_id")
+    .eq("organization_id", orgId)
+    .limit(1)
+    .maybeSingle();
+  const companyLine = company
+    ? `Odběratel (naše firma): ${company.company_name || "?"}, IČO ${company.company_id || "?"}, DIČ ${company.tax_id || "?"}.`
+    : "Údaje naší firmy nejsou vyplněné.";
+
+  const source = mediaType === "application/pdf"
+    ? { type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data } }
+    : {
+      type: "image" as const,
+      source: { type: "base64" as const, media_type: mediaType as "image/jpeg" | "image/png" | "image/webp", data },
+    };
+
+  const response = await anthropic.messages.stream({
+    model: MODEL_INVOICE,
+    max_tokens: 16000,
+    output_config: {
+      effort: "low",
+      format: { type: "json_schema", schema: INVOICE_SCHEMA },
+    },
+    system: INVOICE_SYSTEM,
+    messages: [{
+      role: "user",
+      content: [
+        source,
+        { type: "text", text: `${companyLine} Vytěž údaje z přiloženého dokladu.` },
+      ],
+    }],
+  }).finalMessage();
+
+  const costUsd = await logRun(supabase, orgId, userId, "read_invoice", MODEL_INVOICE,
+    response.usage.input_tokens, response.usage.output_tokens, fileName || mediaType);
+
+  if (response.stop_reason === "refusal") throw new Error("AI tento doklad odmítla zpracovat");
+  if (response.stop_reason === "max_tokens") throw new Error("Doklad má příliš mnoho položek, odpověď se nevešla");
+  const textBlock = response.content.find((b) => b.type === "text");
+  const result = JSON.parse(textBlock?.type === "text" ? textBlock.text : "") as Record<string, unknown>;
+
+  return { result, cost_usd: costUsd };
+}
+
+// ------------------------------------------------------------
 // HTTP handler
 // ------------------------------------------------------------
 
@@ -543,6 +720,8 @@ Deno.serve(async (req: Request) => {
         return json({ ok: true, ...(await classifyEmails(anthropic, supabase, orgId, user.id)) });
       case "read_floorplan":
         return json({ ok: true, ...(await readFloorplan(anthropic, supabase, orgId, user.id, payload)) });
+      case "read_invoice":
+        return json({ ok: true, ...(await readInvoice(anthropic, supabase, orgId, user.id, payload)) });
       default:
         return json({ error: `Neznámá akce: ${payload.action}` }, 400);
     }
