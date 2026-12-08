@@ -8,7 +8,7 @@ import { supabase } from './supabase';
 import type { Material, Product } from '../types/database';
 import type { DesignElementType, ProductAssignment } from '../types/designElements';
 import type { Floor } from '../hooks/useProjectState';
-import { fetchDesignFloors } from './projectFloors';
+import { fetchDesignFloors, parseStoredFloors, snapshotElements } from './projectFloors';
 import { wallKindAt } from './designWalls';
 import type { DesignFormat } from './projectFloors';
 import {
@@ -140,6 +140,70 @@ export async function loadBoqData(projectId: string, options: LoadOptions = {}):
     settings: settingsRes.error ? { ...DEFAULT_ORG_PRICING } : parseOrgPricing(settingsRes.data),
     pricing: parseProjectPricing(pricingRes.error ? null : pricingRes.data?.design_pricing),
     missingSchema: isMissingSchema(rulesRes.error) || isMissingSchema(settingsRes.error) || isMissingSchema(pricingRes.error),
+  };
+}
+
+function rowsOf(value: unknown): Record<string, unknown>[] | null {
+  if (!Array.isArray(value)) return null;
+  return value.filter((e): e is Record<string, unknown> => !!e && typeof e === 'object' && typeof (e as { id?: unknown }).id === 'string');
+}
+
+/**
+ * Podklady vykazu pro ulozenou verzi navrhu: znacky, patra, prirazeni,
+ * viceramecky a volby projektu ze snimku, ciselniky (typy, produkty,
+ * pravidla) z aktualne nactenych dat. Co starsi snimek nema, vezme se
+ * z aktualniho stavu.
+ */
+export function boqDataFromSnapshot(live: BoqData, selectionData: unknown, floorplanData: unknown): BoqData {
+  const floors = parseStoredFloors(floorplanData) ?? [];
+  const floorIds = new Set(floors.map((f) => f.id));
+  const floorById = new Map(floors.map((f) => [f.id, f]));
+  const raw = (selectionData && typeof selectionData === 'object' ? selectionData : {}) as Record<string, unknown>;
+
+  const elements: BoqElement[] = snapshotElements(selectionData)
+    .filter((row) => typeof row.floor_id === 'string' && floorIds.has(row.floor_id))
+    .map((row) => {
+      const floorId = row.floor_id as string;
+      const x = Number(row.x);
+      const y = Number(row.y);
+      return {
+        id: row.id as string,
+        element_type_id: String(row.element_type_id ?? ''),
+        floor_id: floorId,
+        room_id: (row.room_id as string | null) ?? null,
+        quantity: Number(row.quantity) || 1,
+        wallKind: Number.isFinite(x) && Number.isFinite(y) ? wallKindAt(floorById.get(floorId), { x, y }) : null,
+      };
+    });
+
+  const assignments = rowsOf(raw.assignments) as unknown as ProductAssignment[] | null;
+  const groupRows = rowsOf(raw.mountingGroups);
+  const slotRows = rowsOf(raw.mountingGroupSlots) ?? [];
+  const groups: BoqGroup[] | null = groupRows
+    ? groupRows
+      .filter((g) => typeof g.floor_id === 'string' && floorIds.has(g.floor_id))
+      .map((g) => ({
+        id: g.id as string,
+        frame_size: Number(g.frame_size) || 1,
+        orientation: g.orientation === 'vertical' ? 'vertical' : g.orientation === 'horizontal' ? 'horizontal' : null,
+        design_series_id: (g.design_series_id as string | null) ?? null,
+        color_name: (g.color_name as string | null) ?? null,
+        label: (g.label as string | null) ?? null,
+        slots: slotRows
+          .filter((slot) => slot.mounting_group_id === g.id)
+          .sort((a, b) => Number(a.slot_index) - Number(b.slot_index))
+          .map((slot) => ({ element_id: (slot.element_id as string | null) ?? null })),
+      }))
+    : null;
+
+  return {
+    ...live,
+    floors,
+    format: 'new',
+    elements,
+    assignments: assignments ?? live.assignments,
+    groups: groups ?? live.groups,
+    pricing: 'pricing' in raw ? parseProjectPricing(raw.pricing) : live.pricing,
   };
 }
 

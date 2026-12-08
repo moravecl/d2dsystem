@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ClipboardList,
   Paintbrush,
@@ -307,8 +308,10 @@ export default function ProjectTabNav({ active, onChange, workflowBadges }: Prop
         </button>
       </div>
 
-      {mobileOpen && (
-        <div className="fixed inset-0 z-[60] md:hidden">
+      {/* Do <body>: navigace leží v kartě s backdrop-blur, a ta by panel s position: fixed
+          měřila od sebe místo od okna (panel by skončil pod kartou mimo obrazovku). */}
+      {mobileOpen && createPortal(
+        <div className="fixed inset-0 z-[60] md:hidden" role="dialog" aria-modal="true" aria-label="Navigace projektu">
           <div
             className="absolute inset-0 bg-black/40 backdrop-blur-sm animate-backdrop-enter"
             onClick={() => setMobileOpen(false)}
@@ -350,7 +353,8 @@ export default function ProjectTabNav({ active, onChange, workflowBadges }: Prop
               ))}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

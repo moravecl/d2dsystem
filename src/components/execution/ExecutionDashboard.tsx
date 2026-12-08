@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Clock, Package, BookOpen, CheckSquare, BarChart3, ClipboardCheck, Wrench, FileText, Plus, BookOpen as DiaryIcon, Timer, Handshake } from 'lucide-react';
+import { Clock, Package, BookOpen, CheckSquare, BarChart3, ClipboardCheck, Wrench, FileText, Plus, BookOpen as DiaryIcon, Timer, Handshake, HardHat, ChevronRight } from 'lucide-react';
 import ProtocolFormModal from '../protocols/ProtocolFormModal';
 import DeliveryNotesModule from './DeliveryNotesModule';
 import type { ProjectProtocol } from '../protocols/protocolTypes';
@@ -166,6 +166,20 @@ export default function ExecutionDashboard({ job, allQuotes, onStatusChange, onR
         runningTimerElapsed={runningTimer ? elapsed : null}
         runningTimerActivity={runningTimer?.activity || null}
       />
+
+      {/* Návrh na stavbě: plán přes celé okno, úpravy proti schválené verzi, poznámky a vícepráce. */}
+      <button
+        type="button"
+        onClick={() => navigate(`/projekty/${job.project_id}/stavba`)}
+        className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl border border-orange-400/40 bg-orange-500/10 hover:bg-orange-500/15 text-left transition min-h-[56px]"
+      >
+        <HardHat className="w-6 h-6 text-orange-300 shrink-0" aria-hidden />
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-extrabold text-orange-100">Návrh na stavbě</span>
+          <span className="block text-xs text-orange-200/70">Plán přes celé okno, úpravy prvků a tras, poznámky s fotkou; přidaný materiál se zapíše do víceprací.</span>
+        </span>
+        <ChevronRight className="w-5 h-5 text-orange-300 shrink-0" aria-hidden />
+      </button>
 
       {isMobile ? (
         <div className="fixed bottom-0 left-0 right-0 bg-navy-900/95 backdrop-blur-md border-t border-white/[0.08] z-40 flex safe-area-bottom">

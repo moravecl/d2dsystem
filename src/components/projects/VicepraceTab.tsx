@@ -56,6 +56,8 @@ interface LineItem {
   unit: string;
   quantity: number;
   unit_price: number;
+  /** Řádek výkazu u položek z návrhu na stavbě. */
+  line_key?: string | null;
 }
 
 export default function VicepraceTab({ projectId, profiles = [] }: Props) {
@@ -162,6 +164,8 @@ export default function VicepraceTab({ projectId, profiles = [] }: Props) {
             name: li.name, unit: li.unit,
             quantity: li.quantity, unit_price: li.unit_price,
             sort_order: idx,
+            // Položky ze stavby si drží řádek výkazu, aby je další uložení na stavbě započítalo.
+            ...(li.line_key ? { line_key: li.line_key } : {}),
           }))
         );
       }
@@ -238,7 +242,7 @@ export default function VicepraceTab({ projectId, profiles = [] }: Props) {
     setForm({ title: item.title, description: item.description, requested_by: item.requested_by, status: item.status });
     setLineItems(
       item.items && item.items.length > 0
-        ? item.items.map(li => ({ id: li.id, name: li.name, unit: li.unit, quantity: li.quantity, unit_price: li.unit_price }))
+        ? item.items.map(li => ({ id: li.id, name: li.name, unit: li.unit, quantity: li.quantity, unit_price: li.unit_price, line_key: (li as { line_key?: string | null }).line_key ?? null }))
         : [{ name: '', unit: 'ks', quantity: 1, unit_price: 0 }]
     );
     setView('form');
@@ -491,6 +495,9 @@ export default function VicepraceTab({ projectId, profiles = [] }: Props) {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
                       <h4 className="text-sm font-bold text-white truncate">{item.title}</h4>
+                      {(item as { source?: string }).source === 'site_design' && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-orange-500/15 text-orange-300" title="Průběžně se přepočítává z návrhu na stavbě">Ze stavby</span>
+                      )}
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded ${st.bg} ${st.color}`}>{st.label}</span>
                       {isLocked && (
                         <span className="flex items-center gap-1 text-[10px] font-semibold text-slate-400">
