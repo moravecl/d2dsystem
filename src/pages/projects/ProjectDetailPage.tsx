@@ -1089,7 +1089,9 @@ export default function ProjectDetailPage() {
         onClientClick={() => project.client_id && navigate(`/crm/${project.client_id}`)}
       />
 
-      <div data-tour="project-tabs-section" className="bg-navy-800/60 backdrop-blur-sm rounded-2xl border border-white/[0.08]">
+      {/* Bez backdrop-blur: rozmazání dělá z karty obal pro position: fixed a okna
+          otevřená v záložkách (fotky, náhled, protokoly) by se na telefonu kreslila mimo obrazovku. */}
+      <div data-tour="project-tabs-section" className="bg-navy-800/75 rounded-2xl border border-white/[0.08]">
         <ProjectTabNav active={activeTab} onChange={setActiveTab} workflowBadges={workflowBadges} />
 
         {/* Postup zakazky jen na Prehledu: stav projektu uz ukazuje hlavicka, dve listy nad kazdou zalozkou byly navic. */}

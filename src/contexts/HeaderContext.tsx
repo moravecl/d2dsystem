@@ -19,6 +19,8 @@ interface HeaderConfig {
   menuActions?: HeaderAction[];
   fullBleed?: boolean;
   hideHeader?: boolean;
+  /** Celé okno pro stránku: bez bočního menu (návrh na stavbě). */
+  hideSidebar?: boolean;
 }
 
 interface HeaderContextValue {

@@ -3,6 +3,7 @@ import type { Product } from '../types/database';
 import type { FloorplanObjectData } from '../components/catalog/floorplan/floorplanObjects';
 import { supabase } from '../lib/supabase';
 import type { FloorWall } from '../lib/designWalls';
+import type { SiteNote } from '../lib/siteDesign/siteNotes';
 
 export interface Placement {
   id: string;
@@ -170,6 +171,8 @@ export interface Floor {
   objects?: FloorplanObjectData[];
   /** Nakreslené stěny s materiálem; podle něj se volí krabice ve výkazu. */
   walls?: FloorWall[];
+  /** Poznámky ze stavby (návrh na stavbě): špendlík v plánu s textem a fotkami. */
+  siteNotes?: SiteNote[];
 }
 
 const STORAGE_KEY = 'hs-project-state';

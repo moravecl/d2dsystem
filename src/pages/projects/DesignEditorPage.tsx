@@ -13,6 +13,16 @@ import type { DesignVersion } from '../../hooks/useDesignVersions';
 import VersionHistoryDrawer from '../../components/ui/VersionHistoryDrawer';
 import type { VersionItem } from '../../components/ui/VersionHistoryDrawer';
 import { useHeader } from '../../contexts/HeaderContext';
+import { useAuth } from '../../contexts/AuthContext';
+import { useSiteDesign } from '../../hooks/useSiteDesign';
+import { versionTitle } from '../../hooks/useSiteDesign';
+import { usePinchZoom } from '../../hooks/usePinchZoom';
+import SiteModeBar from '../../components/designer/site/SiteModeBar';
+import { SiteBaselineDialog, SiteSaveResultDialog } from '../../components/designer/site/SiteDialogs';
+import { SiteNoteSheet, SiteNotesLayer } from '../../components/designer/site/SiteNotes';
+import { newSiteNote, parseSiteNotes, type SiteNote } from '../../lib/siteDesign/siteNotes';
+import type { SiteSaveResult } from '../../hooks/useSiteDesign';
+import type { SiteElementLike } from '../../lib/siteDesign/siteDiff';
 import { useToast } from '../../components/ui/Toast';
 import { supabase } from '../../lib/supabase';
 import { useCatalogData } from '../../hooks/useCatalogData';
@@ -123,8 +133,11 @@ function serializeFloors(floors: Floor[]): string {
   return JSON.stringify(toStoredFloors(floors));
 }
 
-export default function DesignEditorPage() {
+export default function DesignEditorPage({ mode = 'office' }: { mode?: 'office' | 'site' } = {}) {
+  /** Návrh na stavbě: úpravy v realizaci proti schválené verzi (S43). */
+  const siteMode = mode === 'site';
   const { id } = useParams<{ id: string }>();
+  const { user, profile } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const viewLegacy = searchParams.get('puvodni') === '1';
@@ -284,7 +297,7 @@ export default function DesignEditorPage() {
     projectLoadedRef.current = false;
     setProjectLoaded(false);
     const result = await loadProjectById(id, { legacy: viewLegacy });
-    if (result && result.format === 'new' && !result.persisted && !viewLegacy && !skipWizard) {
+    if (result && result.format === 'new' && !result.persisted && !viewLegacy && !skipWizard && !siteMode) {
       // Projekt bez návrhu začíná průvodcem (podklad, měřítko, zadání, místnosti).
       navigate(`/projekty/${id}/navrh/pruvodce`, { replace: true });
       return;
@@ -326,7 +339,7 @@ export default function DesignEditorPage() {
     }
     setProjectLoaded(true);
     projectLoadedRef.current = true;
-  }, [id, viewLegacy, legacyVersionId, loadState, skipWizard, navigate]);
+  }, [id, viewLegacy, legacyVersionId, loadState, skipWizard, navigate, siteMode]);
 
   useEffect(() => {
     if (!id || loadedKeyRef.current === loadKey) return;
@@ -411,15 +424,16 @@ export default function DesignEditorPage() {
       breadcrumbs: [
         { label: 'Projekty', href: '/projekty' },
         { label: project.meta.project || '...', href: id ? `/projekty/${id}` : undefined },
-        { label: 'Návrh' },
+        { label: siteMode ? 'Návrh na stavbě' : 'Návrh' },
       ],
       fullBleed: true,
       hideHeader: true,
+      hideSidebar: siteMode,
     });
     return () => {
-      setConfig({ breadcrumbs: [], fullBleed: false, hideHeader: false });
+      setConfig({ breadcrumbs: [], fullBleed: false, hideHeader: false, hideSidebar: false });
     };
-  }, [setConfig, project.meta.project, id]);
+  }, [setConfig, project.meta.project, id, siteMode]);
 
   const [activeFloorId, setActiveFloorId] = useState(project.floors[0]?.id ?? '');
   const [editingFloorId, setEditingFloorId] = useState<string | null>(null);
@@ -565,6 +579,63 @@ export default function DesignEditorPage() {
 
   const { selected, floors } = project;
   const activeFloor = floors.find((f) => f.id === activeFloorId) ?? floors[0];
+
+  // ── Návrh na stavbě ─────────────────────────────────────────────────────────
+  const siteCurrentElements = useMemo<SiteElementLike[]>(
+    () => (siteMode ? designElements.map((el) => ({
+      id: el.id, element_type_id: el.element_type_id, floor_id: el.floor_id, x: el.x, y: el.y,
+      quantity: el.quantity, rotation: el.rotation, params: el.params, circuit_id: el.circuit_id,
+      mounting_height: el.mounting_height, label: el.label,
+    })) : []),
+    [siteMode, designElements],
+  );
+  const site = useSiteDesign(id, siteMode && projectLoaded && designFormat === 'new', siteCurrentElements);
+  const [siteNoteMode, setSiteNoteMode] = useState(false);
+  const [activeSiteNoteId, setActiveSiteNoteId] = useState<string | null>(null);
+  const [siteSaveResult, setSiteSaveResult] = useState<SiteSaveResult | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const siteNotes = useMemo(() => parseSiteNotes(activeFloor?.siteNotes), [activeFloor?.siteNotes]);
+  const allSiteNotesCount = useMemo(() => floors.reduce((n, f) => n + parseSiteNotes(f.siteNotes).length, 0), [floors]);
+  const activeSiteNote = siteNotes.find((n) => n.id === activeSiteNoteId) ?? null;
+
+  const setFloorSiteNotes = useCallback((floorId: string, update: (notes: SiteNote[]) => SiteNote[]) => {
+    project.setFloors((prev) => prev.map((f) => (f.id === floorId ? { ...f, siteNotes: update(parseSiteNotes(f.siteNotes)) } : f)));
+  }, [project]);
+
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+  const canFullscreen = siteMode && typeof document !== 'undefined' && !!document.documentElement.requestFullscreen;
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  };
+
+  /** V kanceláři: poslední verze ze stavby, aby bylo vidět, že se návrh upravuje v realizaci. */
+  const [officeSiteNotice, setOfficeSiteNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (siteMode || !id) return;
+    let alive = true;
+    supabase
+      .from('design_versions')
+      .select('label, created_at')
+      .eq('project_id', id)
+      .eq('kind', 'site')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .then(({ data, error }) => {
+        // Bez migrace S43 sloupec kind chybí; upozornění se pak prostě neukáže.
+        if (!alive || error) return;
+        const last = (data ?? [])[0] as { label: string; created_at: string } | undefined;
+        setOfficeSiteNotice(last ? `${last.label}, uloženo ${new Date(last.created_at).toLocaleString('cs-CZ')}` : null);
+      });
+    return () => { alive = false; };
+  }, [siteMode, id]);
+
+  // Dva prsty zvětšují výkres (tablet, telefon).
+  usePinchZoom(scrollContainerRef, zoom, setZoom);
 
   useEffect(() => {
     if (activeFloor && activeFloor.id !== activeFloorId) {
@@ -838,6 +909,14 @@ export default function DesignEditorPage() {
     if (!activeFloor?.floorplanImg || readOnly) return;
     const pt = getClickCoords(e);
     if (!pt) return;
+
+    if (siteMode && siteNoteMode) {
+      const note = newSiteNote(pt.x, pt.y, profile?.display_name || undefined);
+      setFloorSiteNotes(activeFloor.id, (notes) => [...notes, note]);
+      setActiveSiteNoteId(note.id);
+      setSiteNoteMode(false);
+      return;
+    }
 
     if (toolMode === 'scale') {
       if (scaleStep === 'point1') { setScaleTempPoints([pt]); setScaleStep('point2'); }
@@ -1346,6 +1425,19 @@ export default function DesignEditorPage() {
   };
 
   /** Odchod z návrháře: nejdřív doukládat, potom teprve pryč. */
+  const handleSiteSave = async () => {
+    if (!(await saveNow())) {
+      toast('Poslední změny návrhu se nepodařilo uložit, verze ze stavby se neuložila. Zkuste to znovu.', 'error');
+      return;
+    }
+    try {
+      const result = await site.saveSiteVersion(user?.id ?? null);
+      setSiteSaveResult(result);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Stav ze stavby se nepodařilo uložit.', 'error');
+    }
+  };
+
   const leaveTo = async (path: string) => {
     if (!readOnly && !(await saveNow())
       && !(await confirmDialog({ title: 'Poslední změny se nepodařilo uložit', message: 'Opustit návrhář i tak?', confirmLabel: 'Opustit návrhář', tone: 'danger' }))) return;
@@ -1736,7 +1828,7 @@ export default function DesignEditorPage() {
   return (
     <div className="flex flex-col h-full">
       <div className="h-12 bg-white/[0.06] border-b flex items-center px-3 gap-2 shrink-0 relative z-30">
-        <button onClick={() => void leaveTo(id ? `/projekty/${id}` : '/projekty')} className="flex items-center gap-1.5 text-slate-500 hover:text-white transition px-2 py-1.5 rounded-xl hover:bg-white/[0.06] shrink-0">
+        <button onClick={() => void leaveTo(id ? `/projekty/${id}${siteMode ? '?tab=execution' : ''}` : '/projekty')} className="flex items-center gap-1.5 text-slate-500 hover:text-white transition px-2 py-1.5 rounded-xl hover:bg-white/[0.06] shrink-0">
           <ArrowLeft className="w-4 h-4" />
           <span className="text-sm font-extrabold hidden sm:inline">Zpět</span>
         </button>
@@ -1775,7 +1867,7 @@ export default function DesignEditorPage() {
 
         {/* Průvodce kroky se na užších oknech skrývá, aby zbylo místo na záložky pater;
             k výkazu vede i tlačítko nad výkresem a v pravém panelu. */}
-        {!readOnly && (
+        {!readOnly && !siteMode && (
           <div className="shrink-0 hidden 2xl:block">
             <DesignWorkflowStepper
               currentStep={workflowStep}
@@ -1826,6 +1918,7 @@ export default function DesignEditorPage() {
                 <Magnet className="w-3.5 h-3.5" />
               </button>
               <div className="w-px h-6 bg-white/[0.08]" />
+              {!siteMode && (<>
               <button onClick={() => void leaveTo(`/projekty/${id}/navrh/pruvodce`)} className={`${topButton} text-slate-400 hover:bg-white/[0.04] flex items-center gap-1.5`} title="Průvodce návrhem: podklad, měřítko, zadání, místnosti a jejich vybavení">
                 <Wand2 className="w-3.5 h-3.5" />
                 <span className="hidden xl:inline text-[11px] font-extrabold">Průvodce</span>
@@ -1842,6 +1935,7 @@ export default function DesignEditorPage() {
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               )}
+              </>)}
               <button onClick={handlePrint} className={`${topButton} text-slate-400 hover:bg-white/[0.04]`} title="Tisk nebo PDF s legendou značek">
                 <Printer className="w-3.5 h-3.5" />
               </button>
@@ -1849,7 +1943,7 @@ export default function DesignEditorPage() {
                 <History className="w-3.5 h-3.5" />
                 {versions.length > 0 && <span className="text-[10px] font-extrabold tabular-nums">{versions.length}</span>}
               </button>
-              {hasLegacyDesign && (
+              {hasLegacyDesign && !siteMode && (
                 <button onClick={() => void showLegacyDesign()} className="hidden lg:block text-[11px] font-semibold text-slate-400 hover:text-white px-2 py-1.5 rounded-xl hover:bg-white/[0.06] transition" title="Zobrazit původní návrh s piny (jen ke čtení)">
                   Původní návrh
                 </button>
@@ -1861,6 +1955,29 @@ export default function DesignEditorPage() {
           </button>
         </div>
       </div>
+
+      {siteMode && !readOnly && (
+        <SiteModeBar
+          baselineLabel={site.baseline ? versionTitle(site.baseline.version) : null}
+          counts={site.counts}
+          saving={site.saving}
+          dirtyHint={saveStatus === 'saving'}
+          noteMode={siteNoteMode}
+          notesCount={allSiteNotesCount}
+          fullscreen={isFullscreen}
+          onSave={() => void handleSiteSave()}
+          onClose={() => void leaveTo(`/projekty/${id}?tab=execution`)}
+          onToggleNoteMode={() => setSiteNoteMode((v) => !v)}
+          onToggleFullscreen={canFullscreen ? toggleFullscreen : null}
+        />
+      )}
+      {!siteMode && officeSiteNotice && (
+        <div className="shrink-0 bg-orange-500/10 border-b border-orange-400/40 px-4 py-2 flex items-center gap-3 flex-wrap text-xs text-orange-100">
+          <span className="font-extrabold">Návrh se upravuje v realizaci.</span>
+          <span className="flex-1 min-w-[200px] text-orange-200/80">Poslední úprava ze stavby: {officeSiteNotice}. Změny tady se projeví i na stavbě.</span>
+          <button onClick={() => void leaveTo(`/projekty/${id}/stavba`)} className="px-3 py-1.5 rounded-lg font-extrabold bg-orange-600 text-white hover:bg-orange-700 transition">Otevřít návrh na stavbě</button>
+        </div>
+      )}
 
       {readOnly && (
         <div className="shrink-0 bg-amber-500/10 border-b border-amber-400/30 px-4 py-2.5 flex items-center gap-3 flex-wrap">
@@ -1908,6 +2025,7 @@ export default function DesignEditorPage() {
         <div
           ref={scrollContainerRef}
           className="flex-1 bg-white/[0.06] overflow-auto relative"
+          style={{ touchAction: 'pan-x pan-y' }}
           onWheel={handleWheel}
           onDragOver={(e) => {
             if (readOnly || !e.dataTransfer.types.includes('Files')) return;
@@ -1932,7 +2050,7 @@ export default function DesignEditorPage() {
               </div>
             </div>
           )}
-          {!readOnly && designElements.length > 0 && workflow.nextRecommendedStep && workflow.nextRecommendedStep !== 'design' && (
+          {!readOnly && !siteMode && designElements.length > 0 && workflow.nextRecommendedStep && workflow.nextRecommendedStep !== 'design' && (
             <div className="px-3 pt-3">
               <WorkflowCtaBanner
                 nextRecommendedStep={workflow.nextRecommendedStep}
@@ -2308,6 +2426,16 @@ export default function DesignEditorPage() {
                         {isSelected && !isActive && (
                           <div className="absolute inset-0 ring-2 ring-teal-400 ring-offset-1 ring-offset-navy-900/50" style={{ width: symSize + 4, height: symSize + 4, left: -2, top: -2 }} />
                         )}
+                        {siteMode && site.diff.changes.has(el.id) && (() => {
+                          const change = site.diff.changes.get(el.id)!;
+                          return (
+                            <div
+                              className={`absolute rounded-full pointer-events-none ${change === 'added' ? 'border-[2.5px] border-orange-500 bg-orange-400/20' : change === 'changed' ? 'border-[2.5px] border-dashed border-orange-500' : 'border-2 border-dotted border-orange-400'}`}
+                              style={{ width: symSize + 10, height: symSize + 10, left: -5, top: -5 }}
+                              title={change === 'added' ? 'Přidáno na stavbě' : change === 'changed' ? 'Změněno na stavbě' : 'Posunuto na stavbě'}
+                            />
+                          );
+                        })()}
                         {(() => {
                           // Výška se u značky píše jen tehdy, když se liší od standardu projektu.
                           const discipline = disciplineOf(elType);
@@ -2327,6 +2455,23 @@ export default function DesignEditorPage() {
                       </div>
                     );
                   })}
+                  {siteMode && site.diff.removed.filter((el) => el.floor_id === activeFloor?.id).map((el) => {
+                    const t = getTypeById(el.element_type_id);
+                    return (
+                      <div
+                        key={`removed-${el.id}`}
+                        className="absolute pointer-events-none opacity-60"
+                        style={{ left: `${el.x * 100}%`, top: `${el.y * 100}%`, transform: 'translate(-50%, -50%)', zIndex: 1 }}
+                        title={`Odebráno na stavbě: ${t?.name ?? 'značka'}`}
+                      >
+                        {t && <ElementTypeGlyph type={t} size={schematicSymbolScale} color="#ef4444" rotation={el.rotation || 0} strokeWidth={MARK_STROKE} />}
+                        <div className="absolute inset-0 flex items-center justify-center"><div className="w-full h-[2.5px] bg-red-500 rotate-45" /></div>
+                      </div>
+                    );
+                  })}
+                  {siteMode && (
+                    <SiteNotesLayer notes={siteNotes} activeId={activeSiteNoteId} onOpen={setActiveSiteNoteId} />
+                  )}
                   {!readOnly && toolMode === 'place' && placingType && ghostPos && (
                     <div
                       className="absolute pointer-events-none opacity-60"
@@ -2698,6 +2843,33 @@ export default function DesignEditorPage() {
           />
         );
       })()}
+      {siteMode && id && (
+        <>
+          <SiteNoteSheet
+            note={activeSiteNote}
+            projectId={id}
+            onChange={(note) => activeFloor && setFloorSiteNotes(activeFloor.id, (notes) => notes.map((n) => (n.id === note.id ? note : n)))}
+            onDelete={(noteId) => {
+              if (activeFloor) setFloorSiteNotes(activeFloor.id, (notes) => notes.filter((n) => n.id !== noteId));
+              setActiveSiteNoteId(null);
+            }}
+            onClose={() => setActiveSiteNoteId(null)}
+          />
+          <SiteBaselineDialog
+            open={site.status === 'needs-baseline' || site.status === 'error'}
+            candidates={site.candidates}
+            error={site.status === 'error' ? site.error : ''}
+            onChoose={site.chooseBaseline}
+            onFromCurrent={() => site.baselineFromCurrent(user?.id ?? null)}
+            onClose={() => navigate(`/projekty/${id}?tab=execution`)}
+          />
+          <SiteSaveResultDialog
+            result={siteSaveResult}
+            onClose={() => setSiteSaveResult(null)}
+            onOpenViceprace={() => void leaveTo(`/projekty/${id}?tab=viceprace`)}
+          />
+        </>
+      )}
     </div>
   );
 }

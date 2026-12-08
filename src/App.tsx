@@ -242,6 +242,7 @@ export default function App() {
               <Route path="/projekty/:id" element={<ProjectDetailPage />} />
               <Route path="/projekty/:id/navrh" element={<DesignEditorPage />} />
               <Route path="/projekty/:id/navrh/pruvodce" element={<DesignWizardPage />} />
+              <Route path="/projekty/:id/stavba" element={<DesignEditorPage mode="site" />} />
               <Route path="/projekty/:id/prirazeni" element={<DesignBoqPage />} />
               <Route path="/projekty/:id/fv-navrh" element={<FvDesignerPage />} />
               <Route path="/projekty/:id/kamerovy-system" element={<CameraDesignerPage />} />

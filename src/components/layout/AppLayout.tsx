@@ -54,6 +54,7 @@ function LayoutInner() {
 
   const fullBleed = !denied && (config.fullBleed ?? false);
   const hideHeader = !denied && (config.hideHeader ?? false);
+  const hideSidebar = !denied && (config.hideSidebar ?? false);
 
   // Titulek karty prohlížeče podle otevřené stránky. Úkoly si titulek řídí samy (název nástěnky).
   const crumbs = config.breadcrumbs.length > 0 ? config.breadcrumbs : defaultBreadcrumbs(pathname);
@@ -64,17 +65,19 @@ function LayoutInner() {
   }, [pageTitle, pathname]);
 
   return (
-    <div className={`relative deep-bg ${fullBleed ? 'h-screen' : 'min-h-screen'}`}>
-      <Sidebar
-        collapsed={collapsed}
-        onToggle={() => setCollapsed(!collapsed)}
-        mobileOpen={mobileOpen}
-        onMobileClose={() => setMobileOpen(false)}
-      />
+    <div className={`relative deep-bg ${fullBleed ? 'h-screen supports-[height:100dvh]:h-[100dvh]' : 'min-h-screen'}`}>
+      {!hideSidebar && (
+        <Sidebar
+          collapsed={collapsed}
+          onToggle={() => setCollapsed(!collapsed)}
+          mobileOpen={mobileOpen}
+          onMobileClose={() => setMobileOpen(false)}
+        />
+      )}
 
       <div
         className={`transition-all duration-300 ${
-          collapsed ? 'lg:ml-[72px]' : 'lg:ml-64'
+          hideSidebar ? '' : collapsed ? 'lg:ml-[72px]' : 'lg:ml-64'
         } ${fullBleed ? 'flex flex-col h-full' : ''}`}
       >
         {!hideHeader && <Header onMenuClick={() => setMobileOpen(true)} />}
